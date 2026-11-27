@@ -83,3 +83,25 @@ export function pager(ctx, total, perPage) {
   const nav = pages > 1 ? html`<nav class="pager">${page > 1 ? html`<a href="${link(page - 1)}">← Precedenti</a>` : ''}<span>Pagina ${page} di ${pages}</span>${page < pages ? html`<a href="${link(page + 1)}">Successivi →</a>` : ''}</nav>` : '';
   return { offset: (page - 1) * perPage, nav };
 }
+
+// Parser CSV (separatore ; , o tab, campi tra virgolette) → array di oggetti con intestazioni normalizzate
+export function parseCsv(text) {
+  const src = String(text || '').replace(/^﻿/, '');
+  const firstLine = src.split(/\r?\n/)[0] || '';
+  const sep = [';', ',', '\t'].map((c) => [c, firstLine.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = []; let cell = ''; let q = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (q) { if (ch === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+    if (ch === '"') q = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && src[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const clean = rows.filter((r) => r.some((c) => c.trim()));
+  if (!clean.length) return [];
+  const norm = (h) => h.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
+  const head = clean[0].map(norm);
+  return clean.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] || '').trim()])));
+}

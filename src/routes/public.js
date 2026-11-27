@@ -5,6 +5,7 @@ import { contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, 
 import { validateContactForm, recordPriceRequest, isPriceUnlocked, priceInfo, upsertContact } from '../services/contacts.js';
 import { availableSlots, bookSlot, SlotTakenError } from '../services/booking.js';
 import { renderLanding } from '../views/landing.js';
+import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
 export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, video_url, description,
@@ -50,7 +51,9 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         <div class="btn-row center"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-light" href="/call">Prenota una call gratuita</a></div>
       </div></section>
       ${a.banner ? html`<div class="banner"><div class="wrap">${a.banner}</div></div>` : ''}
-      ${a.about ? html`<section class="wrap block"><h2>L'Academy</h2>${paragraphs(a.about)}<p><a href="/academy">Scopri di più</a></p></section>` : ''}
+      ${a.about || a.intro_video_url ? html`<section class="wrap block"><h2>L'Academy</h2>${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}${paragraphs(a.about)}<p><a href="/academy">Scopri di più</a></p></section>` : ''}
+      ${a.teacher_bio ? html`<section class="wrap block teacher">${a.teacher_photo_file_id ? html`<img class="teacher-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'La docente'}">` : ''}<div><h2>La docente${a.teacher_name ? `: ${a.teacher_name}` : ''}</h2>${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}<p><a href="/academy">Leggi di più</a></p></div></section>` : ''}
+      ${imageGrid(a.home_gallery) ? html`<section class="wrap block"><h2>Dall'Academy</h2>${imageGrid(a.home_gallery)}</section>` : ''}
       <section class="wrap block"><h2>Corsi in evidenza</h2>
         ${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">I corsi saranno pubblicati a breve.</p>`}
         <p class="center"><a class="btn btn-outline" href="/corsi">Tutti i corsi</a></p></section>
@@ -62,8 +65,10 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const a = ctx.settings.academy;
     ctx.html(layout(ctx, { title: 'L\'Academy', body: html`<section class="wrap narrow block">
       <h1>L'Academy</h1>
+      ${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}
       ${a.about ? paragraphs(a.about) : html`<p class="empty">La presentazione dell'Academy sarà pubblicata a breve.</p>`}
-      ${a.teacher_bio ? html`<h2>La docente${a.teacher_name ? `: ${a.teacher_name}` : ''}</h2>${paragraphs(a.teacher_bio)}` : ''}
+      ${a.teacher_bio ? html`<h2>La docente${a.teacher_name ? `: ${a.teacher_name}` : ''}</h2>${a.teacher_photo_file_id ? html`<img class="teacher-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'La docente'}">` : ''}${paragraphs(a.teacher_bio)}` : ''}
+      ${imageGrid(a.home_gallery) ? html`<h2>Galleria</h2>${imageGrid(a.home_gallery)}` : ''}
       <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>
     </section>` }));
   });
@@ -79,7 +84,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const c = await courseBySlug(db, ctx.params.slug);
     const reviews = (await db.query('SELECT author, body FROM reviews WHERE course_id = $1 AND published AND authorized ORDER BY created_at DESC', [c.id])).rows;
     const included = c.is_bundle ? (await db.query(`SELECT c.slug, c.title FROM bundle_items b JOIN courses c ON c.id = b.course_id WHERE b.bundle_id = $1 ORDER BY c.position`, [c.id])).rows : [];
-    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, body: html`
+    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: c.cover_file_id ? `/file/${c.cover_file_id}` : '', body: html`
       <section class="course-hero"><div class="wrap">
         <h1>${c.title}</h1>${c.subtitle ? html`<p class="lead">${c.subtitle}</p>` : ''}
         <div class="btn-row"><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a><a class="btn btn-light" href="/call?corso=${c.id}">Prenota una call gratuita</a></div>
@@ -150,6 +155,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       return pricePage(ctx, c, { errors: { _form: 'Non è stato possibile registrare la richiesta. Riprova tra poco.' }, values: ctx.body, landing });
     }
     ctx.setCookie('mb_unlock', result.token, { maxAge: result.maxAge });
+    await notifyAdmin(db, config, ctx.settings, { what: 'richiesta prezzo', who: `${data.first_name} ${data.last_name}`, course: c.title, link: `${baseUrl(ctx, config)}/admin/crm/${result.contactId}` });
     ctx.redirect(landing ? `/l/${landing.slug}/prezzo` : `/corsi/${c.slug}/prezzo`);
   }
 
@@ -232,20 +238,23 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const values = { ...ctx.body, privacy: data.privacy, marketing: data.marketing };
     if (Object.keys(errors).length) return callPage(ctx, { errors, values });
     const { ref, campaign } = sourceInfo(ctx);
+    let booked;
     try {
-      await db.tx(async (c) => {
+      booked = await db.tx(async (c) => {
         const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: ref, campaign });
         const txDb = { query: (s, p) => c.query(s, p) };
         const bk = await bookSlot(txDb, b, { contactId: id, courseId: data.course_id, startIso: ctx.body.slot, mode, notes: data.message });
         await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, campaign, data) VALUES ($1,'call_booked',$2,$3,$4,$5)`,
           [id, data.course_id, ref, campaign, { booking_id: bk.id }]);
-        await c.query(`INSERT INTO email_outbox(to_email, subject, body) VALUES ($1,$2,$3)`, [data.email, 'Richiesta call ricevuta',
-          `Ciao ${data.first_name}, abbiamo ricevuto la tua richiesta di call per il ${dateIt(ctx.body.slot, true)}. ${bk.status === 'confirmed' ? 'La call è confermata.' : 'Riceverai una conferma a breve.'}`]);
+        return { contactId: id, status: bk.status };
       });
     } catch (e) {
       if (e instanceof SlotTakenError) return callPage(ctx, { errors: { slot: e.message }, values });
       throw e;
     }
+    const when = dateIt(ctx.body.slot, true);
+    await sendTemplate(db, config, ctx.settings, data.email, 'callRequested', { name: data.first_name, when, confirmed: booked.status === 'confirmed' });
+    await notifyAdmin(db, config, ctx.settings, { what: 'richiesta di call', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${booked.contactId}` });
     ctx.flashNext('Richiesta di call registrata. Grazie! Riceverai una conferma con i dettagli.');
     ctx.redirect('/call/grazie');
   });
@@ -268,10 +277,12 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (!rateLimit('info:' + ctx.ip, 6, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
     const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
     if (Object.keys(errors).length) return contactPage(ctx, { errors, values: { ...ctx.body, privacy: data.privacy, marketing: data.marketing } });
-    await db.tx(async (c) => {
+    const cid = await db.tx(async (c) => {
       const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: '/contatti' });
       await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, message) VALUES ($1,'info_request',$2,'/contatti',$3)`, [id, data.course_id, data.message]);
+      return id;
     });
+    await notifyAdmin(db, config, ctx.settings, { what: 'richiesta di informazioni', who: `${data.first_name} ${data.last_name}`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
     ctx.flashNext('Messaggio inviato. Ti risponderemo al più presto.');
     ctx.redirect('/contatti');
   });
@@ -301,7 +312,17 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     ctx.send(f.data, { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=86400', 'Content-Disposition': `inline; filename="${encodeURIComponent(f.name)}"` });
   });
 
-  router.get('/robots.txt', (ctx) => ctx.send('User-agent: *\nDisallow: /admin\nDisallow: /area\nDisallow: /corsi/*/prezzo\nDisallow: /l/*/prezzo\n', { 'Content-Type': 'text/plain; charset=utf-8' }));
+  router.get('/robots.txt', (ctx) => ctx.send(`User-agent: *\nDisallow: /admin\nDisallow: /area\nDisallow: /corsi/*/prezzo\nDisallow: /l/*/prezzo\n${config.publicBaseUrl ? `Sitemap: ${config.publicBaseUrl}/sitemap.xml\n` : ''}`, { 'Content-Type': 'text/plain; charset=utf-8' }));
+  router.get('/sitemap.xml', async (ctx) => {
+    const base = config.publicBaseUrl || `${ctx.req.headers['x-forwarded-proto'] || 'http'}://${ctx.req.headers.host}`;
+    const courses = (await db.query(`SELECT slug, updated_at FROM courses WHERE status = 'published' ORDER BY position`)).rows;
+    const lps = (await db.query(`SELECT slug, updated_at FROM landings WHERE status = 'published'`)).rows;
+    const urls = [['/', null], ['/academy', null], ['/corsi', null], ['/call', null], ['/contatti', null],
+      ...courses.map((c) => [`/corsi/${c.slug}`, c.updated_at]), ...lps.map((l) => [`/l/${l.slug}`, l.updated_at])];
+    const x = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    ctx.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `<url><loc>${x(base + u)}</loc>${d ? `<lastmod>${new Date(d).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`,
+      { 'Content-Type': 'application/xml; charset=utf-8' });
+  });
   router.get('/salute', async (ctx) => { await db.query('SELECT 1'); ctx.json({ ok: true }); });
   void config; void esc;
 }

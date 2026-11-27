@@ -4,6 +4,7 @@ import { layout, csrfField } from '../views/layout.js';
 import { field, errorSummary } from '../views/components.js';
 import { hashPassword, verifyPassword, validatePassword, normalizeEmail, isEmail, createSession, destroySession } from '../services/auth.js';
 import { normalizePhone } from '../services/contacts.js';
+import { emailEnabled, sendTemplate, baseUrl } from '../services/email.js';
 
 const safeNext = (n) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\') ? n : null);
 const safeAdminNext = (n) => {
@@ -115,21 +116,43 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
       return r.rows[0].id;
     });
     await createSession(ctx, db, id);
-    ctx.flashNext('Account creato. Benvenuta!');
+    if (emailEnabled(config)) {
+      const token = randomToken(32);
+      await db.query(`INSERT INTO auth_tokens(token_hash, user_id, purpose, expires_at) VALUES ($1,$2,'verify', now() + interval '7 days')`, [sha256(token), id]);
+      await sendTemplate(db, config, ctx.settings, email, 'verify', { name: values.first_name, link: `${baseUrl(ctx, config)}/verifica/${token}` });
+      ctx.flashNext('Account creato. Ti abbiamo inviato un\'email per confermare l\'indirizzo.');
+    } else ctx.flashNext('Account creato. Benvenuta!');
     ctx.redirect('/area');
   });
 
   // Recupero password: senza servizio email attivo, il link viene generato dall'Academy (pannello admin → Allieve).
   router.get('/password-dimenticata', (ctx) => ctx.html(layout(ctx, { title: 'Recupero password', noindex: true, body: html`<section class="wrap narrow block"><h1>Recupero password</h1>
-    ${config.smtpConfigured
+    ${emailEnabled(config)
     ? html`<form method="post" action="/password-dimenticata" class="form">${field('email', 'Email', { type: 'email', required: true })}${csrfField(ctx)}<button class="btn">Invia il link</button></form>`
     : html`<p>Il recupero automatico via email non è ancora attivo. Contatta l'Academy: riceverai un link personale per impostare una nuova password.</p><p><a class="btn btn-outline" href="/contatti">Contatti</a></p>`}</section>` })));
   router.post('/password-dimenticata', async (ctx) => {
     if (!rateLimit('reset:' + ctx.ip, 5, 60 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova più tardi.');
     // Risposta identica che l'email esista o meno (nessuna enumerazione degli account).
-    // Invio email non ancora implementato: vedi services/email.js e README.
+    if (emailEnabled(config)) {
+      const email = normalizeEmail(ctx.body.email);
+      if (rateLimit('reset-email:' + email, 3, 60 * 60_000)) {
+        const u = (await db.query(`SELECT id, first_name FROM users WHERE lower(email) = $1 AND role = 'student' AND NOT disabled`, [email])).rows[0];
+        if (u) {
+          const token = await createResetToken(db, u.id, 2);
+          await sendTemplate(db, config, ctx.settings, email, 'reset', { name: u.first_name, link: `${baseUrl(ctx, config)}/reimposta/${token}` });
+        }
+      }
+    }
     ctx.flashNext('Se l\'indirizzo è registrato riceverai le istruzioni via email.');
     ctx.redirect('/accedi');
+  });
+
+  router.get('/verifica/:token', async (ctx) => {
+    const t = /^[\w-]{30,60}$/.test(ctx.params.token) ? (await db.query(`UPDATE auth_tokens SET used_at = now() WHERE token_hash = $1 AND purpose = 'verify' AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [sha256(ctx.params.token)])).rows[0] : null;
+    if (!t) throw new HttpError(400, 'Il link di conferma non è valido o è scaduto.');
+    await db.query('UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1', [t.user_id]);
+    ctx.flashNext('Indirizzo email confermato. Grazie!');
+    ctx.redirect(ctx.user ? '/area' : '/accedi');
   });
 
   async function validResetToken(token) {

@@ -11,13 +11,13 @@ import { invalidateSettings } from '../src/services/settings.js';
 export const TEST_DB = process.env.TEST_DATABASE_URL;
 export const ADMIN = { password: 'password-admin-di-test' };
 
-export async function setup({ dbWrapper, reset = true } = {}) {
+export async function setup({ dbWrapper, reset = true, env = {} } = {}) {
   if (!TEST_DB) throw new Error('Imposta TEST_DATABASE_URL (database dedicato ai test: viene svuotato).');
   const db = createPool(TEST_DB);
   if (reset) await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
   invalidateSettings();
-  const config = { ...loadConfig({ NODE_ENV: 'test' }), adminPassword: ADMIN.password, secureCookies: false };
+  const config = { ...loadConfig({ NODE_ENV: 'test', ...env }), adminPassword: ADMIN.password, secureCookies: false };
   await bootstrapAdmin(db, config);
   const appDb = dbWrapper ? dbWrapper(db) : db;
   const server = http.createServer(createApp({ db: appDb, config, log: { error: () => {} } }));
@@ -71,3 +71,38 @@ export async function createStudent(db, email, password = 'password-allieva-1') 
 export async function courseIdBySlug(db, slug) { return (await db.query('SELECT id FROM courses WHERE slug = $1', [slug])).rows[0].id; }
 
 export const VALID_FORM = { first_name: 'Giulia', last_name: 'Prova', email: 'giulia.prova@example.test', phone: '333 1234567', privacy: '1' };
+
+// Server SMTP finto in memoria (solo test): registra i messaggi ricevuti, senza TLS né autenticazione.
+import net from 'node:net';
+export async function fakeSmtp() {
+  const messages = [];
+  const server = net.createServer((sock) => {
+    let data = null; let buf = ''; let rcpt = '';
+    sock.setEncoding('utf8');
+    sock.write('220 finto ESMTP\r\n');
+    sock.on('data', (d) => {
+      buf += d;
+      for (;;) {
+        if (data !== null) {
+          const end = buf.indexOf('\r\n.\r\n');
+          if (end < 0) return;
+          data += buf.slice(0, end); buf = buf.slice(end + 5);
+          const [head, body] = data.split('\r\n\r\n');
+          const subj = /Subject: (.*)/.exec(head)[1];
+          const subject = subj.startsWith('=?UTF-8?B?') ? Buffer.from(subj.slice(10, -2), 'base64').toString('utf8') : subj;
+          messages.push({ to: rcpt, subject, text: Buffer.from(body.replace(/\r\n/g, ''), 'base64').toString('utf8') });
+          data = null; sock.write('250 OK\r\n'); continue;
+        }
+        const i = buf.indexOf('\r\n'); if (i < 0) return;
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (/^EHLO/i.test(line)) sock.write('250-finto\r\n250 SIZE 1000000\r\n');
+        else if (/^RCPT TO:<(.*)>/i.test(line)) { rcpt = /<(.*)>/.exec(line)[1]; sock.write('250 OK\r\n'); }
+        else if (/^DATA/i.test(line)) { data = ''; sock.write('354 vai\r\n'); }
+        else if (/^QUIT/i.test(line)) { sock.write('221 ciao\r\n'); sock.end(); }
+        else sock.write('250 OK\r\n');
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { port: server.address().port, messages, close: () => new Promise((r) => server.close(r)) };
+}

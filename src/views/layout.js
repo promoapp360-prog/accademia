@@ -32,7 +32,7 @@ function consentBanner(ctx) {
   </form>`;
 }
 
-export function layout(ctx, { title, description = '', body, noindex = false, bare = false }) {
+export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '' }) {
   const a = ctx.settings.academy || {};
   const site = a.name || 'Mary Beauty Expert Academy';
   const fullTitle = title ? `${title} | ${site}` : site;
@@ -51,7 +51,9 @@ ${description ? html`<meta name="description" content="${description}">` : ''}
 ${noindex ? raw('<meta name="robots" content="noindex">') : ''}
 <meta property="og:title" content="${fullTitle}">
 ${description ? html`<meta property="og:description" content="${description}">` : ''}
-<meta property="og:image" content="/static/img/logo-512.jpg">
+${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.pathname)}">` : '')}
+<meta property="og:type" content="website">
+<meta property="og:image" content="${(ctx.siteBase || '') + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
 <link rel="stylesheet" href="/static/css/app.css">
 ${trackingScripts(ctx)}

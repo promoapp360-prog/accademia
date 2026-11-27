@@ -72,7 +72,8 @@ Su Replit, per i test crea un secondo database (o un database separato in locale
 | `TEST_DATABASE_URL` | solo test | database usa-e-getta |
 | `PUBLIC_BASE_URL` | consigliato in produzione | usato nei link di attivazione e delle landing |
 | `NODE_ENV`, `PORT`, `COOKIE_SECURE`, `MAX_UPLOAD_MB`, `TRUST_PROXY` | no | default sensati |
-| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | no | **invio email non ancora implementato** |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME` | no | email di servizio (STARTTLS sulla 587, TLS con `SMTP_SECURE=1` sulla 465) |
+| `EMAIL_SENDING_ENABLED` | no | **`1` = approvazione all'invio reale**. Senza, nessuna email parte anche con i dati SMTP presenti |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | **pagamento online non ancora implementato** |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | no | **non ancora implementato** |
 
@@ -106,8 +107,12 @@ Password con scrypt; sessioni su database (cookie HttpOnly, SameSite=Lax, Secure
 
 **Funziona end-to-end (coperto dai test):** avvio e migrazioni, admin dai Secrets, autenticazione e ruoli, catalogo e schede, prezzi riservati con sblocco verificato dal server, landing, CRM, prenotazione call senza doppioni, ordini e attivazione accessi a pagamento confermato, area allieve, progressi, attestati PDF, gestione corsi/lezioni/upload, impostazioni.
 
+**Email di servizio (implementate, spente di default):** conferma indirizzo alla registrazione, recupero password autonomo, conferma/aggiornamento call, link di attivazione per le allieve invitate o importate, attestato disponibile, avviso a Mariangela (all'email pubblica dell'Academy) per nuove richieste prezzo, call e informazioni. Per attivarle: inserire nei Secrets i dati SMTP dell'account email **del cliente** e `EMAIL_SENDING_ENABLED=1`. Finché sono spente i messaggi restano solo nel registro *Gestionale → Email* e il recupero password passa dal link generato dall'admin. I link personali non vengono mai salvati nel registro. L'SMTP rifiuta server senza cifratura o con certificati non validi.
+
+**Altre funzioni aggiunte:** importazione allieve da CSV con anteprima obbligatoria (per riconoscere gli acquisti Stan Store, origine “migrazione”, senza duplicati); foto della docente, video introduttivo e galleria per homepage e pagina Academy; sitemap (`/sitemap.xml`), URL canonici e anteprima social con la copertina del corso (con `PUBLIC_BASE_URL` impostato).
+
 **Non implementato (punti di integrazione, nessuna simulazione):**
-- **Invio email** (conferma registrazione, recupero password automatico, conferme call, promemoria). Finché non c'è: le email “dovute” sono registrate in *Gestionale → Email* senza partire; il recupero password avviene con link generato dall'admin nella scheda allieva. La conferma email in registrazione non è richiesta.
+- **Promemoria automatici delle call** (prima dell'appuntamento): richiedono un processo pianificato, non attivato per contenere i costi.
 - **Pagamento online Stripe/PayPal**: la modalità “Acquisto online” mostra che il pagamento online non è ancora attivo e propone la richiesta di iscrizione. Incassi da registrare manualmente.
 - Uso dei codici sconto da parte delle allieve sul sito (oggi li applica l'Academy agli ordini; servirà con il pagamento online).
 - Migrazione da **Stan Store**: non effettuata; nessun dato di clienti toccato. Gli accessi possono essere inseriti manualmente (origine “migrazione” prevista nel database) dopo verifica.

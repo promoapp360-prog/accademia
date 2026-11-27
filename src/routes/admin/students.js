@@ -4,13 +4,9 @@ import { adminLayout, csrfField } from '../../views/layout.js';
 import { requireAdmin, normalizeEmail, isEmail } from '../../services/auth.js';
 import { grantAccess, courseProgress } from '../../services/access.js';
 import { createResetToken } from '../account.js';
-import { int, str, idParam, input, select, postButton, toCsv, pager, dateInput } from './common.js';
+import { sendTemplate, baseUrl } from '../../services/email.js';
+import { int, str, idParam, input, select, postButton, toCsv, pager, dateInput, parseCsv, textarea } from './common.js';
 
-function baseUrl(ctx, config) {
-  if (config.publicBaseUrl) return config.publicBaseUrl;
-  const proto = config.trustProxy && ctx.req.headers['x-forwarded-proto'] ? String(ctx.req.headers['x-forwarded-proto']).split(',')[0] : 'http';
-  return `${proto}://${ctx.req.headers['x-forwarded-host'] || ctx.req.headers.host}`;
-}
 
 // Crea un account allieva senza password e restituisce l'id; il link di attivazione viene mostrato una sola volta.
 export async function inviteStudent(ctx, db, { email, first_name, last_name, phone = '', contactId = null }) {
@@ -30,7 +26,8 @@ export async function inviteStudent(ctx, db, { email, first_name, last_name, pho
   });
   const token = await createResetToken(db, id, 24 * 7);
   ctx.setCookie('mb_onetime', token, { maxAge: 300, path: `/admin/allieve/${id}` });
-  ctx.flashNext('Account creato. Copia il link di attivazione e invialo all\'allieva (valido 7 giorni).');
+  const sent = (await sendTemplate(db, ctx.appConfig, ctx.settings, email, 'invite', { name: first_name, link: `${baseUrl(ctx, ctx.appConfig)}/reimposta/${token}` })).sent;
+  ctx.flashNext(sent ? 'Account creato e link di attivazione inviato via email (valido 7 giorni).' : 'Account creato. Copia il link di attivazione e invialo all\'allieva (valido 7 giorni).');
   return id;
 }
 
@@ -57,7 +54,7 @@ export function registerStudentAdminRoutes(router, { db, config }) {
     const courses = (await db.query('SELECT id, title FROM courses ORDER BY position')).rows;
     const qs = new URLSearchParams(ctx.query); qs.delete('p');
     ctx.html(adminLayout(ctx, { title: 'Allieve', body: html`
-      <div class="btn-row"><a class="btn btn-small" href="/admin/allieve/nuova">+ Nuova allieva</a><a class="btn btn-small btn-outline" href="/admin/allieve/export.csv?${qs}">Esporta CSV</a></div>
+      <div class="btn-row"><a class="btn btn-small" href="/admin/allieve/nuova">+ Nuova allieva</a><a class="btn btn-small btn-outline" href="/admin/allieve/importa">Importa da CSV</a><a class="btn btn-small btn-outline" href="/admin/allieve/export.csv?${qs}">Esporta CSV</a></div>
       <form class="filters" method="get"><input name="q" value="${ctx.query.q || ''}" placeholder="Cerca" aria-label="Cerca">
         <select name="corso" aria-label="Corso"><option value="">Tutti i corsi</option>${courses.map((c) => html`<option value="${c.id}" ${String(c.id) === ctx.query.corso ? raw('selected') : ''}>${c.title}</option>`)}</select>
         <label class="inline-check"><input type="checkbox" name="scadenza" value="1" ${ctx.query.scadenza === '1' ? raw('checked') : ''}> Accesso in scadenza (30 gg)</label>
@@ -74,6 +71,81 @@ export function registerStudentAdminRoutes(router, { db, config }) {
       { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="allieve.csv"' });
   });
 
+
+  // ---- Importazione allieve (es. migrazione da Stan Store): anteprima obbligatoria, poi conferma ----
+  const pick = (r, ...keys) => { for (const k of keys) if (r[k]) return r[k]; return ''; };
+  async function analyzeImport(text) {
+    const rows = parseCsv(text).slice(0, 2000);
+    const courses = (await db.query('SELECT id, slug, title FROM courses')).rows;
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    return Promise.all(rows.map(async (r, i) => {
+      const email = normalizeEmail(pick(r, 'email', 'mail', 'emailaddress'));
+      const courseKey = norm(pick(r, 'corso', 'course', 'prodotto', 'product'));
+      const course = courses.find((c) => norm(c.slug) === courseKey || norm(c.title) === courseKey);
+      const exp = pick(r, 'scadenza', 'expires', 'expiry');
+      const item = { line: i + 2, email, first_name: pick(r, 'nome', 'firstname', 'name').slice(0, 80), last_name: pick(r, 'cognome', 'lastname', 'surname').slice(0, 80),
+        phone: pick(r, 'telefono', 'phone', 'cellulare').slice(0, 40), course, courseKey, expires: exp, errors: [] };
+      if (!isEmail(email)) item.errors.push('email non valida');
+      if (!course) item.errors.push(`corso non riconosciuto "${courseKey}"`);
+      if (exp && !/^\d{4}-\d{2}-\d{2}$/.test(exp)) item.errors.push('scadenza non nel formato AAAA-MM-GG');
+      const u = isEmail(email) ? (await db.query('SELECT id, role FROM users WHERE lower(email) = $1', [email])).rows[0] : null;
+      if (u && u.role !== 'student') item.errors.push('email di un amministratore');
+      item.userId = u?.id || null;
+      item.already = Boolean(u && course && (await db.query('SELECT 1 FROM enrollments WHERE user_id = $1 AND course_id = $2 AND revoked_at IS NULL', [u.id, course.id])).rows.length);
+      return item;
+    }));
+  }
+  const importForm = (ctx, text = '') => html`<form method="post" action="/admin/allieve/importa" enctype="multipart/form-data" class="form">${csrfField(ctx)}
+    <div class="field"><label for="a-csv">File CSV</label><input id="a-csv" type="file" name="csv" accept=".csv,text/csv"></div>
+    ${textarea('csv_text', 'Oppure incolla qui il contenuto CSV', text, { rows: 8 })}
+    <button class="btn btn-small" name="step" value="preview">Mostra anteprima</button></form>`;
+  router.get('/admin/allieve/importa', A, (ctx) => ctx.html(adminLayout(ctx, { title: 'Importa allieve', body: html`
+    <p class="help">Per riconoscere le allieve che hanno già acquistato (es. da Stan Store). Nulla viene modificato finché non confermi l'anteprima. Le allieve importate ricevono l'account senza password: genera il link di attivazione dalla loro scheda${ctx.appConfig.emailEnabled ? ' oppure invialo via email al momento della conferma' : ''}.</p>
+    <p class="help">Colonne (prima riga = intestazioni, separatore ; o ,): <code>email</code> (obbligatoria), <code>nome</code>, <code>cognome</code>, <code>telefono</code>, <code>corso</code> (titolo esatto o indirizzo del corso, obbligatorio), <code>scadenza</code> (AAAA-MM-GG, facoltativa).</p>
+    ${importForm(ctx)}` })));
+  router.post('/admin/allieve/importa', A, async (ctx) => {
+    const text = ctx.files.csv ? ctx.files.csv.data.toString('utf8') : String(ctx.body.csv_text || '');
+    if (text.length > 1_000_000) throw new HttpError(413, 'File troppo grande.');
+    const items = await analyzeImport(text);
+    const valid = items.filter((x) => !x.errors.length && !x.already);
+    if (ctx.body.step === 'confirm') {
+      const { romeToUtc } = await import('../../services/booking.js');
+      let created = 0; let assigned = 0;
+      for (const x of valid) {
+        await db.tx(async (c) => {
+          let uid = (await c.query('SELECT id FROM users WHERE lower(email) = $1', [x.email])).rows[0]?.id;
+          if (!uid) {
+            uid = (await c.query(`INSERT INTO users(email, role, first_name, last_name, phone) VALUES ($1,'student',$2,$3,$4) RETURNING id`, [x.email, x.first_name, x.last_name, x.phone])).rows[0].id;
+            await c.query('UPDATE contacts SET user_id = $1 WHERE user_id IS NULL AND lower(email) = $2', [uid, x.email]);
+            created++;
+          }
+          const [y, m, d] = x.expires ? x.expires.split('-').map(Number) : [];
+          await c.query(`INSERT INTO enrollments(user_id, course_id, source, expires_at, note) VALUES ($1,$2,'migration',$3,'Importazione')`,
+            [uid, x.course.id, x.expires ? romeToUtc(y, m, d, 23, 59) : null]);
+          assigned++;
+          x.userId = uid;
+        });
+        if (ctx.body.send_invites === '1' && ctx.appConfig.emailEnabled) {
+          const u = (await db.query('SELECT password_hash FROM users WHERE id = $1', [x.userId])).rows[0];
+          if (!u.password_hash) {
+            const token = await createResetToken(db, x.userId, 24 * 7);
+            await sendTemplate(db, ctx.appConfig, ctx.settings, x.email, 'invite', { name: x.first_name, link: `${baseUrl(ctx, ctx.appConfig)}/reimposta/${token}` });
+          }
+        }
+      }
+      ctx.flashNext(`Importazione completata: ${created} account creati, ${assigned} accessi assegnati.`);
+      return ctx.redirect('/admin/allieve');
+    }
+    ctx.html(adminLayout(ctx, { title: 'Anteprima importazione', body: html`
+      <p>${items.length} righe lette · <strong>${valid.length} da importare</strong> · ${items.filter((x) => x.already).length} già presenti · ${items.filter((x) => x.errors.length).length} con errori (verranno saltate).</p>
+      ${items.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Riga</th><th>Email</th><th>Nome</th><th>Corso</th><th>Scadenza</th><th>Esito</th></tr></thead><tbody>
+      ${items.map((x) => html`<tr><td>${x.line}</td><td>${x.email}</td><td>${x.first_name} ${x.last_name}</td><td>${x.course ? x.course.title : x.courseKey}</td><td>${x.expires || 'nessuna'}</td>
+        <td>${x.errors.length ? html`<span class="badge warn">${x.errors.join(', ')}</span>` : x.already ? 'accesso già presente' : x.userId ? 'account esistente: assegna corso' : 'nuovo account + corso'}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessuna riga valida trovata.</p>`}
+      ${valid.length ? html`<form method="post" action="/admin/allieve/importa" class="form">${csrfField(ctx)}<textarea name="csv_text" hidden aria-hidden="true">${text}</textarea>
+        ${ctx.appConfig.emailEnabled ? html`<div class="check"><input type="checkbox" id="a-inv" name="send_invites" value="1"><label for="a-inv">Invia via email il link di attivazione ai nuovi account</label></div>` : ''}
+        <button class="btn" name="step" value="confirm">Conferma e importa ${valid.length} righe</button></form>` : ''}
+      <h2>Ricarica un altro file</h2>${importForm(ctx, text)}` }));
+  });
   router.get('/admin/allieve/nuova', A, (ctx) => ctx.html(adminLayout(ctx, { title: 'Nuova allieva', body: html`
     <p class="help">Crea l'account e ottieni un link di attivazione da inviare all'allieva (WhatsApp o email): con il link sceglierà la sua password.</p>
     <form method="post" action="/admin/allieve/nuova" class="form">${csrfField(ctx)}<div class="grid2">${input('first_name', 'Nome', '', { required: true })}${input('last_name', 'Cognome', '', { required: true })}
@@ -175,7 +247,9 @@ export function registerStudentAdminRoutes(router, { db, config }) {
     ctx.send(r.pdf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="attestato-${r.code}.pdf"` });
   });
   router.post('/admin/attestati/:id/rilascia', A, async (ctx) => {
-    await db.query(`UPDATE certificates SET status = 'issued', issued_at = now() WHERE id = $1`, [idParam(ctx)]);
+    const r = (await db.query(`UPDATE certificates ce SET status = 'issued', issued_at = now() FROM users u, courses c
+      WHERE ce.id = $1 AND u.id = ce.user_id AND c.id = ce.course_id RETURNING u.email, u.first_name, c.title`, [idParam(ctx)])).rows[0];
+    if (r) await sendTemplate(db, config, ctx.settings, r.email, 'certificate', { name: r.first_name, course: r.title });
     ctx.flashNext('Attestato rilasciato.'); ctx.redirect('/admin/attestati');
   });
   router.post('/admin/attestati/:id/revoca', A, async (ctx) => {

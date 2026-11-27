@@ -16,6 +16,9 @@ export const DEFAULT_SETTINGS = {
     tiktok: '',
     banner: '',
     company_info: '',
+    teacher_photo_file_id: null,
+    intro_video_url: '',
+    home_gallery: [],
   },
   legal: {
     privacy_html: '',

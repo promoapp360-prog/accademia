@@ -44,7 +44,7 @@ export function createApp({ db, config, log = console }) {
   return async function handler(req, res) {
     const url = new URL(req.url, 'http://localhost');
     const nonce = crypto.randomBytes(16).toString('base64');
-    const ctx = { req, res, url, query: Object.fromEntries(url.searchParams), params: {}, nonce, cookies: parseCookies(req.headers.cookie), setCookies: [], body: {}, files: {}, settings: {} };
+    const ctx = { appConfig: config, req, res, url, query: Object.fromEntries(url.searchParams), params: {}, nonce, cookies: parseCookies(req.headers.cookie), setCookies: [], body: {}, files: {}, settings: {} };
     const secure = config.secureCookies;
     ctx.ip = (config.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
     ctx.setCookie = (name, value, opts = {}) => ctx.setCookies.push(serializeCookie(name, value, { secure, ...opts }));
@@ -75,6 +75,7 @@ export function createApp({ db, config, log = console }) {
       }
 
       ctx.settings = await getSettings(db);
+      ctx.siteBase = config.publicBaseUrl || '';
       securityHeaders(res, nonce, ctx.settings);
 
       // Token CSRF (double submit cookie + controllo Origin)

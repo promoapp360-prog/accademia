@@ -191,3 +191,6 @@ body.admin { background: #f8f5f6; }
 .pager { display: flex; gap: 1rem; align-items: center; margin: 1rem 0; }
 code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 .locked { color: var(--muted); }
+.teacher { display: grid; gap: 1.2rem; align-items: start; }
+.teacher-photo { width: 100%; max-width: 320px; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius); display: block; margin: 0 0 1rem; }
+@media (min-width: 760px) { .teacher { grid-template-columns: 320px 1fr; } }

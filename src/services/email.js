@@ -1,7 +1,60 @@
-// Punto di integrazione email. Nessun invio reale finché il servizio non viene configurato e attivato
-// (vedi README). I messaggi vengono registrati nella tabella email_outbox come "non inviati";
-// i contenuti con link riservati (es. reimpostazione password) non vengono salvati.
-export async function queueEmail(db, { to, subject, body, sensitive = false }) {
-  await db.query('INSERT INTO email_outbox(to_email, subject, body, status) VALUES ($1,$2,$3,$4)',
-    [to, subject, sensitive ? '[contenuto con link riservato: non salvato]' : body, 'not_sent']);
+// Email di servizio. Ogni messaggio viene registrato in email_outbox:
+// - servizio spento → stato "not_sent" (nessun invio)
+// - servizio attivo → invio SMTP, stato "sent" o "failed"
+// I contenuti con link personali (reset password, attivazione, conferma email) non vengono salvati nel registro.
+import { sendSmtp } from './mailer.js';
+
+export function emailEnabled(config) { return Boolean(config && config.emailEnabled); }
+
+export async function queueEmail(db, config, { to, subject, body, sensitive = false }) {
+  const stored = sensitive ? '[contenuto con link personale: non salvato]' : body;
+  const r = await db.query('INSERT INTO email_outbox(to_email, subject, body, status) VALUES ($1,$2,$3,$4) RETURNING id',
+    [to, subject, stored, emailEnabled(config) ? 'pending' : 'not_sent']);
+  if (!emailEnabled(config)) return { sent: false };
+  try {
+    await sendSmtp(config.smtp, { to, subject, text: body });
+    await db.query(`UPDATE email_outbox SET status = 'sent' WHERE id = $1`, [r.rows[0].id]);
+    return { sent: true };
+  } catch (e) {
+    await db.query(`UPDATE email_outbox SET status = 'failed', body = body || $2 WHERE id = $1`, [r.rows[0].id, `\n[Errore invio: ${String(e.message).slice(0, 200)}]`]);
+    return { sent: false, error: e.message };
+  }
+}
+
+export function baseUrl(ctx, config) {
+  if (config.publicBaseUrl) return config.publicBaseUrl;
+  const proto = config.trustProxy && ctx.req.headers['x-forwarded-proto'] ? String(ctx.req.headers['x-forwarded-proto']).split(',')[0] : 'http';
+  return `${proto}://${ctx.req.headers['x-forwarded-host'] || ctx.req.headers.host}`;
+}
+
+const sign = (settings) => `\n\n${settings.academy?.name || 'Mary Beauty Expert Academy'}`;
+
+export const templates = {
+  verify: (s, { name, link }) => ({ subject: 'Conferma il tuo indirizzo email', sensitive: true,
+    body: `Ciao ${name},\n\ngrazie per esserti registrata. Conferma il tuo indirizzo email aprendo questo link (valido 7 giorni):\n${link}${sign(s)}` }),
+  reset: (s, { name, link }) => ({ subject: 'Imposta una nuova password', sensitive: true,
+    body: `Ciao ${name},\n\nabbiamo ricevuto una richiesta per impostare una nuova password. Apri questo link (valido 2 ore):\n${link}\n\nSe non sei stata tu, ignora questa email.${sign(s)}` }),
+  invite: (s, { name, link }) => ({ subject: 'Il tuo accesso all\'area allieve', sensitive: true,
+    body: `Ciao ${name},\n\nè stato creato il tuo account per l'area allieve. Scegli la tua password da questo link (valido 7 giorni):\n${link}${sign(s)}` }),
+  callRequested: (s, { name, when, confirmed }) => ({ subject: confirmed ? 'Call confermata' : 'Richiesta di call ricevuta',
+    body: `Ciao ${name},\n\n${confirmed ? `la tua call gratuita è confermata per ${when}.` : `abbiamo ricevuto la tua richiesta di call per ${when}. Riceverai una conferma a breve.`}${sign(s)}` }),
+  callUpdated: (s, { name, when, status }) => ({ subject: status === 'cancelled' ? 'Call annullata' : 'Aggiornamento sulla tua call',
+    body: `Ciao ${name},\n\n${status === 'cancelled' ? `la call prevista per ${when} è stata annullata. Per fissarne un'altra puoi rispondere a questa email.` : `la tua call è confermata per ${when}.`}${sign(s)}` }),
+  certificate: (s, { name, course }) => ({ subject: 'Il tuo attestato è disponibile',
+    body: `Ciao ${name},\n\nl'attestato del corso "${course}" è disponibile nella tua area allieve.${sign(s)}` }),
+  adminNotice: (s, { what, who, course, link }) => ({ subject: `Nuova ${what}${course ? ` – ${course}` : ''}`,
+    body: `${what[0].toUpperCase() + what.slice(1)} da ${who}${course ? ` per "${course}"` : ''}.\nScheda nel gestionale: ${link}` }),
+};
+
+export async function sendTemplate(db, config, settings, to, key, data) {
+  if (!to) return { sent: false };
+  const t = templates[key](settings, data);
+  return queueEmail(db, config, { to, subject: t.subject, body: t.body, sensitive: Boolean(t.sensitive) });
+}
+
+// Avviso interno a Mariangela (all'email pubblica dell'Academy, se impostata)
+export async function notifyAdmin(db, config, settings, data) {
+  const to = settings.academy?.email;
+  if (!to) return { sent: false };
+  return sendTemplate(db, config, settings, to, 'adminNotice', data);
 }

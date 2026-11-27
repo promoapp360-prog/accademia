@@ -57,8 +57,9 @@ export async function afterLessonCompleted(db, userId, courseId) {
   const { randomToken } = await import('../http/core.js');
   const code = 'MBE-' + randomToken(6).replace(/[^A-Za-z0-9]/g, 'X').toUpperCase().slice(0, 8);
   if (c.certificate_mode === 'auto') {
-    await db.query(`INSERT INTO certificates(code, user_id, course_id, status, issued_at) VALUES ($1,$2,$3,'issued',now())
+    const r = await db.query(`INSERT INTO certificates(code, user_id, course_id, status, issued_at) VALUES ($1,$2,$3,'issued',now())
       ON CONFLICT (user_id, course_id) DO NOTHING`, [code, userId, courseId]);
+    p.certificateIssued = r.rowCount > 0;
   } else {
     await db.query(`INSERT INTO certificates(code, user_id, course_id, status) VALUES ($1,$2,$3,'pending')
       ON CONFLICT (user_id, course_id) DO NOTHING`, [code, userId, courseId]);

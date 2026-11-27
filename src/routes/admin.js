@@ -140,6 +140,13 @@ export function registerAdminRoutes(router, deps) {
       <fieldset><legend>Tracciamento (facoltativo)</legend><p class="help">Gli strumenti vengono caricati solo se configurati qui e solo dopo il consenso della visitatrice al banner cookie. Aggiorna la cookie policy prima di attivarli.</p>
         <div class="grid2">${input('meta_pixel_id', 'ID Pixel Meta', st.tracking.meta_pixel_id)}${input('google_tag_id', 'ID Google (G-... / AW-...)', st.tracking.google_tag_id)}</div></fieldset>
       <button class="btn">Salva impostazioni</button></form>
+      <h2>Foto e video dell'Academy</h2>
+      <form method="post" action="/admin/impostazioni/media" enctype="multipart/form-data" class="form">${csrfField(ctx)}
+        <div class="field"><label for="a-tp">Foto della docente</label>${st.academy.teacher_photo_file_id ? html`<img class="thumb" src="/file/${st.academy.teacher_photo_file_id}" alt="Foto attuale"> ${checkbox('remove_teacher_photo', 'Rimuovi', false)}` : ''}<input id="a-tp" type="file" name="teacher_photo" accept="image/*"></div>
+        ${input('intro_video_url', 'Video introduttivo (YouTube o Vimeo)', st.academy.intro_video_url, { type: 'url' })}
+        <h3>Galleria homepage</h3><div class="thumbs">${(st.academy.home_gallery || []).map((g) => html`<label class="thumb-item"><img class="thumb" src="/file/${g.id}" alt=""><span><input type="checkbox" name="remove_gallery[]" value="${g.id}"> rimuovi</span></label>`)}</div>
+        <div class="field"><label for="a-hg">Aggiungi foto (solo fotografie autorizzate)</label><input id="a-hg" type="file" name="gallery_new" accept="image/*"></div>
+        <button class="btn btn-small">Salva foto e video</button></form>
       <h2>Firma sull'attestato</h2>
       <p class="help">Facoltativa: immagine JPEG della firma su sfondo bianco. Compare sopra il nome della docente negli attestati PDF.</p>
       ${st.certificate?.signature_file_id ? html`<p><img class="thumb" src="/admin/impostazioni/firma.jpg" alt="Firma attuale"></p>${postButton(ctx, '/admin/impostazioni/firma/rimuovi', 'Rimuovi firma', { confirm: 'Rimuovere la firma dagli attestati?' })}` : html`<p class="small">Nessuna firma caricata.</p>`}
@@ -151,15 +158,15 @@ export function registerAdminRoutes(router, deps) {
           <label class="inline-check"><input type="radio" name="default" value="${s.id}" ${s.is_default ? raw('checked') : ''}> iniziale</label></div>`)}
         ${input('new_label', 'Aggiungi stato', '')}<button class="btn btn-small">Salva stati</button></form>
       <h2>Integrazioni</h2><ul class="list plain">
-        ${integ(config.smtpConfigured, 'Email di servizio', 'SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM')}
+        <li><strong>Email di servizio</strong>: ${config.emailEnabled ? 'attive (invio reale)' : config.smtpConfigured ? html`credenziali presenti ma invio spento (manca <code>EMAIL_SENDING_ENABLED=1</code>)` : html`non configurate (Secrets: <code>SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, EMAIL_SENDING_ENABLED</code>)`}</li>
         ${integ(config.stripeConfigured, 'Stripe', 'STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET')}
         ${integ(config.paypalConfigured, 'PayPal', 'PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET')}</ul>
-      <p class="help">In questa versione l'invio email e i pagamenti online non sono ancora collegati: anche con i Secrets presenti restano disattivati finché l'integrazione non viene completata e approvata (vedi README).</p>` }));
+      <p class="help">I pagamenti online non sono ancora collegati: anche con i Secrets presenti restano disattivati finché l'integrazione non viene completata e approvata (vedi README).</p>` }));
   });
 
   router.post('/admin/impostazioni', A, async (ctx) => {
     const b = ctx.body; const u = (v) => (v ? safeUrl(v) : '');
-    await saveSetting(db, 'academy', { name: str(b.name, 120) || 'Mary Beauty Expert Academy', teacher_name: str(b.teacher_name, 80), email: str(b.email, 200), phone: str(b.phone, 40),
+    await saveSetting(db, 'academy', { ...ctx.settings.academy, name: str(b.name, 120) || 'Mary Beauty Expert Academy', teacher_name: str(b.teacher_name, 80), email: str(b.email, 200), phone: str(b.phone, 40),
       whatsapp: str(b.whatsapp, 20).replace(/\D/g, ''), instagram: u(b.instagram), facebook: u(b.facebook), tiktok: u(b.tiktok), tagline: str(b.tagline, 300), banner: str(b.banner, 300),
       about: str(b.about, 20000), teacher_bio: str(b.teacher_bio, 20000), company_info: str(b.company_info, 400) });
     await saveSetting(db, 'legal', { privacy_html: str(b.privacy_html, 100000), terms_html: str(b.terms_html, 100000), cookie_html: str(b.cookie_html, 50000) });
@@ -184,6 +191,17 @@ export function registerAdminRoutes(router, deps) {
     ctx.flashNext('Stati aggiornati.'); ctx.redirect('/admin/impostazioni');
   });
 
+  router.post('/admin/impostazioni/media', A, async (ctx) => {
+    const a = { ...ctx.settings.academy }; const b = ctx.body; const maxBytes = config.maxUploadBytes;
+    if (b.remove_teacher_photo === '1') a.teacher_photo_file_id = null;
+    if (ctx.files.teacher_photo) a.teacher_photo_file_id = await saveUpload(db, ctx.files.teacher_photo, { isPublic: true, kind: 'image', maxBytes });
+    a.intro_video_url = str(b.intro_video_url, 500);
+    const rm = new Set((b.remove_gallery || []).map(Number));
+    a.home_gallery = (a.home_gallery || []).filter((g) => !rm.has(g.id));
+    if (ctx.files.gallery_new) a.home_gallery.push({ id: await saveUpload(db, ctx.files.gallery_new, { isPublic: true, kind: 'image', maxBytes }) });
+    await saveSetting(db, 'academy', a);
+    ctx.flashNext('Foto e video aggiornati.'); ctx.redirect('/admin/impostazioni');
+  });
   router.post('/admin/impostazioni/firma', A, async (ctx) => {
     const f = ctx.files.signature;
     if (!f || !(f.data[0] === 0xff && f.data[1] === 0xd8)) { ctx.flashNext('Carica un\'immagine in formato JPEG.', 'err'); return ctx.redirect('/admin/impostazioni'); }
@@ -204,8 +222,8 @@ export function registerAdminRoutes(router, deps) {
 
   router.get('/admin/email', A, async (ctx) => {
     const rows = (await db.query('SELECT * FROM email_outbox ORDER BY created_at DESC LIMIT 100')).rows;
-    ctx.html(adminLayout(ctx, { title: 'Email di servizio', body: html`<p class="help">Il servizio di invio email non è ancora attivo: qui trovi i messaggi che il sistema avrebbe inviato (nessuna email è partita). Contatta le persone manualmente se necessario.</p>
-      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Destinatario</th><th>Oggetto</th><th>Testo</th></tr></thead><tbody>${rows.map((r) => html`<tr><td>${dateIt(r.created_at, true)}</td><td>${r.to_email}</td><td>${r.subject}</td><td class="small">${r.body}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun messaggio.</p>`}` }));
+    ctx.html(adminLayout(ctx, { title: 'Email di servizio', body: html`<p class="help">${config.emailEnabled ? 'Invio email attivo. Registro degli ultimi messaggi.' : 'Invio email spento: qui trovi i messaggi che il sistema avrebbe inviato (nessuna email è partita). Contatta le persone manualmente se necessario.'} I messaggi con link personali non vengono salvati nel registro.</p>
+      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Destinatario</th><th>Oggetto</th><th>Stato</th><th>Testo</th></tr></thead><tbody>${rows.map((r) => html`<tr><td>${dateIt(r.created_at, true)}</td><td>${r.to_email}</td><td>${r.subject}</td><td>${({ not_sent: 'non inviata', pending: 'in invio', sent: 'inviata', failed: 'errore' })[r.status] || r.status}</td><td class="small">${r.body}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun messaggio.</p>`}` }));
   });
 
   registerCrmRoutes(router, deps);

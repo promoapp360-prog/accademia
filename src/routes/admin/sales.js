@@ -5,6 +5,7 @@ import { requireAdmin } from '../../services/auth.js';
 import { grantAccess } from '../../services/access.js';
 import { availableSlots, romeToUtc } from '../../services/booking.js';
 import { saveSetting } from '../../services/settings.js';
+import { sendTemplate } from '../../services/email.js';
 import { redeemCode, discountedPrice, describeCode, DiscountError } from '../../services/discounts.js';
 import { int, str, idParam, input, textarea, select, checkbox, money, postButton, dateTimeInput, toCsv } from './common.js';
 
@@ -255,7 +256,7 @@ export function registerSalesRoutes(router, { db, config }) {
   });
   router.post('/admin/call/:id', A, async (ctx) => {
     const id = idParam(ctx); const b = ctx.body;
-    const cur = (await db.query('SELECT starts_at, ends_at, contact_id FROM bookings WHERE id = $1', [id])).rows[0];
+    const cur = (await db.query('SELECT b.starts_at, b.ends_at, b.contact_id, b.status, c.email, c.first_name FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.id = $1', [id])).rows[0];
     if (!cur) throw new HttpError(404, 'Call non trovata.');
     let start = new Date(cur.starts_at); let end = new Date(cur.ends_at);
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(b.starts_at || '');
@@ -266,6 +267,10 @@ export function registerSalesRoutes(router, { db, config }) {
     } catch (e) {
       if (e.code === '23P01') { ctx.flashNext('L\'orario scelto si sovrappone a un\'altra call.', 'err'); return ctx.redirect(`/admin/call/${id}`); }
       throw e;
+    }
+    const moved = start.getTime() !== new Date(cur.starts_at).getTime();
+    if (cur.email && ((status !== cur.status && ['confirmed', 'cancelled'].includes(status)) || (moved && status === 'confirmed'))) {
+      await sendTemplate(db, config, ctx.settings, cur.email, 'callUpdated', { name: cur.first_name, when: dateIt(start, true), status });
     }
     if (status === 'done' && cur.contact_id) {
       // Solo nota nello storico: lo stato commerciale resta una scelta di Mariangela
