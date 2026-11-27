@@ -23,7 +23,7 @@ export function registerStudentRoutes(router, { db, config }) {
       <div class="progress" role="progressbar" aria-valuenow="${c.progress.percent}" aria-valuemin="0" aria-valuemax="100"><span style="width:${c.progress.percent}%"></span></div>
       <p class="small">${c.progress.done}/${c.progress.total} lezioni · ${c.progress.percent}%${c.expires_at ? html` · accesso fino al ${dateIt(c.expires_at)}` : ''}</p>
       <a class="btn btn-small" href="/area/corsi/${c.id}">${c.progress.state === 'da iniziare' ? 'Inizia' : c.progress.state === 'completato' ? 'Rivedi' : 'Riprendi'}</a></div></article>`;
-    page(ctx, 'Area allieve', html`<div class="row-between"><h1>Ciao ${ctx.user.first_name}</h1><div class="btn-row"><a class="btn btn-small btn-outline" href="/area/profilo">Profilo</a>
+    page(ctx, 'Area allieve', html`<div class="row-between"><h1>Ciao ${ctx.user.first_name}</h1><div class="btn-row"><a class="btn btn-small btn-outline" href="/area/materiali">Materiali</a><a class="btn btn-small btn-outline" href="/area/profilo">Profilo</a>
       <form method="post" action="/esci">${csrfField(ctx)}<button class="btn btn-small btn-outline">Esci</button></form></div></div>
       ${courses.length ? '' : html`<p class="empty">Non hai ancora corsi attivi. I corsi compaiono qui dopo l'acquisto confermato o l'assegnazione da parte dell'Academy. <a href="/corsi">Scopri i corsi</a></p>`}
       ${Object.entries({ 'In corso': groups['in corso'], 'Da iniziare': groups['da iniziare'], Completati: groups.completato })
@@ -31,6 +31,21 @@ export function registerStudentRoutes(router, { db, config }) {
       ${certs.length ? html`<h2>Attestati</h2><ul class="list plain">${certs.map((c) => html`<li>${c.title} – ${c.status === 'issued' ? html`<a href="/area/attestati/${c.id}">Scarica PDF</a> (${dateIt(c.issued_at)})` : c.status === 'pending' ? 'in attesa di approvazione' : 'non disponibile'}</li>`)}</ul>` : ''}
       ${orders.length ? html`<h2>I miei acquisti</h2><table class="table"><thead><tr><th>Data</th><th>Corso</th><th>Importo</th><th>Stato</th></tr></thead><tbody>
         ${orders.map((o) => html`<tr><td>${dateIt(o.created_at)}</td><td>${o.title}</td><td>${euro(o.agreed_price_cents)}</td><td>${STATUS_LABEL[o.status]}</td></tr>`)}</tbody></table>` : ''}`);
+  });
+
+  router.get('/area/materiali', requireStudent, async (ctx) => {
+    const courses = await accessibleCourses(db, ctx.user.id);
+    const sections = [];
+    for (const c of courses) {
+      const { locked } = await lockState(c.id, ctx.user.id);
+      const rows = (await db.query(`SELECT lf.title, lf.file_id, f.name, f.mime, f.size, l.id AS lesson_id, l.title AS lesson FROM lesson_files lf JOIN files f ON f.id = lf.file_id
+        JOIN lessons l ON l.id = lf.lesson_id AND l.published JOIN modules m ON m.id = l.module_id WHERE m.course_id = $1 ORDER BY m.position, m.id, l.position, l.id, lf.position`, [c.id])).rows
+        .filter((r) => !locked.has(r.lesson_id));
+      if (rows.length) sections.push({ title: c.title, rows });
+    }
+    page(ctx, 'Materiali didattici', html`<p><a href="/area">← I miei corsi</a></p><h1>Materiali didattici</h1>
+      ${sections.length ? sections.map((s) => html`<h2>${s.title}</h2><ul class="list plain">${s.rows.map((r) => html`<li><a href="/area/file/${r.file_id}">${r.title || r.name}</a> <span class="small">· ${r.lesson} · ${Math.max(1, Math.round(r.size / 1024))} KB</span></li>`)}</ul>`)
+    : html`<p class="empty">Non ci sono ancora materiali scaricabili nei tuoi corsi.</p>`}`);
   });
 
   async function requireAccess(ctx, courseId) {
@@ -75,12 +90,15 @@ export function registerStudentRoutes(router, { db, config }) {
     if (locked.has(id)) throw new HttpError(403, 'Questa lezione si sblocca dopo aver completato le lezioni precedenti.');
     await db.query(`INSERT INTO lesson_progress(user_id, lesson_id, last_viewed_at) VALUES ($1,$2,now())
       ON CONFLICT (user_id, lesson_id) DO UPDATE SET last_viewed_at = now()`, [ctx.user.id, id]);
-    const files = (await db.query('SELECT lf.title, lf.file_id, f.name FROM lesson_files lf JOIN files f ON f.id = lf.file_id WHERE lf.lesson_id = $1 ORDER BY lf.position, lf.id', [id])).rows;
+    const allFiles = (await db.query('SELECT lf.title, lf.file_id, f.name, f.mime FROM lesson_files lf JOIN files f ON f.id = lf.file_id WHERE lf.lesson_id = $1 ORDER BY lf.position, lf.id', [id])).rows;
+    const images = allFiles.filter((f) => /^image\//.test(f.mime));
+    const files = allFiles.filter((f) => !/^image\//.test(f.mime));
     const idx = flat.findIndex((x) => x.id === id);
     const done = flat[idx]?.completed_at;
     page(ctx, l.title, html`<p><a href="/area/corsi/${l.course_id}">← Indice del corso</a></p><h1>${l.title}</h1>
       ${l.video_url ? videoBlock(l.video_url, l.title) : ''}
       ${paragraphs(l.body)}
+      ${images.length ? html`<div class="lesson-images">${images.map((f) => html`<figure><img src="/area/file/${f.file_id}" alt="${f.title || f.name}" loading="lazy">${f.title ? html`<figcaption>${f.title}</figcaption>` : ''}</figure>`)}</div>` : ''}
       ${files.length ? html`<h2>Materiali</h2><ul class="list plain">${files.map((f) => html`<li><a href="/area/file/${f.file_id}?lezione=${id}">${f.title || f.name}</a></li>`)}</ul>` : ''}
       <div class="btn-row">
         ${done ? html`<span class="badge">Lezione completata</span>` : html`<form method="post" action="/area/lezioni/${id}/completa">${csrfField(ctx)}<button class="btn">Segna come completata</button></form>`}

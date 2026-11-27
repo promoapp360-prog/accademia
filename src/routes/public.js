@@ -49,6 +49,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const a = ctx.settings.academy;
     const courses = (await publishedCourses(db)).filter((c) => c.featured);
     const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC LIMIT 6`)).rows;
+    // risultati: foto prima/dopo (autorizzate) dei corsi in evidenza
+    const results = courses.flatMap((c) => (Array.isArray(c.before_after) ? c.before_after : [])).slice(0, 6);
     ctx.html(layout(ctx, { overlayHeader: true, description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
       body: html`
       <section class="home-cover" aria-labelledby="home-title">
@@ -72,6 +74,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         ${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">I corsi saranno pubblicati a breve.</p>`}
         <p class="center"><a class="btn btn-outline" href="/corsi">Tutti i corsi</a></p></section>
       ${reviewsBlock(reviews) ? html`<div class="wrap">${reviewsBlock(reviews)}</div>` : ''}
+      ${results.length ? html`<div class="wrap">${beforeAfter(results)}</div>` : ''}
       <section class="cta-band"><div class="wrap center"><h2>Hai dubbi sul percorso giusto?</h2><p>Prenota una call gratuita, senza alcun obbligo di acquisto.</p><a class="btn btn-light" href="/call">Prenota una call gratuita</a></div></section>` }));
   });
 
@@ -87,10 +90,49 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     </section>` }));
   });
 
+  async function catalogGroups() {
+    const courses = (await db.query(`SELECT ${PUBLIC_COURSE_COLS.split(',').map((x) => 'c.' + x.trim()).join(', ')}, cat.name AS category, cat.position AS cat_pos
+      FROM courses c LEFT JOIN categories cat ON cat.id = c.category_id WHERE c.status = 'published' ORDER BY cat.position NULLS LAST, cat.id NULLS LAST, c.position, c.id`)).rows;
+    const groups = [];
+    for (const c of courses) {
+      const key = c.category || '';
+      let g = groups.find((x) => x.name === key);
+      if (!g) { g = { name: key, courses: [] }; groups.push(g); }
+      g.courses.push(c);
+    }
+    return { courses, groups };
+  }
+
   router.get('/corsi', async (ctx) => {
-    const courses = await publishedCourses(db);
+    const { courses, groups } = await catalogGroups();
+    const named = groups.some((g) => g.name);
     ctx.html(layout(ctx, { title: 'Corsi', description: 'Catalogo dei corsi di formazione Mary Beauty Expert Academy.', body: html`<section class="wrap block">
-      <h1>Corsi</h1>${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">Nessun corso disponibile al momento.</p>`}
+      <h1>Corsi</h1>${!courses.length ? html`<p class="empty">Nessun corso disponibile al momento.</p>`
+    : named ? groups.map((g) => html`<h2>${g.name || 'Altri corsi'}</h2><div class="cards">${g.courses.map(courseCard)}</div>`)
+      : html`<div class="cards">${courses.map(courseCard)}</div>`}
+    </section>` }));
+  });
+
+  router.get('/formazione', async (ctx) => {
+    const a = ctx.settings.academy;
+    const { courses } = await catalogGroups();
+    const paths = courses.filter((c) => c.is_bundle);
+    const single = courses.filter((c) => !c.is_bundle);
+    const certAny = (await db.query(`SELECT 1 FROM courses WHERE status = 'published' AND certificate_mode <> 'disabled' LIMIT 1`)).rows.length;
+    ctx.html(layout(ctx, { title: 'Formazione', description: 'Come funziona la formazione online di Mary Beauty Expert Academy: percorsi, lezioni, materiali e attestato.', body: html`<section class="wrap narrow block">
+      <h1>Formazione</h1>
+      ${a.training_text ? paragraphs(a.training_text) : ''}
+      <h2>Come si svolge</h2>
+      <ul class="list">
+        <li>Area allieve personale, accessibile da smartphone, tablet e computer.</li>
+        <li>Corsi organizzati in moduli e lezioni con video, testi, immagini e materiali scaricabili.</li>
+        <li>Avanzamento salvato: riprendi dal punto in cui ti eri fermata.</li>
+        ${certAny ? html`<li>Attestato di completamento in PDF al termine del percorso.</li>` : ''}
+        <li>Possibilità di prenotare una call gratuita per scegliere il percorso più adatto.</li>
+      </ul>
+      ${paths.length ? html`<h2>Percorsi formativi</h2><div class="cards">${paths.map(courseCard)}</div>` : ''}
+      ${single.length ? html`<h2>Corsi singoli</h2><div class="cards">${single.map(courseCard)}</div>` : ''}
+      <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>
     </section>` }));
   });
 
@@ -137,6 +179,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         const lp = (await db.query('SELECT promo_price_cents, promo_ends_at FROM landings WHERE id = $1', [landing.id])).rows[0];
         if (lp.promo_price_cents !== null && (!lp.promo_ends_at || new Date(lp.promo_ends_at) > new Date())) promo = lp.promo_price_cents;
       }
+      if (ctx.cookies.mb_ev === 'lead') { (ctx.trackEvents ||= []).push({ type: 'lead' }); ctx.clearCookie('mb_ev'); }
       body = html`<section class="wrap narrow block"><p><a href="${back}">← Torna alla presentazione</a></p>
         <h1>${c.title}</h1>${priceBox(priceInfo(p), { promo })}${nextSteps(ctx, c)}</section>`;
     } else {
@@ -169,7 +212,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       return pricePage(ctx, c, { errors: { _form: 'Non è stato possibile registrare la richiesta. Riprova tra poco.' }, values: ctx.body, landing });
     }
     ctx.setCookie('mb_unlock', result.token, { maxAge: result.maxAge });
-    await notifyAdmin(db, config, ctx.settings, { what: 'richiesta prezzo', who: `${data.first_name} ${data.last_name}`, course: c.title, link: `${baseUrl(ctx, config)}/admin/crm/${result.contactId}` });
+    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'price_request', what: 'richiesta prezzo', who: `${data.first_name} ${data.last_name}`, course: c.title, link: `${baseUrl(ctx, config)}/admin/crm/${result.contactId}` });
     ctx.redirect(landing ? `/l/${landing.slug}/prezzo` : `/corsi/${c.slug}/prezzo`);
   }
 
@@ -198,6 +242,19 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     await db.query('UPDATE landings SET views = views + 1 WHERE id = $1', [l.id]);
     const course = l.course_id ? (await db.query(`SELECT ${PUBLIC_COURSE_COLS} FROM courses WHERE id = $1`, [l.course_id])).rows[0] : null;
     ctx.html(await renderLanding(ctx, db, l, course));
+  });
+  // Clic sui pulsanti della landing: conteggio e reindirizzamento (solo destinazioni fisse)
+  router.get('/l/:slug/clic/:dest', async (ctx) => {
+    const l = await publishedLanding(ctx.params.slug);
+    const dest = ['prezzo', 'call', 'whatsapp'].includes(ctx.params.dest) ? ctx.params.dest : null;
+    if (!dest) throw new HttpError(404, 'Pagina non trovata.');
+    await db.query(`UPDATE landings SET clicks = jsonb_set(clicks, ARRAY[$2::text], to_jsonb(COALESCE((clicks->>$2)::int, 0) + 1)) WHERE id = $1`, [l.id, dest]);
+    const utm = ctx.query.utm_campaign ? `utm_campaign=${encodeURIComponent(String(ctx.query.utm_campaign).slice(0, 120))}` : '';
+    if (dest === 'prezzo') return ctx.redirect(`/l/${l.slug}/prezzo${utm ? `?${utm}` : ''}`, 302);
+    if (dest === 'call') return ctx.redirect(`/call?${l.course_id ? `corso=${l.course_id}&` : ''}from=${encodeURIComponent('/l/' + l.slug)}${utm ? `&${utm}` : ''}`, 302);
+    const wa = String(ctx.settings.academy?.whatsapp || '').replace(/\D/g, '');
+    if (!wa) return ctx.redirect(`/l/${l.slug}`, 302);
+    return ctx.redirect(`https://wa.me/${wa}?text=${encodeURIComponent('Ciao, vorrei informazioni: ' + l.title)}`, 302);
   });
   router.get('/l/:slug/prezzo', async (ctx) => {
     const l = await publishedLanding(ctx.params.slug);
@@ -236,6 +293,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         </div></div>`)}</fieldset>
         ${modes.length > 1 ? html`<div class="field"><label for="f-mode">Modalità</label><select id="f-mode" name="mode">${modes.map((m) => html`<option value="${m}">${m === 'video' ? 'Videochiamata' : 'Telefono'}</option>`)}</select></div>` : html`<input type="hidden" name="mode" value="${modes[0] || 'telefono'}">`}
         ${contactFields(ctx, { values: { ...values, course_id: values.course_id || ctx.query.corso }, errors, courses })}
+        <input type="hidden" name="source_page" value="${String(values.source_page || ctx.query.from || '/call').slice(0, 300)}">
+        <input type="hidden" name="utm_campaign" value="${String(values.utm_campaign || ctx.query.utm_campaign || '').slice(0, 120)}">
         <button class="btn">Prenota la call</button></form>`;
     }
     ctx.html(layout(ctx, { title: 'Prenota una call gratuita', body: html`<section class="wrap narrow block"><h1>Prenota una call gratuita</h1>
@@ -260,20 +319,56 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         const bk = await bookSlot(txDb, b, { contactId: id, courseId: data.course_id, startIso: ctx.body.slot, mode, notes: data.message });
         await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, campaign, data) VALUES ($1,'call_booked',$2,$3,$4,$5)`,
           [id, data.course_id, ref, campaign, { booking_id: bk.id }]);
-        return { contactId: id, status: bk.status };
+        let cancelToken = null;
+        if (Number(b.cancel_hours) > 0) {
+          cancelToken = (await import('../http/core.js')).randomToken(24);
+          await c.query('UPDATE bookings SET cancel_token = $2 WHERE id = $1', [bk.id, cancelToken]);
+        }
+        return { contactId: id, status: bk.status, cancelToken };
       });
     } catch (e) {
       if (e instanceof SlotTakenError) return callPage(ctx, { errors: { slot: e.message }, values });
       throw e;
     }
     const when = dateIt(ctx.body.slot, true);
-    await sendTemplate(db, config, ctx.settings, data.email, 'callRequested', { name: data.first_name, when, confirmed: booked.status === 'confirmed' });
-    await notifyAdmin(db, config, ctx.settings, { what: 'richiesta di call', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${booked.contactId}` });
+    await sendTemplate(db, config, ctx.settings, data.email, 'callRequested', { name: data.first_name, when, confirmed: booked.status === 'confirmed',
+      cancelLink: booked.cancelToken ? `${baseUrl(ctx, config)}/call/annulla/${booked.cancelToken}` : '' });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'richiesta di call', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${booked.contactId}` });
     ctx.flashNext('Richiesta di call registrata. Grazie! Riceverai una conferma con i dettagli.');
     ctx.redirect('/call/grazie');
   });
   router.get('/call/grazie', (ctx) => ctx.html(layout(ctx, { title: 'Call prenotata', noindex: true, body: html`<section class="wrap narrow block"><h1>Grazie!</h1>
     <p>La tua richiesta è stata registrata.</p><p><a class="btn" href="/corsi">Scopri i corsi</a></p></section>` })));
+
+  // ---- Annullamento online della call (link personale nell'email di conferma) ----
+  async function bookingByCancelToken(token) {
+    if (!/^[\w-]{20,60}$/.test(token)) return null;
+    return (await db.query(`SELECT b.*, c.first_name, c.last_name, c.id AS cid FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.cancel_token = $1`, [token])).rows[0] || null;
+  }
+  const cancelAllowed = (ctx, bk) => {
+    const h = Number(ctx.settings.booking?.cancel_hours) || 0;
+    return h > 0 && ['pending', 'confirmed'].includes(bk.status) && new Date(bk.starts_at).getTime() - Date.now() >= h * 3600_000;
+  };
+  router.get('/call/annulla/:token', async (ctx) => {
+    const bk = await bookingByCancelToken(ctx.params.token);
+    if (!bk) throw new HttpError(404, 'Link non valido.');
+    const ok = cancelAllowed(ctx, bk);
+    ctx.html(layout(ctx, { title: 'Annulla la call', noindex: true, body: html`<section class="wrap narrow block"><h1>Annulla la call</h1>
+      <p>Call prevista per <strong>${dateIt(bk.starts_at, true)}</strong>.</p>
+      ${bk.status === 'cancelled' ? html`<p>Questa call è già stata annullata.</p>`
+    : ok ? html`<form method="post" action="/call/annulla/${ctx.params.token}">${csrfField(ctx)}<button class="btn">Conferma annullamento</button></form>`
+      : html`<p>Non è più possibile annullare online questa call. Contatta l'Academy.</p><p><a class="btn btn-outline" href="/contatti">Contatti</a></p>`}</section>` }));
+  });
+  router.post('/call/annulla/:token', async (ctx) => {
+    const bk = await bookingByCancelToken(ctx.params.token);
+    if (!bk) throw new HttpError(404, 'Link non valido.');
+    if (!cancelAllowed(ctx, bk)) throw new HttpError(400, 'Non è più possibile annullare online questa call.');
+    await db.query(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [bk.id]);
+    if (bk.cid) await db.query(`INSERT INTO contact_events(contact_id, kind, message) VALUES ($1,'note',$2)`, [bk.cid, `Call del ${dateIt(bk.starts_at, true)} annullata online dalla persona`]);
+    await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'call annullata', who: `${bk.first_name || ''} ${bk.last_name || ''} (${dateIt(bk.starts_at, true)})`, course: '', link: `${baseUrl(ctx, config)}/admin/call/${bk.id}` });
+    ctx.flashNext('Call annullata. Se vuoi puoi prenotarne un\'altra.');
+    ctx.redirect('/call');
+  });
 
   // ---- Contatti e richiesta informazioni ----
   async function contactPage(ctx, { errors = {}, values = {} } = {}) {
@@ -296,7 +391,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, message) VALUES ($1,'info_request',$2,'/contatti',$3)`, [id, data.course_id, data.message]);
       return id;
     });
-    await notifyAdmin(db, config, ctx.settings, { what: 'richiesta di informazioni', who: `${data.first_name} ${data.last_name}`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'info', what: 'richiesta di informazioni', who: `${data.first_name} ${data.last_name}`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
     ctx.flashNext('Messaggio inviato. Ti risponderemo al più presto.');
     ctx.redirect('/contatti');
   });
@@ -331,7 +426,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const base = config.publicBaseUrl || `${ctx.req.headers['x-forwarded-proto'] || 'http'}://${ctx.req.headers.host}`;
     const courses = (await db.query(`SELECT slug, updated_at FROM courses WHERE status = 'published' ORDER BY position`)).rows;
     const lps = (await db.query(`SELECT slug, updated_at FROM landings WHERE status = 'published'`)).rows;
-    const urls = [['/', null], ['/academy', null], ['/corsi', null], ['/call', null], ['/contatti', null],
+    const urls = [['/', null], ['/academy', null], ['/corsi', null], ['/formazione', null], ['/call', null], ['/contatti', null],
       ...courses.map((c) => [`/corsi/${c.slug}`, c.updated_at]), ...lps.map((l) => [`/l/${l.slug}`, l.updated_at])];
     const x = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
     ctx.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `<url><loc>${x(base + u)}</loc>${d ? `<lastmod>${new Date(d).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`,

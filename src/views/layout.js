@@ -17,6 +17,14 @@ function trackingScripts(ctx) {
   if (/^\d{5,20}$/.test(t.meta_pixel_id || '')) {
     parts.push(`<script nonce="${n}">!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${JSON.stringify(t.meta_pixel_id)});fbq('track','PageView');</script>`);
   }
+  // Eventi di conversione (solo con consenso, già verificato sopra). Nessun prezzo nei Lead.
+  for (const ev of ctx.trackEvents || []) {
+    if (ev.type === 'lead') parts.push(`<script nonce="${n}">window.fbq&&fbq('track','Lead');window.gtag&&gtag('event','generate_lead');</script>`);
+    if (ev.type === 'purchase') {
+      const v = (Number(ev.cents) / 100).toFixed(2); const id = JSON.stringify(String(ev.id));
+      parts.push(`<script nonce="${n}">window.fbq&&fbq('track','Purchase',{value:${v},currency:'EUR'});window.gtag&&gtag('event','purchase',{transaction_id:${id},value:${v},currency:'EUR'});</script>`);
+    }
+  }
   return raw(parts.join(''));
 }
 
@@ -41,6 +49,7 @@ export function layout(ctx, { title, description = '', body, noindex = false, ba
   const nav = html`
     <a href="/academy">L'Academy</a>
     <a href="/corsi">Corsi</a>
+    <a href="/formazione">Formazione</a>
     <a href="/call">Call gratuita</a>
     <a href="/contatti">Contatti</a>
     ${user ? (user.role === 'admin' ? html`<a href="/admin">Gestionale</a>` : html`<a href="/area">Area allieve</a>`) : html`<a href="/accedi">Area allieve</a>`}`;
@@ -76,7 +85,7 @@ ${bare ? '' : html`<footer class="site-footer"><div class="wrap">
     ${a.facebook ? html`<a href="${a.facebook}" target="_blank" rel="noopener">Facebook</a>` : ''}
     ${a.tiktok ? html`<a href="${a.tiktok}" target="_blank" rel="noopener">TikTok</a>` : ''}
   </p>
-  <p class="small"><a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/cookie">Cookie</a></p>
+  <p class="small"><a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/cookie">Cookie</a> · <a href="/admin/accedi" rel="nofollow">Admin</a></p>
   ${a.company_info ? html`<p class="small">${a.company_info}</p>` : ''}
 </div></footer>`}
 ${consentBanner(ctx)}

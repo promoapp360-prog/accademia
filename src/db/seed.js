@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
     teacher_photo_file_id: null,
     intro_video_url: '',
     home_gallery: [],
+    training_text: '',
   },
   legal: {
     privacy_html: '',
@@ -45,6 +46,8 @@ export const DEFAULT_SETTINGS = {
     min_notice_hours: 24,
     confirmation: 'manual', // 'manual' | 'auto'
     modes: ['telefono'], // 'telefono', 'video'
+    reminder_hours: 0, // ore prima della call per il promemoria email (0 = nessun promemoria)
+    cancel_hours: 0, // annullamento online consentito fino a N ore prima (0 = non consentito)
   },
   tracking: {
     meta_pixel_id: '',
@@ -55,6 +58,17 @@ export const DEFAULT_SETTINGS = {
   },
   certificate: {
     signature_file_id: null, // immagine JPEG della firma, se fornita
+    heading: 'ATTESTATO DI COMPLETAMENTO',
+    intro: 'Si attesta che',
+    middle: 'ha completato il percorso formativo',
+    footer: 'Documento rilasciato da {academy} a conferma della formazione svolta.',
+  },
+  notifications: {
+    // avvisi email a Mariangela (all'email pubblica dell'Academy)
+    price_request: true,
+    call: true,
+    info: true,
+    sale: true,
   },
 };
 

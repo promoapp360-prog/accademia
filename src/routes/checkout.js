@@ -173,10 +173,11 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     if (result.duplicate) return;
     const u = (await db.query('SELECT email, first_name, last_name FROM users WHERE id = $1', [o.user_id])).rows[0];
     if (u && result.status === 'paid') await sendTemplate(db, config, ctx.settings, u.email, 'purchase', { name: u.first_name, course: o.title, amount: euro(amount), simulated: o.simulated });
-    await notifyAdmin(db, config, ctx.settings, { what: o.simulated ? 'vendita online (SIMULAZIONE)' : 'vendita online', who: u ? `${u.first_name} ${u.last_name}` : `ordine #${o.id}`, course: o.title, link: `${baseUrl(ctx, config)}/admin/vendite/${o.id}` });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'sale', what: o.simulated ? 'vendita online (SIMULAZIONE)' : 'vendita online', who: u ? `${u.first_name} ${u.last_name}` : `ordine #${o.id}`, course: o.title, link: `${baseUrl(ctx, config)}/admin/vendite/${o.id}` });
   }
 
-  function resultPage(ctx, ok, o, msg) {
+  function resultPage(ctx, ok, o, msg, cents = 0) {
+    if (ok && !o.simulated && cents > 0) (ctx.trackEvents ||= []).push({ type: 'purchase', cents, id: o.id });
     page(ctx, ok ? 'Pagamento completato' : 'Pagamento non completato', ok
       ? html`<h1>Grazie!</h1><p>Il pagamento per <strong>${o.title}</strong> è stato confermato${o.simulated ? ' (SIMULAZIONE: nessun addebito reale)' : ''}.</p><p>${msg}</p><p><a class="btn" href="/area">Vai ai tuoi corsi</a></p>`
       : html`<h1>Pagamento non completato</h1><p>${msg}</p><p><a class="btn" href="/paga/${ctx.params.token}">Riprova</a></p>`, ok ? 200 : 402);
@@ -193,7 +194,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
         if (s.payment_status === 'paid' && String(s.metadata?.order_id) === String(o.id) && s.currency === 'eur') {
           const r = await recordOnlinePayment(db, { orderId: o.id, provider: 'stripe', providerRef: s.payment_intent || s.id, amountCents: s.amount_total });
           await afterPaid(ctx, o, s.amount_total, r);
-          return resultPage(ctx, r.status === 'paid', o, r.status === 'paid' ? 'Il corso è attivo nella tua area allieve.' : 'Il pagamento è registrato; l\'Academy verificherà l\'importo.');
+          return resultPage(ctx, r.status === 'paid', o, r.status === 'paid' ? 'Il corso è attivo nella tua area allieve.' : 'Il pagamento è registrato; l\'Academy verificherà l\'importo.', r.duplicate ? 0 : s.amount_total);
         }
         return resultPage(ctx, false, o, 'Il pagamento non risulta ancora confermato. Se hai completato il pagamento, attendi qualche minuto e ricarica la pagina.');
       }
@@ -204,7 +205,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
         if (cap.paid && String(cap.customId) === String(o.id)) {
           const r = await recordOnlinePayment(db, { orderId: o.id, provider: 'paypal', providerRef: cap.captureId, amountCents: cap.amountCents });
           await afterPaid(ctx, o, cap.amountCents, r);
-          return resultPage(ctx, r.status === 'paid', o, r.status === 'paid' ? 'Il corso è attivo nella tua area allieve.' : 'Il pagamento è registrato; l\'Academy verificherà l\'importo.');
+          return resultPage(ctx, r.status === 'paid', o, r.status === 'paid' ? 'Il corso è attivo nella tua area allieve.' : 'Il pagamento è registrato; l\'Academy verificherà l\'importo.', r.duplicate ? 0 : cap.amountCents);
         }
         return resultPage(ctx, false, o, 'PayPal non ha confermato il pagamento. Nessun addebito è stato registrato.');
       }

@@ -6,6 +6,7 @@ import { migrate } from './db/migrate.js';
 import { seed } from './db/seed.js';
 import { bootstrapAdmin } from './services/auth.js';
 import { createApp } from './http/app.js';
+import { startReminderLoop } from './services/reminders.js';
 
 const config = loadConfig();
 const log = (m) => console.log(`[academy] ${m}`);
@@ -30,6 +31,7 @@ const server = http.createServer(app);
 server.headersTimeout = 30_000;
 server.requestTimeout = 120_000;
 server.listen(config.port, '0.0.0.0', () => log(`In ascolto sulla porta ${config.port}`));
+startReminderLoop(db, config, log);
 
 const shutdown = () => { server.close(() => db.end().finally(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); };
 process.on('SIGTERM', shutdown);

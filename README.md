@@ -119,10 +119,11 @@ Come provarlo:
 3. **PayPal sandbox**: credenziali dell'app sandbox + `PAYPAL_ENV=sandbox` + `PAYMENTS_ENABLED=1`; paga con un account “personal” sandbox.
 4. **Pagamenti reali**: solo con le chiavi live dell'account del cliente (`sk_live_...`, `PAYPAL_ENV=live`), dopo approvazione.
 
+**Completamento dei requisiti del documento operativo:** pagina *Formazione* nel menu (percorsi e corsi singoli, testo introduttivo modificabile); catalogo raggruppato per categorie; risultati prima/dopo dei corsi in evidenza in homepage; link *Admin* nel piè di pagina; call con **promemoria email** (ore prima configurabili, controllo ogni 10 minuti dentro il server, nessun servizio esterno) e **annullamento online** con link personale entro un preavviso configurabile; area allieve con pagina *Materiali didattici* e immagini mostrate nelle lezioni; filtri allieve per pagamenti da saldare e attività; modello dell'attestato modificabile (con avvertenza fissa “non costituisce certificazione ufficiale”) e anteprima PDF; preferenze degli avvisi email a Mariangela; landing con **modulo dati nella pagina**, conteggio dei clic sui pulsanti, vendite attribuite e eventi Meta/Google *Lead* e *Purchase* inviati **solo con consenso cookie**.
+
 **Altre funzioni aggiunte:** importazione allieve da CSV con anteprima obbligatoria (per riconoscere gli acquisti Stan Store, origine “migrazione”, senza duplicati); foto della docente, video introduttivo e galleria per homepage e pagina Academy; sitemap (`/sitemap.xml`), URL canonici e anteprima social con la copertina del corso (con `PUBLIC_BASE_URL` impostato).
 
 **Non implementato (punti di integrazione, nessuna simulazione):**
-- **Promemoria automatici delle call** (prima dell'appuntamento): richiedono un processo pianificato, non attivato per contenere i costi.
 - Uso dei codici sconto da parte delle allieve sul sito (oggi li applica l'Academy agli ordini; servirà con il pagamento online).
 - Migrazione da **Stan Store**: non effettuata; nessun dato di clienti toccato. Gli accessi possono essere inseriti manualmente (origine “migrazione” prevista nel database) dopo verifica.
 - Landing per il centro benessere (non inclusa, da confermare).

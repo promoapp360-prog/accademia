@@ -212,7 +212,8 @@ export function registerSalesRoutes(router, { db, config }) {
         ${input('min_notice_hours', 'Preavviso minimo (ore)', b.min_notice_hours, { type: 'number', attrs: 'min="0" max="336"' })}
         ${select('confirmation', 'Conferma', [['manual', 'Manuale (da confermare in gestionale)'], ['auto', 'Automatica']], b.confirmation)}</div>
         <fieldset><legend>Modalità offerte</legend>${checkbox('mode_telefono', 'Telefono', (b.modes || []).includes('telefono'))}${checkbox('mode_video', 'Videochiamata (link inviato da Mariangela)', (b.modes || []).includes('video'))}</fieldset>
-        <p class="help">Promemoria automatici via email/SMS: non attivi (nessun servizio di invio configurato).</p>
+        <div class="grid2">${input('reminder_hours', 'Promemoria email: ore prima della call (0 = nessuno)', b.reminder_hours || 0, { type: 'number', attrs: 'min="0" max="72"', help: config.emailEnabled ? 'Inviato alle call confermate.' : 'Richiede le email di servizio attive.' })}
+        ${input('cancel_hours', 'Annullamento online consentito fino a ore prima (0 = non consentito)', b.cancel_hours || 0, { type: 'number', attrs: 'min="0" max="336"', help: 'Il link per annullare viene incluso nell\'email di conferma.' })}</div>
         <button class="btn btn-small">Salva impostazioni</button></form>
       <h2>Disponibilità settimanale (ora italiana)</h2>
       ${rules.length ? html`<ul class="list plain">${rules.map((r) => html`<li>${WEEKDAYS[r.weekday]} ${r.start_time}–${r.end_time} ${postButton(ctx, `/admin/call/fasce/${r.id}/elimina`, 'Rimuovi')}</li>`)}</ul>` : html`<p class="empty">Nessuna fascia oraria impostata.</p>`}
@@ -227,7 +228,8 @@ export function registerSalesRoutes(router, { db, config }) {
     const b = ctx.body; const n = (v, min, max, d) => { const x = int(v); return x === null ? d : Math.min(max, Math.max(min, x)); };
     const modes = [b.mode_telefono === '1' && 'telefono', b.mode_video === '1' && 'video'].filter(Boolean);
     await saveSetting(db, 'booking', { enabled: b.enabled === '1', slot_minutes: n(b.slot_minutes, 10, 240, 30), buffer_minutes: n(b.buffer_minutes, 0, 120, 0),
-      days_ahead: n(b.days_ahead, 1, 90, 21), min_notice_hours: n(b.min_notice_hours, 0, 336, 24), confirmation: b.confirmation === 'auto' ? 'auto' : 'manual', modes: modes.length ? modes : ['telefono'] });
+      days_ahead: n(b.days_ahead, 1, 90, 21), min_notice_hours: n(b.min_notice_hours, 0, 336, 24), confirmation: b.confirmation === 'auto' ? 'auto' : 'manual', modes: modes.length ? modes : ['telefono'],
+      reminder_hours: n(b.reminder_hours, 0, 72, 0), cancel_hours: n(b.cancel_hours, 0, 336, 0) });
     ctx.flashNext('Impostazioni salvate.'); ctx.redirect('/admin/call');
   });
   router.post('/admin/call/fasce', A, async (ctx) => {

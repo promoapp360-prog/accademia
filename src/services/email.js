@@ -36,8 +36,10 @@ export const templates = {
     body: `Ciao ${name},\n\nabbiamo ricevuto una richiesta per impostare una nuova password. Apri questo link (valido 2 ore):\n${link}\n\nSe non sei stata tu, ignora questa email.${sign(s)}` }),
   invite: (s, { name, link }) => ({ subject: 'Il tuo accesso all\'area allieve', sensitive: true,
     body: `Ciao ${name},\n\nè stato creato il tuo account per l'area allieve. Scegli la tua password da questo link (valido 7 giorni):\n${link}${sign(s)}` }),
-  callRequested: (s, { name, when, confirmed }) => ({ subject: confirmed ? 'Call confermata' : 'Richiesta di call ricevuta',
-    body: `Ciao ${name},\n\n${confirmed ? `la tua call gratuita è confermata per ${when}.` : `abbiamo ricevuto la tua richiesta di call per ${when}. Riceverai una conferma a breve.`}${sign(s)}` }),
+  callRequested: (s, { name, when, confirmed, cancelLink }) => ({ subject: confirmed ? 'Call confermata' : 'Richiesta di call ricevuta', sensitive: Boolean(cancelLink),
+    body: `Ciao ${name},\n\n${confirmed ? `la tua call gratuita è confermata per ${when}.` : `abbiamo ricevuto la tua richiesta di call per ${when}. Riceverai una conferma a breve.`}${cancelLink ? `\n\nSe non puoi partecipare puoi annullarla da qui:\n${cancelLink}` : ''}${sign(s)}` }),
+  callReminder: (s, { name, when, mode }) => ({ subject: 'Promemoria: la tua call gratuita',
+    body: `Ciao ${name},\n\nti ricordiamo la call gratuita prevista per ${when}${mode && mode !== 'telefono' && mode !== 'video' ? ` (${mode})` : mode === 'video' ? ' in videochiamata' : ' al telefono'}.${sign(s)}` }),
   callUpdated: (s, { name, when, status }) => ({ subject: status === 'cancelled' ? 'Call annullata' : 'Aggiornamento sulla tua call',
     body: `Ciao ${name},\n\n${status === 'cancelled' ? `la call prevista per ${when} è stata annullata. Per fissarne un'altra puoi rispondere a questa email.` : `la tua call è confermata per ${when}.`}${sign(s)}` }),
   certificate: (s, { name, course }) => ({ subject: 'Il tuo attestato è disponibile',
@@ -58,5 +60,6 @@ export async function sendTemplate(db, config, settings, to, key, data) {
 export async function notifyAdmin(db, config, settings, data) {
   const to = settings.academy?.email;
   if (!to) return { sent: false };
+  if (data.kind && settings.notifications && settings.notifications[data.kind] === false) return { sent: false };
   return sendTemplate(db, config, settings, to, 'adminNotice', data);
 }

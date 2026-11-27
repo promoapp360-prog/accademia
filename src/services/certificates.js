@@ -10,6 +10,6 @@ export async function buildCertificate(db, settings, certId, userId = null) {
   const sigId = settings.certificate?.signature_file_id;
   const sig = sigId ? (await db.query('SELECT data FROM files WHERE id = $1', [sigId])).rows[0]?.data : null;
   const pdf = certificatePdf({ studentName: `${c.first_name} ${c.last_name}`.trim(), courseTitle: c.title, dateText: dateIt(c.issued_at), code: c.code,
-    academyName: settings.academy.name, teacherName: settings.academy.teacher_name || '', signatureJpeg: sig || null });
+    academyName: settings.academy.name, teacherName: settings.academy.teacher_name || '', signatureJpeg: sig || null, texts: settings.certificate || {} });
   return { pdf, code: c.code };
 }

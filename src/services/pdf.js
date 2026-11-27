@@ -35,7 +35,7 @@ function jpegSize(buf) {
   throw new Error('JPEG non valido');
 }
 
-export function certificatePdf({ studentName, courseTitle, dateText, code, academyName, teacherName, signatureJpeg = null }) {
+export function certificatePdf({ studentName, courseTitle, dateText, code, academyName, teacherName, signatureJpeg = null, texts = {} }) {
   const PW = 842; const PH = 595;
   const logo = fs.readFileSync(LOGO);
   const { w, h, cs } = jpegSize(logo);
@@ -47,10 +47,10 @@ export function certificatePdf({ studentName, courseTitle, dateText, code, acade
   ops.push('0 0 0 rg 0 425 842 170 re f'); // fascia nera superiore
   ops.push('q 150 0 0 150 346 435 cm /Im1 Do Q');
   ops.push('0.95 0.67 0.73 RG 2 w 60 40 722 370 re S');
-  center('ATTESTATO DI COMPLETAMENTO', 370, 24, true, '0.55 0.25 0.33');
-  center('Si attesta che', 330, 14);
+  center(texts.heading || 'ATTESTATO DI COMPLETAMENTO', 370, 24, true, '0.55 0.25 0.33');
+  center(texts.intro || 'Si attesta che', 330, 14);
   center(studentName, 292, 28, true);
-  center('ha completato il percorso formativo', 255, 14);
+  center(texts.middle || 'ha completato il percorso formativo', 255, 14);
   center(courseTitle, 220, 20, true);
   center(`in data ${dateText}`, 188, 13);
   let sig = null;
@@ -65,7 +65,7 @@ export function certificatePdf({ studentName, courseTitle, dateText, code, acade
   ops.push(`0.3 0.3 0.3 RG 1 w 541 120 m 721 120 l S`);
   ops.push(`BT 0.2 0.2 0.2 rg /F1 11 Tf ${(631 - textWidth(teacherName, 11) / 2).toFixed(1)} 104 Td ${pdfString(teacherName)} Tj ET`);
   ops.push(`BT 0.35 0.35 0.35 rg /F1 9 Tf 90 104 Td ${pdfString('Codice attestato: ' + code)} Tj ET`);
-  center(`Documento rilasciato da ${academyName} a conferma della formazione svolta.`, 70, 9, false, '0.4 0.4 0.4');
+  center((texts.footer || 'Documento rilasciato da {academy} a conferma della formazione svolta.').replace('{academy}', academyName), 70, 9, false, '0.4 0.4 0.4');
   center('Non costituisce titolo, qualifica o certificazione ufficiale.', 58, 9, false, '0.4 0.4 0.4');
   const content = Buffer.from(ops.join('\n'), 'latin1');
 

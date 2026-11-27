@@ -85,8 +85,10 @@ export function registerAdminRoutes(router, deps) {
       (SELECT count(*) FROM orders o WHERE o.course_id = c.id AND o.status = 'paid' AND NOT o.simulated AND o.created_at >= $1 AND o.created_at < $2)::int AS sold,
       (SELECT COALESCE(sum(o.agreed_price_cents),0) FROM orders o WHERE o.course_id = c.id AND o.status = 'paid' AND NOT o.simulated AND o.created_at >= $1 AND o.created_at < $2)::int AS value
       FROM courses c ORDER BY c.position, c.id`);
-    const byLanding = await q(`SELECT l.id, l.title, l.views,
-      (SELECT count(*) FROM contact_events e WHERE e.landing_id = l.id AND e.kind = 'price_request' AND e.created_at >= $1 AND e.created_at < $2)::int AS req
+    const byLanding = await q(`SELECT l.id, l.title, l.views, l.clicks,
+      (SELECT count(*) FROM contact_events e WHERE e.landing_id = l.id AND e.kind = 'price_request' AND e.created_at >= $1 AND e.created_at < $2)::int AS req,
+      (SELECT count(DISTINCT o.id) FROM orders o JOIN contact_events e ON e.contact_id = o.contact_id AND e.landing_id = l.id AND e.kind = 'price_request'
+        WHERE o.status = 'paid' AND NOT o.simulated AND o.course_id = l.course_id AND o.created_at >= $1 AND o.created_at < $2)::int AS sales
       FROM landings l ORDER BY l.created_at DESC`);
     const byCampaign = await q(`SELECT campaign, count(*)::int AS n FROM contact_events WHERE campaign <> '' AND created_at >= $1 AND created_at < $2 GROUP BY campaign ORDER BY n DESC LIMIT 20`);
     const byOrigin = await q(`SELECT origin, count(*)::int AS n FROM contacts WHERE created_at >= $1 AND created_at < $2 GROUP BY origin ORDER BY n DESC`);
@@ -105,8 +107,8 @@ export function registerAdminRoutes(router, deps) {
         <div class="tile"><span class="tile-n">${pct(tot.converted, tot.requesters)}</span><span>Conversione richiesta prezzo → ordine pagato</span></div>
       </div>
       <h2>Per corso</h2>${table(['Corso', 'Richieste prezzo', 'Call', 'Ordini pagati', 'Valore ordini pagati'], byCourse.map((r) => [r.title, r.req, r.calls, r.sold, euro(r.value)]))}
-      <h2>Landing</h2>${table(['Landing', 'Richieste nel periodo', 'Visite totali'], byLanding.map((r) => [r.title, r.req, r.views]))}
-      <p class="help">Le visite delle landing sono un totale complessivo (non suddiviso per periodo). Meta e Google, se attivati, misurano solo chi ha dato il consenso.</p>
+      <h2>Landing</h2>${table(['Landing', 'Richieste nel periodo', 'Vendite nel periodo', 'Visite totali', 'Clic totali'], byLanding.map((r) => [r.title, r.req, r.sales, r.views, Object.values(r.clicks || {}).reduce((a, b) => a + b, 0)]))}
+      <p class="help">Visite e clic delle landing sono totali complessivi (non suddivisi per periodo). Meta e Google, se attivati, misurano solo chi ha dato il consenso.</p>
       <h2>Campagne (utm_campaign)</h2>${table(['Campagna', 'Richieste'], byCampaign.map((r) => [r.campaign, r.n]))}
       <h2>Origine nuovi contatti</h2>${table(['Origine', 'Contatti'], byOrigin.map((r) => [r.origin, r.n]))}
       <h2>Call nel periodo</h2>${table(['Stato', 'Numero'], callStatus.map((r) => [CALL[r.status] || r.status, r.n]))}` }));
@@ -127,6 +129,7 @@ export function registerAdminRoutes(router, deps) {
         ${input('facebook', 'Facebook (link completo)', a.facebook, { type: 'url' })}${input('tiktok', 'TikTok (link completo)', a.tiktok, { type: 'url' })}</div>
         ${input('tagline', 'Frase di presentazione (homepage)', a.tagline)}${input('banner', 'Banner homepage (testo breve, vuoto = nascosto)', a.banner)}
         ${textarea('about', 'Presentazione Academy', a.about, { rows: 6 })}${textarea('teacher_bio', 'Biografia ed esperienza della docente', a.teacher_bio, { rows: 6 })}
+        ${textarea('training_text', 'Testo introduttivo della pagina “Formazione” (facoltativo)', a.training_text, { rows: 4 })}
         ${input('company_info', 'Dati aziendali nel piè di pagina (es. ragione sociale, P.IVA)', a.company_info)}</fieldset>
       <fieldset id="legale"><legend>Testi legali</legend><p class="help">Inserisci solo testi approvati dalla titolare o dal suo consulente. Finché sono vuoti, le pagine mostrano “testo in fase di approvazione”.</p>
         ${textarea('privacy_html', 'Informativa privacy', st.legal.privacy_html, { rows: 8 })}${textarea('terms_html', 'Termini e condizioni di vendita', st.legal.terms_html, { rows: 8 })}${textarea('cookie_html', 'Cookie policy', st.legal.cookie_html, { rows: 6 })}</fieldset>
@@ -137,6 +140,9 @@ export function registerAdminRoutes(router, deps) {
         <p class="help">Lo sblocco è legato al browser della persona (cookie tecnico) ed è verificato dal server. Il modulo va sempre inviato: il riconoscimento serve solo a non duplicare le schede CRM.</p>
         <h3>Campi del modulo (nome, cognome, email e cellulare sono sempre obbligatori)</h3><div class="grid2">
         ${fieldMode('city', 'Città')}${fieldMode('experience', 'Esperienza beauty')}${fieldMode('business', 'Attività')}${fieldMode('message', 'Messaggio')}</div></fieldset>
+      <fieldset><legend>Avvisi email a Mariangela</legend><p class="help">Inviati all'email pubblica dell'Academy${config.emailEnabled ? '' : ' quando le email di servizio saranno attive'}.</p>
+        ${checkbox('n_price_request', 'Nuova richiesta prezzo', st.notifications?.price_request !== false)}${checkbox('n_call', 'Nuova call prenotata o annullata', st.notifications?.call !== false)}
+        ${checkbox('n_info', 'Nuova richiesta di informazioni', st.notifications?.info !== false)}${checkbox('n_sale', 'Nuova vendita online', st.notifications?.sale !== false)}</fieldset>
       <fieldset><legend>Account allieve</legend>${checkbox('registration_open', 'Registrazione libera dal sito (se disattivata, gli account si creano su invito)', st.accounts.registration_open)}</fieldset>
       <fieldset><legend>Tracciamento (facoltativo)</legend><p class="help">Gli strumenti vengono caricati solo se configurati qui e solo dopo il consenso della visitatrice al banner cookie. Aggiorna la cookie policy prima di attivarli.</p>
         <div class="grid2">${input('meta_pixel_id', 'ID Pixel Meta', st.tracking.meta_pixel_id)}${input('google_tag_id', 'ID Google (G-... / AW-...)', st.tracking.google_tag_id)}</div></fieldset>
@@ -148,6 +154,12 @@ export function registerAdminRoutes(router, deps) {
         <h3>Galleria homepage</h3><div class="thumbs">${(st.academy.home_gallery || []).map((g) => html`<label class="thumb-item"><img class="thumb" src="/file/${g.id}" alt=""><span><input type="checkbox" name="remove_gallery[]" value="${g.id}"> rimuovi</span></label>`)}</div>
         <div class="field"><label for="a-hg">Aggiungi foto (solo fotografie autorizzate)</label><input id="a-hg" type="file" name="gallery_new" accept="image/*"></div>
         <button class="btn btn-small">Salva foto e video</button></form>
+      <h2>Modello dell'attestato</h2>
+      <form method="post" action="/admin/impostazioni/attestato" class="form">${csrfField(ctx)}
+        ${input('heading', 'Titolo', st.certificate?.heading)}${input('intro', 'Riga prima del nome', st.certificate?.intro)}
+        ${input('middle', 'Riga prima del titolo del corso', st.certificate?.middle)}${input('footer', 'Nota a piè di pagina ({academy} = nome dell\'Academy)', st.certificate?.footer)}
+        <p class="help">In fondo all'attestato resta sempre la frase “Non costituisce titolo, qualifica o certificazione ufficiale.” Evita formule che lo presentino come certificazione riconosciuta.</p>
+        <button class="btn btn-small">Salva modello</button> <a class="btn btn-small btn-outline" href="/admin/impostazioni/attestato-prova.pdf" target="_blank">Anteprima PDF</a></form>
       <h2>Firma sull'attestato</h2>
       <p class="help">Facoltativa: immagine JPEG della firma su sfondo bianco. Compare sopra il nome della docente negli attestati PDF.</p>
       ${st.certificate?.signature_file_id ? html`<p><img class="thumb" src="/admin/impostazioni/firma.jpg" alt="Firma attuale"></p>${postButton(ctx, '/admin/impostazioni/firma/rimuovi', 'Rimuovi firma', { confirm: 'Rimuovere la firma dagli attestati?' })}` : html`<p class="small">Nessuna firma caricata.</p>`}
@@ -170,7 +182,8 @@ export function registerAdminRoutes(router, deps) {
     const b = ctx.body; const u = (v) => (v ? safeUrl(v) : '');
     await saveSetting(db, 'academy', { ...ctx.settings.academy, name: str(b.name, 120) || 'Mary Beauty Expert Academy', teacher_name: str(b.teacher_name, 80), email: str(b.email, 200), phone: str(b.phone, 40),
       whatsapp: str(b.whatsapp, 20).replace(/\D/g, ''), instagram: u(b.instagram), facebook: u(b.facebook), tiktok: u(b.tiktok), tagline: str(b.tagline, 300), banner: str(b.banner, 300),
-      about: str(b.about, 20000), teacher_bio: str(b.teacher_bio, 20000), company_info: str(b.company_info, 400) });
+      about: str(b.about, 20000), teacher_bio: str(b.teacher_bio, 20000), training_text: str(b.training_text, 20000), company_info: str(b.company_info, 400) });
+    await saveSetting(db, 'notifications', { price_request: b.n_price_request === '1', call: b.n_call === '1', info: b.n_info === '1', sale: b.n_sale === '1' });
     await saveSetting(db, 'legal', { privacy_html: str(b.privacy_html, 100000), terms_html: str(b.terms_html, 100000), cookie_html: str(b.cookie_html, 50000) });
     const days = int(b.unlock_days);
     await saveSetting(db, 'price_unlock', { scope: b.unlock_scope === 'all' ? 'all' : 'course', duration_days: days === null ? 30 : Math.min(3650, days), dedupe: b.unlock_dedupe === 'none' ? 'none' : 'email_or_phone' });
@@ -204,15 +217,29 @@ export function registerAdminRoutes(router, deps) {
     await saveSetting(db, 'academy', a);
     ctx.flashNext('Foto e video aggiornati.'); ctx.redirect('/admin/impostazioni');
   });
+  router.post('/admin/impostazioni/attestato', A, async (ctx) => {
+    const b = ctx.body; const d = (await import('../db/seed.js')).DEFAULT_SETTINGS.certificate;
+    await saveSetting(db, 'certificate', { ...ctx.settings.certificate, heading: str(b.heading, 60) || d.heading, intro: str(b.intro, 80) || d.intro,
+      middle: str(b.middle, 100) || d.middle, footer: str(b.footer, 160) || d.footer });
+    ctx.flashNext('Modello attestato salvato.'); ctx.redirect('/admin/impostazioni');
+  });
+  router.get('/admin/impostazioni/attestato-prova.pdf', A, async (ctx) => {
+    const { certificatePdf } = await import('../services/pdf.js');
+    const sigId = ctx.settings.certificate?.signature_file_id;
+    const sig = sigId ? (await db.query('SELECT data FROM files WHERE id = $1', [sigId])).rows[0]?.data : null;
+    ctx.send(certificatePdf({ studentName: 'Nome Cognome (esempio)', courseTitle: 'Titolo del corso', dateText: dateIt(new Date()), code: 'MBE-ESEMPIO',
+      academyName: ctx.settings.academy.name, teacherName: ctx.settings.academy.teacher_name || '', signatureJpeg: sig, texts: ctx.settings.certificate }),
+    { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="attestato-anteprima.pdf"' });
+  });
   router.post('/admin/impostazioni/firma', A, async (ctx) => {
     const f = ctx.files.signature;
     if (!f || !(f.data[0] === 0xff && f.data[1] === 0xd8)) { ctx.flashNext('Carica un\'immagine in formato JPEG.', 'err'); return ctx.redirect('/admin/impostazioni'); }
     const id = await saveUpload(db, f, { isPublic: false, kind: 'image', maxBytes: 2 * 1024 * 1024 });
-    await saveSetting(db, 'certificate', { signature_file_id: id });
+    await saveSetting(db, 'certificate', { ...ctx.settings.certificate, signature_file_id: id });
     ctx.flashNext('Firma caricata.'); ctx.redirect('/admin/impostazioni');
   });
   router.post('/admin/impostazioni/firma/rimuovi', A, async (ctx) => {
-    await saveSetting(db, 'certificate', { signature_file_id: null });
+    await saveSetting(db, 'certificate', { ...ctx.settings.certificate, signature_file_id: null });
     ctx.flashNext('Firma rimossa.'); ctx.redirect('/admin/impostazioni');
   });
   router.get('/admin/impostazioni/firma.jpg', A, async (ctx) => {

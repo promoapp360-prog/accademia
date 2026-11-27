@@ -38,9 +38,17 @@ export function registerStudentAdminRoutes(router, { db, config }) {
     const q = str(ctx.query.q, 100).toLowerCase(); const params = []; const where = [`u.role = 'student'`];
     if (q) { params.push(`%${q}%`); where.push(`(lower(u.first_name || ' ' || u.last_name) LIKE $1 OR lower(u.email) LIKE $1 OR u.phone LIKE $1)`); }
     if (int(ctx.query.corso)) { params.push(int(ctx.query.corso)); where.push(`EXISTS (SELECT 1 FROM enrollments e WHERE e.user_id = u.id AND e.course_id = $${params.length} AND e.revoked_at IS NULL)`); }
+    if (ctx.query.pagamenti === '1') where.push(`EXISTS (SELECT 1 FROM orders o WHERE o.user_id = u.id AND o.status IN ('pending','partial') AND NOT o.simulated)`);
+    if (ctx.query.attivita === 'mai') where.push(`NOT EXISTS (SELECT 1 FROM lesson_progress lp WHERE lp.user_id = u.id)`);
+    if (ctx.query.attivita === 'inattive') where.push(`EXISTS (SELECT 1 FROM lesson_progress lp WHERE lp.user_id = u.id) AND (SELECT max(last_viewed_at) FROM lesson_progress lp WHERE lp.user_id = u.id) < now() - interval '30 days'`);
+    if (ctx.query.attivita === 'attive') where.push(`(SELECT max(last_viewed_at) FROM lesson_progress lp WHERE lp.user_id = u.id) >= now() - interval '30 days'`);
     if (ctx.query.scadenza === '1') where.push(`EXISTS (SELECT 1 FROM enrollments e WHERE e.user_id = u.id AND e.revoked_at IS NULL AND e.expires_at BETWEEN now() AND now() + interval '30 days')`);
     const sql = `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.created_at, u.disabled, u.password_hash IS NOT NULL AS activated,
-      (SELECT string_agg(c.title, ', ' ORDER BY c.position) FROM enrollments e JOIN courses c ON c.id = e.course_id WHERE e.user_id = u.id AND e.revoked_at IS NULL) AS courses
+      (SELECT string_agg(c.title, ', ' ORDER BY c.position) FROM enrollments e JOIN courses c ON c.id = e.course_id WHERE e.user_id = u.id AND e.revoked_at IS NULL) AS courses,
+      (SELECT max(last_viewed_at) FROM lesson_progress lp WHERE lp.user_id = u.id) AS last_activity,
+      (SELECT count(*) FROM lesson_progress lp WHERE lp.user_id = u.id AND lp.completed_at IS NOT NULL)::int AS done_lessons,
+      (SELECT COALESCE(sum(o.agreed_price_cents - COALESCE((SELECT sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END) FROM payments p WHERE p.order_id = o.id),0)),0)
+        FROM orders o WHERE o.user_id = u.id AND o.status IN ('pending','partial') AND NOT o.simulated)::int AS due
       FROM users u WHERE ${where.join(' AND ')} ORDER BY u.created_at DESC ${limitSql}`;
     return { sql, params, where };
   }
@@ -57,17 +65,20 @@ export function registerStudentAdminRoutes(router, { db, config }) {
       <div class="btn-row"><a class="btn btn-small" href="/admin/allieve/nuova">+ Nuova allieva</a><a class="btn btn-small btn-outline" href="/admin/allieve/importa">Importa da CSV</a><a class="btn btn-small btn-outline" href="/admin/allieve/export.csv?${qs}">Esporta CSV</a></div>
       <form class="filters" method="get"><input name="q" value="${ctx.query.q || ''}" placeholder="Cerca" aria-label="Cerca">
         <select name="corso" aria-label="Corso"><option value="">Tutti i corsi</option>${courses.map((c) => html`<option value="${c.id}" ${String(c.id) === ctx.query.corso ? raw('selected') : ''}>${c.title}</option>`)}</select>
+        <select name="attivita" aria-label="Attività"><option value="">Qualsiasi attività</option>${[['attive', 'Attive negli ultimi 30 giorni'], ['inattive', 'Inattive da oltre 30 giorni'], ['mai', 'Mai iniziato']].map(([v, l]) => html`<option value="${v}" ${ctx.query.attivita === v ? raw('selected') : ''}>${l}</option>`)}</select>
         <label class="inline-check"><input type="checkbox" name="scadenza" value="1" ${ctx.query.scadenza === '1' ? raw('checked') : ''}> Accesso in scadenza (30 gg)</label>
+        <label class="inline-check"><input type="checkbox" name="pagamenti" value="1" ${ctx.query.pagamenti === '1' ? raw('checked') : ''}> Pagamenti da saldare</label>
         <button class="btn btn-small">Filtra</button></form>
-      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Nome</th><th>Email</th><th>Corsi</th><th>Stato</th></tr></thead><tbody>
+      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Nome</th><th>Email</th><th>Corsi</th><th>Avanzamento</th><th>Da saldare</th><th>Stato</th></tr></thead><tbody>
       ${rows.map((u) => html`<tr><td><a href="/admin/allieve/${u.id}">${u.first_name} ${u.last_name}</a></td><td>${u.email}</td><td class="small">${u.courses || '—'}</td>
+        <td class="small">${u.done_lessons} lezioni completate${u.last_activity ? html`<br>ultima attività ${dateIt(u.last_activity)}` : ''}</td><td>${u.due ? euro(u.due) : '—'}</td>
         <td>${u.disabled ? 'disattivato' : u.activated ? 'attivo' : 'da attivare'}</td></tr>`)}</tbody></table></div>${nav}` : html`<p class="empty">Nessuna allieva.</p>`}` }));
   });
 
   router.get('/admin/allieve/export.csv', A, async (ctx) => {
     const { sql, params } = await listRows(ctx);
     const rows = (await db.query(sql, params)).rows;
-    ctx.send(toCsv(rows, [['first_name', 'Nome'], ['last_name', 'Cognome'], ['email', 'Email'], ['phone', 'Telefono'], ['courses', 'Corsi'], ['created_at', 'Registrata il']]),
+    ctx.send(toCsv(rows, [['first_name', 'Nome'], ['last_name', 'Cognome'], ['email', 'Email'], ['phone', 'Telefono'], ['courses', 'Corsi'], ['done_lessons', 'Lezioni completate'], ['last_activity', 'Ultima attività'], ['created_at', 'Registrata il']]),
       { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="allieve.csv"' });
   });
 
