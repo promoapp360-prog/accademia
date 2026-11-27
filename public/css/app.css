@@ -10,6 +10,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; font-size: 16px; }
+button, input, select, textarea { font-family: inherit; }
 img { max-width: 100%; height: auto; }
 a { color: var(--pink-dark); }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--pink-dark); outline-offset: 2px; }
@@ -104,9 +105,9 @@ form.inline { display: inline; }
 
 /* Cards */
 .cards { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
-.card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
 .card-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
-.card-img-placeholder { background: var(--black); display: grid; place-items: center; }
+.card-img-placeholder { background: var(--bg); display: grid; place-items: center; }
 .card-img-placeholder img { width: 96px; border-radius: 50%; }
 .card-body { padding: 1rem 1.1rem 1.2rem; flex: 1; }
 .card-body h3 { margin: 0 0 .3rem; }
