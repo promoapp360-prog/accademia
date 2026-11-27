@@ -1,0 +1,68 @@
+// Utilità per i test: database di test pulito, server in-process, client con cookie.
+import http from 'node:http';
+import { createPool } from '../src/db/pg.js';
+import { migrate } from '../src/db/migrate.js';
+import { seed } from '../src/db/seed.js';
+import { loadConfig } from '../src/config.js';
+import { createApp } from '../src/http/app.js';
+import { bootstrapAdmin, hashPassword } from '../src/services/auth.js';
+import { invalidateSettings } from '../src/services/settings.js';
+
+export const TEST_DB = process.env.TEST_DATABASE_URL;
+export const ADMIN = { email: 'admin@test.invalid', password: 'password-admin-di-test' };
+
+export async function setup({ dbWrapper, reset = true } = {}) {
+  if (!TEST_DB) throw new Error('Imposta TEST_DATABASE_URL (database dedicato ai test: viene svuotato).');
+  const db = createPool(TEST_DB);
+  if (reset) await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  invalidateSettings();
+  const config = { ...loadConfig({ NODE_ENV: 'test' }), adminEmail: ADMIN.email, adminPassword: ADMIN.password, secureCookies: false };
+  await bootstrapAdmin(db, config);
+  const appDb = dbWrapper ? dbWrapper(db) : db;
+  const server = http.createServer(createApp({ db: appDb, config, log: { error: () => {} } }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return { db, base, config, async close() { await new Promise((r) => server.close(r)); await db.end(); } };
+}
+
+export class Client {
+  constructor(base) { this.base = base; this.jar = {}; }
+  cookieHeader() { return Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; '); }
+  store(res) {
+    for (const c of res.headers.getSetCookie()) {
+      const [pair, ...attrs] = c.split(';'); const i = pair.indexOf('=');
+      const k = pair.slice(0, i).trim(); const v = pair.slice(i + 1).trim();
+      if (attrs.some((a) => /max-age=0/i.test(a)) || v === '') delete this.jar[k]; else this.jar[k] = v;
+    }
+  }
+  async get(path) {
+    const res = await fetch(this.base + path, { redirect: 'manual', headers: { cookie: this.cookieHeader() } });
+    this.store(res);
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, headers: res.headers, text: buf.toString('utf8'), buf };
+  }
+  async csrf() { if (!this.jar.mb_csrf) await this.get('/accedi'); return decodeURIComponent(this.jar.mb_csrf); }
+  async post(path, data = {}, { csrf = true } = {}) {
+    const body = new URLSearchParams();
+    if (csrf) body.set('_csrf', await this.csrf());
+    for (const [k, v] of Object.entries(data)) body.append(k, v);
+    const res = await fetch(this.base + path, { method: 'POST', redirect: 'manual', body, headers: { cookie: this.cookieHeader(), 'content-type': 'application/x-www-form-urlencoded' } });
+    this.store(res);
+    return { status: res.status, headers: res.headers, text: await res.text(), location: res.headers.get('location') };
+  }
+  async login(email, password) {
+    const r = await this.post('/accedi', { email, password });
+    if (r.status !== 303) throw new Error('Login fallito per ' + email);
+    return r;
+  }
+}
+
+export async function createStudent(db, email, password = 'password-allieva-1') {
+  const r = await db.query(`INSERT INTO users(email, password_hash, role, first_name, last_name) VALUES ($1,$2,'student','Test','Allieva') RETURNING id`, [email, await hashPassword(password)]);
+  return { id: r.rows[0].id, email, password };
+}
+
+export async function courseIdBySlug(db, slug) { return (await db.query('SELECT id FROM courses WHERE slug = $1', [slug])).rows[0].id; }
+
+export const VALID_FORM = { first_name: 'Giulia', last_name: 'Prova', email: 'giulia.prova@example.test', phone: '333 1234567', privacy: '1' };

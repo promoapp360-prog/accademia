@@ -1,0 +1,19 @@
+{
+  "name": "mary-beauty-expert-academy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Piattaforma Mary Beauty Expert Academy: sito, catalogo con prezzi riservati, area allieve, CRM e gestionale.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "migrate": "node scripts/migrate.js",
+    "admin:init": "node scripts/admin-init.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "check": "node scripts/check.js"
+  },
+  "license": "UNLICENSED"
+}

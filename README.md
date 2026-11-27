@@ -1,0 +1,134 @@
+# Mary Beauty Expert Academy
+
+Piattaforma italiana, mobile-first, per la formazione online di estetiste: sito pubblico con catalogo, **prezzi riservati sbloccati solo dopo l'invio dei dati**, area allieve con corsi/progressi/attestati, gestionale con CRM, call, vendite, corsi e generatore di landing page.
+
+> Prima versione funzionante (v0.1). Contenuti, prezzi, testi legali e diverse regole commerciali sono ancora da fornire da Mariangela: restano **segnaposto o impostazioni modificabili** dal gestionale (vedi “Decisioni aperte”).
+
+---
+
+## Stack e motivazione
+
+| Parte | Scelta |
+|---|---|
+| Runtime | **Node.js 22** (modulo `nodejs-22` di Replit) |
+| Dipendenze npm | **nessuna**: solo moduli integrati di Node (`http`, `crypto`, `tls`, `node:test`) |
+| Database | **PostgreSQL 16** tramite `DATABASE_URL` (database integrato di Replit) |
+| Pagine | HTML generato dal server, CSS proprio, font Poppins serviti in locale |
+| Password | `scrypt` di `node:crypto` (sale casuale per utente, confronto a tempo costante) |
+| Test | `node:test` contro un PostgreSQL reale |
+
+Perché così: un solo processo, nessun build, nessun bundle JavaScript (i prezzi non possono finire nel codice del browser), un lockfile banale e riproducibile, nessun servizio esterno a pagamento. Il client PostgreSQL è un modulo interno (`src/db/pg.js`, protocollo v3 con SCRAM-SHA-256 e TLS) testato contro PostgreSQL 16; se in futuro si preferisce il driver `pg`, basta reimplementare `createPool()` con la stessa interfaccia (`query`, `tx`, `end`).
+
+File caricati (copertine, gallerie, dispense PDF) sono salvati **nel database** (persistenti, niente filesystem effimero), con limite configurabile (`MAX_UPLOAD_MB`, default 8 MB). I **video** si collegano con link YouTube (non in elenco) o Vimeo: dove archiviarli è una decisione aperta.
+
+---
+
+## Avvio su Replit
+
+1. **Importa** il repository: Replit → *Create App* → *Import from GitHub* → `promoapp360-prog/mariangela`, branch `main`. Per aggiornare un'app già importata: tab *Git* → *Pull*.
+2. **Database**: apri lo strumento *Database* e crea il database PostgreSQL. Replit imposta da solo il Secret `DATABASE_URL`. (Lo spazio del database rientra nei limiti/consumi del piano Replit: verificali prima.)
+3. **Secrets** (schermata *Secrets*, icona lucchetto): aggiungi
+   - `ADMIN_EMAIL` – email dell'amministratrice
+   - `ADMIN_PASSWORD` – password di almeno 10 caratteri (la scegliete voi; non va scritta in nessun file)
+4. Premi **Run** (esegue `npm start`). All'avvio l'app applica le migrazioni, inserisce i dati iniziali e crea l'amministratore dai Secrets. Nel log compare `In ascolto sulla porta 5000`.
+5. Apri l'anteprima: `/` per il sito, `/accedi` per entrare con le credenziali admin → `/admin`.
+
+Nessuna installazione è necessaria (`npm install` non scarica nulla). Il file `.replit` contiene solo moduli Node 22 + PostgreSQL 16, comando Run e porta.
+
+**Pubblicazione (deploy)**: non è stata fatta e non va fatta senza approvazione del cliente, perché ha un costo. Quando approvata: *Publish* da Replit, poi impostare il Secret `PUBLIC_BASE_URL` (es. `https://academy.dominio.it`). In produzione `NODE_ENV=production` attiva i cookie `Secure`.
+
+### Verifiche consigliate dopo il primo avvio
+- `/corsi/corso-base-laminazione-ciglia` → nessun prezzo visibile.
+- In admin → *Corsi* → imposta un prezzo di listino → torna al sito, “Scopri il prezzo”, compila il modulo → il prezzo compare; la scheda è in *Contatti CRM*.
+- In admin → *Call*: aggiungi fasce orarie e attiva la prenotazione → `/call`.
+
+## Avvio in locale
+
+```bash
+cp .env.example .env          # compila DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD
+set -a; . ./.env; set +a      # carica le variabili nella shell
+npm run migrate               # facoltativo: lo fa anche npm start
+npm start                     # oppure: npm run dev (riavvio automatico)
+```
+
+## Comandi
+
+| Comando | Cosa fa |
+|---|---|
+| `npm start` | migrazioni + dati iniziali + admin dai Secrets + server |
+| `npm run migrate` | applica solo le migrazioni (`migrations/NNN_*.sql`, tracciate in `schema_migrations`) |
+| `npm run admin:init` | crea l'admin dai Secrets se non esiste |
+| `npm run admin:init -- --reset` | reimposta la password admin dal Secret `ADMIN_PASSWORD` (chiude le sessioni attive) |
+| `npm test` | test automatici (richiede `TEST_DATABASE_URL`, **database dedicato che viene svuotato**) |
+| `npm run check` | controllo sintattico di tutti i file |
+
+Su Replit, per i test crea un secondo database (o un database separato in locale) e mettilo in `TEST_DATABASE_URL`: **mai** puntarlo al database con dati reali.
+
+## Secrets / variabili d'ambiente (solo nomi)
+
+| Nome | Obbligatorio | Note |
+|---|---|---|
+| `DATABASE_URL` | sì | creato da Replit con il database |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | sì per il gestionale | senza, l'app parte ma **nessun admin viene creato** (fallimento sicuro) |
+| `TEST_DATABASE_URL` | solo test | database usa-e-getta |
+| `PUBLIC_BASE_URL` | consigliato in produzione | usato nei link di attivazione e delle landing |
+| `NODE_ENV`, `PORT`, `COOKIE_SECURE`, `MAX_UPLOAD_MB`, `TRUST_PROXY` | no | default sensati |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | no | **invio email non ancora implementato** |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | **pagamento online non ancora implementato** |
+| `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | no | **non ancora implementato** |
+
+Regole: inserire solo credenziali degli account **del cliente dedicati a questo progetto**, solo nella schermata Secrets, mai in file del repository. `.env` è escluso da git; `.env.example` contiene solo nomi.
+
+---
+
+## Flussi principali
+
+**Prezzi riservati**
+1. La visitatrice vede corso o landing **senza prezzo** (anche metadati, anteprime social, robots e statici ne sono privi: le query pubbliche non leggono mai le colonne dei prezzi).
+2. “Scopri il prezzo” → modulo: nome, cognome, email, cellulare obbligatori; città, esperienza, attività, messaggio configurabili (non mostrati / facoltativi / obbligatori). Presa visione privacy obbligatoria e **separata** dal consenso promozionale facoltativo.
+3. In un'unica transazione: contatto CRM (con corso, pagina e campagna `utm_campaign`), evento “richiesta prezzo”, sblocco. Se un passaggio fallisce, nessuno sblocco e prezzo nascosto.
+4. Il browser riceve un cookie tecnico casuale; il server ne conserva solo l'hash e verifica lo sblocco a **ogni** richiesta (URL diretti compresi).
+5. Dopo lo sblocco: prezzo/offerta e azioni secondo la modalità del corso (richiesta iscrizione, call gratuita, WhatsApp).
+
+Regole impostabili in *Impostazioni*: sblocco per **un corso** (default) o **tutti**; durata (default **30 giorni**, 0 = senza scadenza); riconoscimento dei contatti già presenti per email/telefono (default attivo: unisce la scheda CRM, ma il modulo va comunque inviato).
+
+**Area allieve**: registrazione libera (disattivabile) o su invito dal gestionale con link di attivazione monouso; vede solo corsi acquistati/assegnati (il *Percorso completo* abilita i tre corsi inclusi); stati da iniziare / in corso / completato, percentuale, ripresa dall'ultima lezione, materiali scaricabili protetti lato server, storico acquisti, attestati PDF. Scadenza accesso per corso, proroghe, revoche; sospendere le vendite non tocca gli accessi.
+
+**Gestionale** (`/admin`): dashboard con promemoria di ciò che manca; CRM con ricerca, filtri, export CSV, duplicati e unione, note, stati modificabili, prezzo concordato, prossimo ricontatto, inserimento manuale (WhatsApp/telefono/social), creazione account allieva; call (disponibilità settimanali, durata, pause, giorni chiusi, preavviso, conferma manuale/automatica, telefono/video, riprogrammazione, note ed esito; **doppie prenotazioni impedite dal database**); vendite (listino, concordato, sconto, incassi e rimborsi registrati, residuo, metodo, link di pagamento individuale, export; **l'accesso si attiva solo a ordine pagato**); corsi (scheda completa, prezzi riservati, modalità di vendita, durata accesso, attestato, bozza/pubblicato/archiviato, vendite sospese, duplicazione, ordinamento, categorie, moduli e lezioni ordinabili con video, testo e materiali); allieve e attestati; recensioni (visibili solo se autorizzate e pubblicate); landing; impostazioni (contatti, social, WhatsApp, banner, testi legali, regole sblocco, campi modulo, tracciamento); registro email non inviate.
+
+**Landing**: tre modelli (Elegante, Essenziale, In evidenza), bozza, anteprima, modifica, duplicazione, pubblicazione/disattivazione, link `/l/<slug>`; sezioni vuote nascoste; prezzo promozionale riservato e soggetto alle stesse regole; visite e richieste per landing. Pixel Meta / Google caricati **solo se configurati e dopo consenso** al banner cookie.
+
+## Sicurezza in sintesi
+Password con scrypt; sessioni su database (cookie HttpOnly, SameSite=Lax, Secure in produzione) ruotate al login; CSRF con token per ogni modulo + controllo Origin; rate limiting su login, registrazione, moduli; ruoli admin/allieva verificati su ogni rotta; CSP restrittiva con nonce, nessuno script inline di terze parti senza consenso; upload verificati sul contenuto reale; CSV protetti da formula injection; nessun segreto nel codice o nei log. Non è possibile impedire le registrazioni dello schermo: i materiali sono protetti da accessi non autorizzati, non da copie fatte da chi è autorizzato.
+
+---
+
+## Cosa funziona e cosa resta da configurare
+
+**Funziona end-to-end (coperto dai test):** avvio e migrazioni, admin dai Secrets, autenticazione e ruoli, catalogo e schede, prezzi riservati con sblocco verificato dal server, landing, CRM, prenotazione call senza doppioni, ordini e attivazione accessi a pagamento confermato, area allieve, progressi, attestati PDF, gestione corsi/lezioni/upload, impostazioni.
+
+**Non implementato (punti di integrazione, nessuna simulazione):**
+- **Invio email** (conferma registrazione, recupero password automatico, conferme call, promemoria). Finché non c'è: le email “dovute” sono registrate in *Gestionale → Email* senza partire; il recupero password avviene con link generato dall'admin nella scheda allieva. La conferma email in registrazione non è richiesta.
+- **Pagamento online Stripe/PayPal**: la modalità “Acquisto online” mostra che il pagamento online non è ancora attivo e propone la richiesta di iscrizione. Incassi da registrare manualmente.
+- Codici sconto (si gestiscono prezzo in offerta, prezzo concordato e nota sconto).
+- Migrazione da **Stan Store**: non effettuata; nessun dato di clienti toccato. Gli accessi possono essere inseriti manualmente (origine “migrazione” prevista nel database) dopo verifica.
+- Lezioni in ordine progressivo obbligatorio (oggi tutte disponibili), firma grafica sull'attestato (oggi riga con nome docente), landing per il centro benessere (non inclusa).
+
+## Decisioni aperte per Mariangela
+Prezzi, programmi, durata e materiali dei quattro percorsi (in particolare le **cinque tecniche** del corso avanzato); campi obbligatori del modulo; sblocco per corso o per tutti e sua durata; acquisto diretto o contatto per ciascun corso; durata, giorni e fasce delle call, telefono o video, conferma automatica/manuale, regole di cancellazione e promemoria; durata degli accessi; rilascio attestati (automatico/manuale) e firma; lezioni libere o progressive; dove archiviare i video; eventuali corsi in presenza; biografia, foto, recensioni e prima/dopo autorizzate; testi privacy, termini e cookie approvati; dati aziendali; dominio; account Stripe/PayPal ed email di servizio; elenco allieve Stan Store da riconoscere.
+
+Dati di esempio: il catalogo iniziale contiene solo titoli e sottotitoli confermati nel documento operativo. Nessun utente, recensione, prezzo o testo legale inventato.
+
+## Struttura
+```
+src/server.js            avvio
+src/http/                micro-framework (router, cookie, form, sicurezza)
+src/db/                  client PostgreSQL, migrazioni, dati iniziali
+src/services/            auth, contatti/prezzi, accessi, call, PDF, impostazioni
+src/routes/              sito pubblico, account, area allieve, gestionale (admin/)
+src/views/               template HTML con escaping automatico
+migrations/              SQL versionato
+public/                  CSS, font Poppins, logo, piccolo JS del gestionale
+assets/                  logo originale fornito
+test/                    test automatici
+```

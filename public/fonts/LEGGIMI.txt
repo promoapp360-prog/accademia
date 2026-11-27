@@ -1,0 +1,3 @@
+Poppins – Indian Type Foundry, distribuito con licenza SIL Open Font License 1.1.
+Testo della licenza: https://openfontlicense.org (consigliato aggiungere qui il file OFL.txt da Google Fonts).
+I font sono serviti dal sito stesso: nessuna richiesta a server esterni.

@@ -1,0 +1,220 @@
+import { HttpError } from '../../http/core.js';
+import { html, raw, euro, dateIt, parseEuroToCents } from '../../views/html.js';
+import { adminLayout, csrfField } from '../../views/layout.js';
+import { requireAdmin } from '../../services/auth.js';
+import { grantAccess } from '../../services/access.js';
+import { availableSlots, romeToUtc } from '../../services/booking.js';
+import { saveSetting } from '../../services/settings.js';
+import { int, str, idParam, input, textarea, select, checkbox, money, postButton, dateTimeInput, toCsv } from './common.js';
+
+export const ORDER_STATUS = { pending: 'In attesa di pagamento', partial: 'Pagato in parte', paid: 'Pagato', refunded: 'Rimborsato', cancelled: 'Annullato' };
+const METHODS = [['bonifico', 'Bonifico'], ['contanti', 'Contanti'], ['pos', 'POS / carta in sede'], ['link', 'Link di pagamento'], ['paypal', 'PayPal (registrato manualmente)'], ['stripe', 'Stripe (registrato manualmente)'], ['altro', 'Altro']];
+const BOOKING_STATUS = { pending: 'Da confermare', confirmed: 'Confermata', cancelled: 'Annullata', done: 'Effettuata' };
+const WEEKDAYS = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+
+async function recomputeOrder(db, orderId) {
+  const o = (await db.query(`SELECT o.agreed_price_cents, o.status,
+      COALESCE(sum(p.amount_cents) FILTER (WHERE p.kind = 'payment'),0)::int AS paid, COALESCE(sum(p.amount_cents) FILTER (WHERE p.kind = 'refund'),0)::int AS refunded
+    FROM orders o LEFT JOIN payments p ON p.order_id = o.id WHERE o.id = $1 GROUP BY o.id`, [orderId])).rows[0];
+  if (!o || o.status === 'cancelled') return;
+  const net = o.paid - o.refunded;
+  let status = 'pending';
+  if (o.refunded > 0 && net <= 0) status = 'refunded';
+  else if (net >= o.agreed_price_cents) status = 'paid';
+  else if (net > 0) status = 'partial';
+  await db.query('UPDATE orders SET status = $2, updated_at = now() WHERE id = $1', [orderId, status]);
+}
+
+export function registerSalesRoutes(router, { db, config }) {
+  const A = requireAdmin;
+
+  router.get('/admin/vendite', A, async (ctx) => {
+    const st = Object.keys(ORDER_STATUS).includes(ctx.query.stato) ? ctx.query.stato : null;
+    const rows = (await db.query(`SELECT o.*, c.title, ct.first_name, ct.last_name, u.email AS user_email,
+        COALESCE((SELECT sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END) FROM payments p WHERE p.order_id = o.id),0)::int AS received
+      FROM orders o JOIN courses c ON c.id = o.course_id LEFT JOIN contacts ct ON ct.id = o.contact_id LEFT JOIN users u ON u.id = o.user_id
+      ${st ? 'WHERE o.status = $1' : ''} ORDER BY o.created_at DESC LIMIT 300`, st ? [st] : [])).rows;
+    if (ctx.query.export === '1') {
+      for (const r of rows) { r.cliente = `${r.first_name || ''} ${r.last_name || ''}`.trim() || r.user_email; r.prezzo = (r.agreed_price_cents / 100).toFixed(2); r.incassato = (r.received / 100).toFixed(2); r.stato = ORDER_STATUS[r.status]; }
+      return ctx.send(toCsv(rows, [['id', 'Ordine'], ['created_at', 'Data'], ['cliente', 'Cliente'], ['title', 'Corso'], ['prezzo', 'Prezzo concordato'], ['incassato', 'Incassato'], ['method', 'Metodo'], ['stato', 'Stato']]),
+        { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="ordini.csv"' });
+    }
+    ctx.html(adminLayout(ctx, { title: 'Vendite', body: html`
+      <p class="help">Registro interno di ordini e incassi. Non è un sistema di fatturazione elettronica.
+      ${config.stripeConfigured || config.paypalConfigured ? '' : ' Pagamenti online non attivi: gli incassi si registrano manualmente.'}</p>
+      <div class="btn-row"><a class="btn btn-small" href="/admin/vendite/nuovo">+ Nuovo ordine</a><a class="btn btn-small btn-outline" href="?${new URLSearchParams({ ...(st ? { stato: st } : {}), export: '1' })}">Esporta CSV</a></div>
+      <form class="filters" method="get"><select name="stato" aria-label="Stato"><option value="">Tutti gli stati</option>${Object.entries(ORDER_STATUS).map(([k, v]) => html`<option value="${k}" ${k === st ? raw('selected') : ''}>${v}</option>`)}</select><button class="btn btn-small">Filtra</button></form>
+      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Data</th><th>Cliente</th><th>Corso</th><th>Concordato</th><th>Incassato</th><th>Residuo</th><th>Stato</th></tr></thead><tbody>
+      ${rows.map((o) => html`<tr><td><a href="/admin/vendite/${o.id}">${o.id}</a></td><td>${dateIt(o.created_at)}</td><td>${o.first_name ? `${o.first_name} ${o.last_name}` : o.user_email || '—'}</td><td>${o.title}</td>
+        <td>${euro(o.agreed_price_cents)}</td><td>${euro(o.received)}</td><td>${euro(Math.max(0, o.agreed_price_cents - o.received))}</td><td>${ORDER_STATUS[o.status]}${o.access_granted_at ? ' · accesso attivo' : ''}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun ordine.</p>`}` }));
+  });
+
+  router.get('/admin/vendite/nuovo', A, async (ctx) => {
+    const courses = (await db.query('SELECT id, title, list_price_cents FROM courses ORDER BY position')).rows;
+    const contactId = int(ctx.query.contatto);
+    const contact = contactId ? (await db.query('SELECT id, first_name, last_name, agreed_price_cents FROM contacts WHERE id = $1', [contactId])).rows[0] : null;
+    const contacts = contact ? [contact] : (await db.query('SELECT id, first_name, last_name, email FROM contacts ORDER BY created_at DESC LIMIT 500')).rows;
+    ctx.html(adminLayout(ctx, { title: 'Nuovo ordine', body: html`<form method="post" action="/admin/vendite/nuovo" class="form">${csrfField(ctx)}
+      ${select('contact_id', 'Contatto', contacts.map((c) => [c.id, `${c.first_name} ${c.last_name}${c.email ? ` (${c.email})` : ''}`]), contactId)}
+      ${select('course_id', 'Corso', courses.map((c) => [c.id, `${c.title}${c.list_price_cents !== null ? ` – listino ${euro(c.list_price_cents)}` : ''}`]), '')}
+      <div class="grid2">${money('agreed_price', 'Prezzo concordato *', contact?.agreed_price_cents)}${input('discount_note', 'Sconto / offerta applicata', '')}
+      ${select('method', 'Metodo di pagamento', METHODS, 'bonifico')}${input('payment_link', 'Link di pagamento individuale (facoltativo)', '', { type: 'url', help: 'Link generato dal tuo account di pagamento, da inviare all\'allieva.' })}</div>
+      ${textarea('notes', 'Note', '')}<button class="btn">Crea ordine</button></form>` }));
+  });
+  router.post('/admin/vendite/nuovo', A, async (ctx) => {
+    const b = ctx.body; const courseId = int(b.course_id); const contactId = int(b.contact_id);
+    const price = parseEuroToCents(b.agreed_price);
+    const course = (await db.query('SELECT id, list_price_cents FROM courses WHERE id = $1', [courseId])).rows[0];
+    if (!course || price === null || Number.isNaN(price)) { ctx.flashNext('Seleziona il corso e indica un prezzo concordato valido.', 'err'); return ctx.redirect('/admin/vendite/nuovo' + (contactId ? `?contatto=${contactId}` : '')); }
+    const link = str(b.payment_link, 500);
+    if (link && !/^https:\/\//.test(link)) { ctx.flashNext('Il link di pagamento deve iniziare con https://', 'err'); return ctx.redirect('/admin/vendite/nuovo'); }
+    const contact = contactId ? (await db.query('SELECT id, user_id FROM contacts WHERE id = $1', [contactId])).rows[0] : null;
+    const id = await db.tx(async (c) => {
+      const r = await c.query(`INSERT INTO orders(contact_id, user_id, course_id, list_price_cents, agreed_price_cents, discount_note, method, payment_link, notes)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, [contact?.id || null, contact?.user_id || null, courseId, course.list_price_cents, price, str(b.discount_note, 300),
+        METHODS.some(([v]) => v === b.method) ? b.method : 'altro', link, str(b.notes, 2000)]);
+      if (contact) await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, message) VALUES ($1,'order',$2,$3)`, [contact.id, courseId, `Ordine #${r.rows[0].id} creato`]);
+      return r.rows[0].id;
+    });
+    ctx.redirect(`/admin/vendite/${id}`);
+  });
+
+  router.get('/admin/vendite/:id', A, async (ctx) => {
+    const id = idParam(ctx);
+    const o = (await db.query(`SELECT o.*, c.title, c.access_days, ct.first_name, ct.last_name, ct.email AS contact_email, u.email AS user_email
+      FROM orders o JOIN courses c ON c.id = o.course_id LEFT JOIN contacts ct ON ct.id = o.contact_id LEFT JOIN users u ON u.id = o.user_id WHERE o.id = $1`, [id])).rows[0];
+    if (!o) throw new HttpError(404, 'Ordine non trovato.');
+    const pays = (await db.query('SELECT * FROM payments WHERE order_id = $1 ORDER BY recorded_at', [id])).rows;
+    const received = pays.reduce((s, p) => s + (p.kind === 'payment' ? p.amount_cents : -p.amount_cents), 0);
+    ctx.html(adminLayout(ctx, { title: `Ordine #${o.id}`, body: html`<p><a href="/admin/vendite">← Vendite</a></p>
+      <dl class="dl"><dt>Corso</dt><dd>${o.title}</dd><dt>Cliente</dt><dd>${o.contact_id ? html`<a href="/admin/crm/${o.contact_id}">${o.first_name} ${o.last_name}</a>` : '—'}</dd>
+      <dt>Account allieva</dt><dd>${o.user_id ? html`<a href="/admin/allieve/${o.user_id}">${o.user_email}</a>` : 'non collegato (crealo dalla scheda CRM)'}</dd>
+      <dt>Listino</dt><dd>${o.list_price_cents !== null ? euro(o.list_price_cents) : '—'}</dd><dt>Concordato</dt><dd>${euro(o.agreed_price_cents)}${o.discount_note ? ` (${o.discount_note})` : ''}</dd>
+      <dt>Incassato</dt><dd>${euro(received)}</dd><dt>Residuo</dt><dd>${euro(Math.max(0, o.agreed_price_cents - received))}</dd>
+      <dt>Metodo</dt><dd>${o.method}</dd><dt>Stato</dt><dd>${ORDER_STATUS[o.status]}</dd>${o.payment_link ? html`<dt>Link pagamento</dt><dd><input class="copy" readonly value="${o.payment_link}"></dd>` : ''}
+      <dt>Accesso</dt><dd>${o.access_granted_at ? `attivato il ${dateIt(o.access_granted_at, true)}` : 'non attivo'}</dd></dl>
+      ${o.notes ? html`<p>${o.notes}</p>` : ''}
+      ${!o.access_granted_at && o.status === 'paid' && o.user_id ? postButton(ctx, `/admin/vendite/${id}/attiva`, 'Attiva accesso al corso', { cls: 'btn', confirm: 'Attivare l\'accesso al corso per questa allieva?' }) : ''}
+      ${!o.access_granted_at && o.status !== 'paid' ? html`<p class="help">L'accesso si attiva solo a pagamento confermato (stato “Pagato”). Per un'assegnazione gratuita usa la scheda dell'allieva.</p>` : ''}
+      <h2>Movimenti</h2>${pays.length ? html`<ul class="list plain">${pays.map((p) => html`<li>${dateIt(p.recorded_at, true)} – ${p.kind === 'payment' ? 'Incasso' : 'Rimborso'} ${euro(p.amount_cents)} ${p.method ? `(${p.method})` : ''} ${p.note}</li>`)}</ul>` : html`<p class="small">Nessun movimento registrato.</p>`}
+      <form method="post" action="/admin/vendite/${id}/movimento" class="form inline-form">${csrfField(ctx)}
+        ${select('kind', 'Tipo', [['payment', 'Incasso ricevuto'], ['refund', 'Rimborso effettuato']], 'payment')}${money('amount', 'Importo *', null, ' ')}
+        ${select('method', 'Metodo', METHODS, o.method)}${input('note', 'Nota', '')}<button class="btn btn-small">Registra</button></form>
+      ${o.status !== 'cancelled' ? postButton(ctx, `/admin/vendite/${id}/annulla`, 'Annulla ordine', { cls: 'btn btn-small btn-danger', confirm: 'Annullare l\'ordine? Gli accessi già attivati non vengono revocati automaticamente.' }) : ''}` }));
+  });
+
+  router.post('/admin/vendite/:id/movimento', A, async (ctx) => {
+    const id = idParam(ctx); const amount = parseEuroToCents(ctx.body.amount);
+    if (!amount || Number.isNaN(amount)) { ctx.flashNext('Importo non valido.', 'err'); return ctx.redirect(`/admin/vendite/${id}`); }
+    await db.query('INSERT INTO payments(order_id, kind, amount_cents, method, note) VALUES ($1,$2,$3,$4,$5)',
+      [id, ctx.body.kind === 'refund' ? 'refund' : 'payment', amount, str(ctx.body.method, 40), str(ctx.body.note, 300)]);
+    await recomputeOrder(db, id);
+    ctx.flashNext('Movimento registrato.');
+    ctx.redirect(`/admin/vendite/${id}`);
+  });
+  router.post('/admin/vendite/:id/attiva', A, async (ctx) => {
+    const id = idParam(ctx);
+    await db.tx(async (c) => {
+      const o = (await c.query('SELECT o.*, co.access_days FROM orders o JOIN courses co ON co.id = o.course_id WHERE o.id = $1 FOR UPDATE OF o', [id])).rows[0];
+      if (!o || o.status !== 'paid' || !o.user_id || o.access_granted_at) throw new HttpError(400, 'L\'accesso si può attivare solo per ordini pagati e collegati a un account allieva.');
+      await grantAccess(c, { userId: o.user_id, courseId: o.course_id, source: 'purchase', orderId: o.id, accessDays: o.access_days });
+      await c.query('UPDATE orders SET access_granted_at = now() WHERE id = $1', [id]);
+    });
+    ctx.flashNext('Accesso attivato.');
+    ctx.redirect(`/admin/vendite/${id}`);
+  });
+  router.post('/admin/vendite/:id/annulla', A, async (ctx) => {
+    const id = idParam(ctx);
+    await db.query(`UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = $1`, [id]);
+    ctx.redirect(`/admin/vendite/${id}`);
+  });
+
+  // ---- Call ----
+  router.get('/admin/call', A, async (ctx) => {
+    const b = ctx.settings.booking;
+    const past = ctx.query.passate === '1';
+    const rows = (await db.query(`SELECT b.*, c.first_name, c.last_name, c.phone, co.title FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id LEFT JOIN courses co ON co.id = b.course_id
+      WHERE ${past ? 'b.starts_at < now()' : 'b.starts_at >= now() - interval \'2 hours\''} ORDER BY b.starts_at ${past ? 'DESC' : 'ASC'} LIMIT 200`)).rows;
+    const rules = (await db.query('SELECT * FROM availability_rules ORDER BY weekday, start_time')).rows;
+    const blackout = (await db.query(`SELECT to_char(day,'YYYY-MM-DD') AS day, reason FROM blackout_days WHERE day >= current_date ORDER BY day`)).rows;
+    const free = b.enabled ? (await availableSlots(db, b)).reduce((n, d) => n + d.slots.length, 0) : 0;
+    ctx.html(adminLayout(ctx, { title: 'Call gratuite', body: html`
+      <p>${b.enabled ? `Prenotazioni online attive · ${free} slot liberi nei prossimi ${b.days_ahead} giorni.` : 'Prenotazioni online disattivate: attivale dopo aver impostato le disponibilità.'}</p>
+      <p><a href="?">Prossime</a> · <a href="?passate=1">Passate</a></p>
+      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Quando</th><th>Contatto</th><th>Corso</th><th>Modalità</th><th>Stato</th></tr></thead><tbody>
+      ${rows.map((r) => html`<tr><td><a href="/admin/call/${r.id}">${dateIt(r.starts_at, true)}</a></td><td>${r.contact_id ? html`<a href="/admin/crm/${r.contact_id}">${r.first_name} ${r.last_name}</a><br><span class="small">${r.phone}</span>` : '—'}</td>
+        <td>${r.title || '—'}</td><td>${r.mode}</td><td>${BOOKING_STATUS[r.status]}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessuna call.</p>`}
+      <h2>Impostazioni prenotazione</h2>
+      <form method="post" action="/admin/call/impostazioni" class="form">${csrfField(ctx)}
+        ${checkbox('enabled', 'Prenotazione online attiva', b.enabled)}
+        <div class="grid2">${input('slot_minutes', 'Durata call (minuti)', b.slot_minutes, { type: 'number', attrs: 'min="10" max="240"' })}
+        ${input('buffer_minutes', 'Pausa tra le call (minuti)', b.buffer_minutes, { type: 'number', attrs: 'min="0" max="120"' })}
+        ${input('days_ahead', 'Giorni prenotabili in avanti', b.days_ahead, { type: 'number', attrs: 'min="1" max="90"' })}
+        ${input('min_notice_hours', 'Preavviso minimo (ore)', b.min_notice_hours, { type: 'number', attrs: 'min="0" max="336"' })}
+        ${select('confirmation', 'Conferma', [['manual', 'Manuale (da confermare in gestionale)'], ['auto', 'Automatica']], b.confirmation)}</div>
+        <fieldset><legend>Modalità offerte</legend>${checkbox('mode_telefono', 'Telefono', (b.modes || []).includes('telefono'))}${checkbox('mode_video', 'Videochiamata (link inviato da Mariangela)', (b.modes || []).includes('video'))}</fieldset>
+        <p class="help">Promemoria automatici via email/SMS: non attivi (nessun servizio di invio configurato).</p>
+        <button class="btn btn-small">Salva impostazioni</button></form>
+      <h2>Disponibilità settimanale (ora italiana)</h2>
+      ${rules.length ? html`<ul class="list plain">${rules.map((r) => html`<li>${WEEKDAYS[r.weekday]} ${r.start_time}–${r.end_time} ${postButton(ctx, `/admin/call/fasce/${r.id}/elimina`, 'Rimuovi')}</li>`)}</ul>` : html`<p class="empty">Nessuna fascia oraria impostata.</p>`}
+      <form method="post" action="/admin/call/fasce" class="form inline-form">${csrfField(ctx)}${select('weekday', 'Giorno', WEEKDAYS.map((d, i) => [i, d]), 1)}
+        ${input('start_time', 'Dalle', '09:30', { type: 'time' })}${input('end_time', 'Alle', '12:30', { type: 'time' })}<button class="btn btn-small">Aggiungi fascia</button></form>
+      <h2>Giorni non disponibili</h2>
+      ${blackout.length ? html`<ul class="list plain">${blackout.map((d) => html`<li>${d.day} ${d.reason} ${postButton(ctx, '/admin/call/chiusure/elimina', 'Rimuovi', { hidden: { day: d.day } })}</li>`)}</ul>` : ''}
+      <form method="post" action="/admin/call/chiusure" class="form inline-form">${csrfField(ctx)}${input('day', 'Giorno', '', { type: 'date' })}${input('reason', 'Motivo (interno)', '')}<button class="btn btn-small">Aggiungi</button></form>` }));
+  });
+
+  router.post('/admin/call/impostazioni', A, async (ctx) => {
+    const b = ctx.body; const n = (v, min, max, d) => { const x = int(v); return x === null ? d : Math.min(max, Math.max(min, x)); };
+    const modes = [b.mode_telefono === '1' && 'telefono', b.mode_video === '1' && 'video'].filter(Boolean);
+    await saveSetting(db, 'booking', { enabled: b.enabled === '1', slot_minutes: n(b.slot_minutes, 10, 240, 30), buffer_minutes: n(b.buffer_minutes, 0, 120, 0),
+      days_ahead: n(b.days_ahead, 1, 90, 21), min_notice_hours: n(b.min_notice_hours, 0, 336, 24), confirmation: b.confirmation === 'auto' ? 'auto' : 'manual', modes: modes.length ? modes : ['telefono'] });
+    ctx.flashNext('Impostazioni salvate.'); ctx.redirect('/admin/call');
+  });
+  router.post('/admin/call/fasce', A, async (ctx) => {
+    const re = /^\d{2}:\d{2}$/; const { start_time: s, end_time: e } = ctx.body; const wd = int(ctx.body.weekday);
+    if (wd === null || wd > 6 || !re.test(s) || !re.test(e) || s >= e) { ctx.flashNext('Fascia oraria non valida.', 'err'); return ctx.redirect('/admin/call'); }
+    await db.query('INSERT INTO availability_rules(weekday, start_time, end_time) VALUES ($1,$2,$3)', [wd, s, e]);
+    ctx.redirect('/admin/call');
+  });
+  router.post('/admin/call/fasce/:id/elimina', A, async (ctx) => { await db.query('DELETE FROM availability_rules WHERE id = $1', [idParam(ctx)]); ctx.redirect('/admin/call'); });
+  router.post('/admin/call/chiusure', A, async (ctx) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(ctx.body.day || '')) await db.query('INSERT INTO blackout_days(day, reason) VALUES ($1,$2) ON CONFLICT (day) DO UPDATE SET reason = EXCLUDED.reason', [ctx.body.day, str(ctx.body.reason, 200)]);
+    ctx.redirect('/admin/call');
+  });
+  router.post('/admin/call/chiusure/elimina', A, async (ctx) => { await db.query('DELETE FROM blackout_days WHERE day = $1', [ctx.body.day]); ctx.redirect('/admin/call'); });
+
+  router.get('/admin/call/:id', A, async (ctx) => {
+    const id = idParam(ctx);
+    const r = (await db.query(`SELECT b.*, c.first_name, c.last_name, c.phone, c.email FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.id = $1`, [id])).rows[0];
+    if (!r) throw new HttpError(404, 'Call non trovata.');
+    ctx.html(adminLayout(ctx, { title: `Call del ${dateIt(r.starts_at, true)}`, body: html`<p><a href="/admin/call">← Call</a></p>
+      <p>${r.contact_id ? html`<a href="/admin/crm/${r.contact_id}">${r.first_name} ${r.last_name}</a> · ${r.phone} · ${r.email}` : 'Contatto eliminato'}</p>
+      <form method="post" action="/admin/call/${id}" class="form">${csrfField(ctx)}
+        ${select('status', 'Stato', Object.entries(BOOKING_STATUS), r.status)}
+        ${input('starts_at', 'Riprogramma (data e ora italiana)', dateTimeInput(r.starts_at), { type: 'datetime-local', help: 'La durata resta invariata. Il sistema impedisce sovrapposizioni con altre call.' })}
+        ${input('mode', 'Modalità / link videochiamata', r.mode)}
+        ${textarea('notes', 'Note', r.notes)}${textarea('outcome', 'Esito', r.outcome)}<button class="btn">Salva</button></form>` }));
+  });
+  router.post('/admin/call/:id', A, async (ctx) => {
+    const id = idParam(ctx); const b = ctx.body;
+    const cur = (await db.query('SELECT starts_at, ends_at, contact_id FROM bookings WHERE id = $1', [id])).rows[0];
+    if (!cur) throw new HttpError(404, 'Call non trovata.');
+    let start = new Date(cur.starts_at); let end = new Date(cur.ends_at);
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(b.starts_at || '');
+    if (m) { const ns = romeToUtc(+m[1], +m[2], +m[3], +m[4], +m[5]); end = new Date(ns.getTime() + (end - start)); start = ns; }
+    const status = Object.keys(BOOKING_STATUS).includes(b.status) ? b.status : 'pending';
+    try {
+      await db.query('UPDATE bookings SET status=$2, starts_at=$3, ends_at=$4, mode=$5, notes=$6, outcome=$7 WHERE id=$1', [id, status, start, end, str(b.mode, 300), str(b.notes, 3000), str(b.outcome, 3000)]);
+    } catch (e) {
+      if (e.code === '23P01') { ctx.flashNext('L\'orario scelto si sovrappone a un\'altra call.', 'err'); return ctx.redirect(`/admin/call/${id}`); }
+      throw e;
+    }
+    if (status === 'done' && cur.contact_id) {
+      // Solo nota nello storico: lo stato commerciale resta una scelta di Mariangela
+      await db.query(`INSERT INTO contact_events(contact_id, kind, message) VALUES ($1,'note',$2)`, [cur.contact_id, `Call effettuata${b.outcome ? ': ' + str(b.outcome, 500) : ''}`]);
+    }
+    ctx.flashNext('Call aggiornata.'); ctx.redirect(`/admin/call/${id}`);
+  });
+  void romeToUtc;
+}

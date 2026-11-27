@@ -1,0 +1,93 @@
+// Dati iniziali NON personali: impostazioni di default, stati CRM e catalogo confermato.
+// Viene eseguito solo su tabelle vuote: non sovrascrive mai dati esistenti.
+
+export const DEFAULT_SETTINGS = {
+  academy: {
+    name: 'Mary Beauty Expert Academy',
+    tagline: '[Testo da fornire] Frase di presentazione dell\'Academy',
+    about: '',
+    teacher_name: 'Mariangela',
+    teacher_bio: '',
+    email: '',
+    phone: '',
+    whatsapp: '', // numero in formato internazionale, es. 39333...
+    instagram: '',
+    facebook: '',
+    tiktok: '',
+    banner: '',
+    company_info: '',
+  },
+  legal: {
+    privacy_html: '',
+    terms_html: '',
+    cookie_html: '',
+  },
+  price_unlock: {
+    scope: 'course', // 'course' = solo il corso richiesto, 'all' = tutti i corsi
+    duration_days: 30, // 0 = senza scadenza
+    dedupe: 'email_or_phone', // 'email_or_phone' | 'none'
+  },
+  price_form: {
+    // campi facoltativi configurabili: 'off' | 'optional' | 'required'
+    city: 'optional',
+    experience: 'optional',
+    business: 'optional',
+    message: 'optional',
+  },
+  booking: {
+    enabled: false,
+    slot_minutes: 30,
+    buffer_minutes: 0,
+    days_ahead: 21,
+    min_notice_hours: 24,
+    confirmation: 'manual', // 'manual' | 'auto'
+    modes: ['telefono'], // 'telefono', 'video'
+  },
+  tracking: {
+    meta_pixel_id: '',
+    google_tag_id: '',
+  },
+  accounts: {
+    registration_open: true,
+  },
+};
+
+export const DEFAULT_STATUSES = [
+  'Nuovo contatto', 'Da ricontattare', 'Contattato', 'Interessato', 'Call effettuata',
+  'Prezzo/offerta comunicati', 'In attesa di pagamento', 'Vendita conclusa', 'Non interessato',
+];
+
+const COURSES = [
+  { slug: 'corso-base-laminazione-ciglia', title: 'Corso base laminazione ciglia', subtitle: 'Percorso di livello base.' },
+  { slug: 'corso-laminazione-avanzato', title: 'Corso laminazione avanzato', subtitle: 'Studio di cinque tecniche di laminazione.' },
+  { slug: 'corso-laminazione-sopracciglia-tinta-grafica', title: 'Corso laminazione sopracciglia e tinta grafica', subtitle: 'Percorso dedicato alle sopracciglia e alla tinta grafica.' },
+];
+
+export async function seed(db, { log = () => {} } = {}) {
+  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+    await db.query('INSERT INTO settings(key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [key, value]);
+  }
+  const st = await db.query('SELECT count(*)::int AS n FROM crm_statuses');
+  if (st.rows[0].n === 0) {
+    for (let i = 0; i < DEFAULT_STATUSES.length; i++) {
+      await db.query('INSERT INTO crm_statuses(label, position, is_default) VALUES ($1, $2, $3)', [DEFAULT_STATUSES[i], i, i === 0]);
+    }
+    log('Stati CRM iniziali creati');
+  }
+  const cs = await db.query('SELECT count(*)::int AS n FROM courses');
+  if (cs.rows[0].n === 0) {
+    const ids = [];
+    for (let i = 0; i < COURSES.length; i++) {
+      const c = COURSES[i];
+      const r = await db.query(
+        `INSERT INTO courses(slug, title, subtitle, status, position, featured) VALUES ($1,$2,$3,'published',$4,true) RETURNING id`,
+        [c.slug, c.title, c.subtitle, i]);
+      ids.push(r.rows[0].id);
+    }
+    const b = await db.query(
+      `INSERT INTO courses(slug, title, subtitle, status, position, featured, is_bundle) VALUES ($1,$2,$3,'published',3,true,true) RETURNING id`,
+      ['percorso-completo', 'Percorso completo', 'Comprende tutti e tre i corsi precedenti, presentati come un unico percorso.']);
+    for (const id of ids) await db.query('INSERT INTO bundle_items(bundle_id, course_id) VALUES ($1,$2)', [b.rows[0].id, id]);
+    log('Catalogo iniziale creato (4 corsi, contenuti e prezzi da completare in admin)');
+  }
+}

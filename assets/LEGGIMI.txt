@@ -1,0 +1,2 @@
+logo-originale.jpg: logo fornito dal cliente (file WhatsApp del 27/11/2026), non modificato.
+Le versioni in public/img/ sono copie ridimensionate (logo.jpg = originale, logo-512.jpg, logo-192.jpg).
