@@ -2,13 +2,17 @@ import { HttpError } from '../../http/core.js';
 import { html, raw, parseEuroToCents } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
 import { requireAdmin } from '../../services/auth.js';
-import { renderLanding, LANDING_TEMPLATES } from '../../views/landing.js';
+import { renderLanding, LANDING_TEMPLATES, LANDING_HEADINGS } from '../../views/landing.js';
 import { PUBLIC_COURSE_COLS } from '../public.js';
 import { int, str, idParam, input, textarea, select, checkbox, money, postButton, saveUpload, dateTimeInput } from './common.js';
 import { slugify } from './courses.js';
 import { romeLocalToDate } from './crm.js';
 
 const STATUS = { draft: 'Bozza', published: 'Pubblicata', disabled: 'Disattivata' };
+const HEADING_FIELDS = [['eyebrow', 'Riga sopra il titolo'], ['description_title', 'Titolo descrizione'], ['benefits_title', 'Titolo benefici'], ['program_title', 'Titolo programma'],
+  ['results_title', 'Titolo risultati'], ['teacher_title', 'Titolo docente'], ['gallery_title', 'Titolo galleria'], ['reviews_title', 'Titolo recensioni'], ['faq_title', 'Titolo FAQ'],
+  ['form_text', 'Testo sopra il modulo prezzo', true], ['info_title', 'Titolo modulo informazioni (landing senza corso)'], ['info_text', 'Testo sopra il modulo informazioni', true],
+  ['final_text', 'Testo della fascia finale', true]];
 
 export function registerLandingRoutes(router, { db, config }) {
   const A = requireAdmin;
@@ -85,7 +89,7 @@ export function registerLandingRoutes(router, { db, config }) {
         ${input('subtitle', 'Sottotitolo', k.subtitle)}
         <div class="field"><label for="a-cover">Copertina</label>${l.cover_file_id ? html`<img class="thumb" src="/file/${l.cover_file_id}" alt=""> ${checkbox('remove_cover', 'Rimuovi', false)}` : ''}<input id="a-cover" type="file" name="cover" accept="image/*"></div>
         <fieldset><legend>Video</legend><p class="help">Link YouTube (anche non in elenco) o Vimeo. Lascia vuoto per non mostrare.</p>
-          ${input('videos_title', 'Titolo della sezione video (facoltativo)', k.videos_title)}
+          ${input('videos_title', 'Titolo della sezione video', k.videos_title, { attrs: `placeholder="${LANDING_HEADINGS.videos_title}"` })}
           ${videos.map((v, i) => html`<div class="grid2">${input(`video_url_${i}`, `Video ${i + 1}`, v.url, { type: 'url' })}${input(`video_title_${i}`, 'Titolo del video (facoltativo)', v.title)}</div>`)}
           <input type="hidden" name="videos_count" value="${videos.length}"></fieldset>
         ${textarea('description', 'Descrizione', k.description, { rows: 5 })}${textarea('benefits', 'Benefici (uno per riga)', k.benefits)}
@@ -109,12 +113,18 @@ export function registerLandingRoutes(router, { db, config }) {
             ${i < blocks.length - 1 ? checkbox(`bl_del_${i}`, 'Elimina questa sezione', false) : ''}</div>`)}
           <input type="hidden" name="blocks_count" value="${blocks.length}"></fieldset>
         <fieldset><legend>Corsi in vetrina</legend><p class="help">Scegli i corsi da mostrare come schede con i pulsanti “Dettagli” e “Scopri il prezzo” (il prezzo resta bloccato fino all'invio dei dati). Solo i corsi pubblicati vengono mostrati.</p>
-          ${input('courses_title', 'Titolo della sezione', k.courses_title || 'I corsi')}
+          ${input('courses_title', 'Titolo della sezione', k.courses_title, { attrs: `placeholder="${LANDING_HEADINGS.courses_title}"` })}
           ${courses.map((c) => checkbox(`sc_${c.id}`, c.title, (k.courses || []).map(Number).includes(Number(c.id))))}</fieldset>
+        <details class="edit-box"><summary>Titoli e testi delle sezioni (facoltativi)</summary>
+          <p class="help">Lascia vuoto per usare il testo suggerito, indicato in grigio dentro ogni campo.</p>
+          ${HEADING_FIELDS.map(([key, label, long]) => html`<div class="field"><label for="a-${key}">${label}</label>${long
+    ? html`<textarea id="a-${key}" name="${key}" rows="2" placeholder="${LANDING_HEADINGS[key]}">${k[key] || ''}</textarea>`
+    : html`<input id="a-${key}" name="${key}" value="${k[key] || ''}" placeholder="${LANDING_HEADINGS[key]}">`}</div>`)}
+        </details>
         <h3>Pulsanti e contatti</h3>
-        ${select('cta_target', 'Il pulsante principale porta a', [['prezzo', 'Sblocco del prezzo del corso collegato (consigliato)'], ['corso', 'Pagina del corso collegato']], k.cta_target || 'prezzo')}<div class="grid2">${input('cta_label', 'Testo pulsante prezzo', k.cta_label || 'Scopri il prezzo')}${input('final_title', 'Titolo fascia finale (modello Essenziale)', k.final_title)}</div>
-        ${checkbox('show_form', 'Mostra il modulo “Scopri il prezzo” direttamente nella pagina', k.show_form)}${input('form_title', 'Titolo del modulo', k.form_title || 'Scopri il prezzo')}
-        <div class="grid2">${input('call_label', 'Testo pulsante call', k.call_label || 'Prenota una call gratuita')}${input('whatsapp_label', 'Testo pulsante WhatsApp', k.whatsapp_label || 'WhatsApp')}</div>
+        ${select('cta_target', 'Il pulsante principale porta a', [['prezzo', 'Sblocco del prezzo del corso collegato (consigliato)'], ['corso', 'Pagina del corso collegato']], k.cta_target || 'prezzo')}<div class="grid2">${input('cta_label', 'Testo del pulsante principale', k.cta_label, { attrs: 'placeholder="Scopri il prezzo"' })}${input('final_title', 'Titolo della fascia finale', k.final_title, { attrs: `placeholder="${LANDING_HEADINGS.final_title}"` })}</div>
+        ${checkbox('show_form', 'Mostra il modulo “Scopri il prezzo” direttamente nella pagina', k.show_form)}${input('form_title', 'Titolo del modulo', k.form_title, { attrs: `placeholder="${LANDING_HEADINGS.form_title}"` })}
+        <div class="grid2">${input('call_label', 'Testo pulsante call', k.call_label, { attrs: 'placeholder="Prenota una call gratuita"' })}${input('whatsapp_label', 'Testo pulsante WhatsApp', k.whatsapp_label, { attrs: 'placeholder="Scrivici su WhatsApp"' })}</div>
         <p class="help">Senza corso collegato (es. trattamenti del centro benessere) il modulo diventa “Richiedi informazioni” e le richieste arrivano nel CRM con questa landing come provenienza.</p>
         ${checkbox('show_call', 'Pulsante “Prenota una call gratuita”', k.show_call !== false)}${checkbox('show_whatsapp', 'Pulsante WhatsApp (numero da Impostazioni)', k.show_whatsapp)}${checkbox('show_reviews', 'Mostra recensioni autorizzate del corso', k.show_reviews)}
         <fieldset><legend>Prezzo promozionale riservato</legend><p class="help">Visibile solo dopo l'invio del modulo dalla landing. Se vuoto vale il prezzo del corso.</p>
@@ -158,7 +168,8 @@ export function registerLandingRoutes(router, { db, config }) {
     blocks.sort((x, y) => x.pos - y.pos).forEach((x, i) => { x.pos = i + 1; });
     const showcase = Object.keys(b).map((x) => /^sc_(\d+)$/.exec(x)).filter(Boolean).map((m) => Number(m[1]));
     const content = { subtitle: str(b.subtitle, 300), video_url: '', videos, videos_title: str(b.videos_title, 150), blocks, courses: showcase, courses_title: str(b.courses_title, 150),
-      cta_target: b.cta_target === 'corso' ? 'corso' : 'prezzo', description: str(b.description, 20000), benefits: str(b.benefits, 5000), program: str(b.program, 10000),
+      cta_target: b.cta_target === 'corso' ? 'corso' : 'prezzo',
+      ...Object.fromEntries(HEADING_FIELDS.map(([key, , long]) => [key, str(b[key], long ? 600 : 120)])), description: str(b.description, 20000), benefits: str(b.benefits, 5000), program: str(b.program, 10000),
       results: str(b.results, 5000), show_teacher: b.show_teacher === '1', teacher_text: str(b.teacher_text, 5000), gallery, before_after: ba, faq,
       show_form: b.show_form === '1', form_title: str(b.form_title, 80), call_label: str(b.call_label, 60), whatsapp_label: str(b.whatsapp_label, 60), show_deadline: b.show_deadline === '1', cta_label: str(b.cta_label, 60), final_title: str(b.final_title, 150), show_call: b.show_call === '1', show_whatsapp: b.show_whatsapp === '1', show_reviews: b.show_reviews === '1' };
     await db.query(`UPDATE landings SET title=$2, slug=$3, template=$4, course_id=$5, content=$6, cover_file_id=$7, promo_price_cents=$8, promo_ends_at=$9, updated_at=now() WHERE id=$1`,

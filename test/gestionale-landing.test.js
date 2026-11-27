@@ -153,7 +153,7 @@ test('landing: visitatrici uniche, scadenza offerta visibile senza prezzo, foto 
     [courseId, { show_deadline: true, before_after: [{ before: f, after: f }, { before: f, after: f }] }, ends])).rows[0].id;
   const v = new Client(ctx.base);
   const page = await v.get('/l/offerta'); await v.get('/l/offerta'); await new Client(ctx.base).get('/l/offerta');
-  assert.match(page.text, /Offerta riservata valida fino al/); assert.doesNotMatch(page.text, /123,45|12345/);
+  assert.match(page.text, /Condizioni riservate valide fino al/); assert.doesNotMatch(page.text, /123,45|12345/);
   const l = (await ctx.db.query('SELECT views, unique_views FROM landings WHERE id = $1', [id])).rows[0];
   assert.equal(l.views, 3); assert.equal(l.unique_views, 2);
   const fd = new FormData(); fd.set('_csrf', await admin.csrf('/admin/accedi'));
