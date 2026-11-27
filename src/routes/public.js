@@ -21,9 +21,16 @@ async function courseBySlug(db, slug) {
   return c;
 }
 
+function courseCover(c) {
+  if (c.cover_file_id) return `/file/${c.cover_file_id}`;
+  if (c.slug === 'corso-laminazione-sopracciglia-tinta-grafica') return '/static/img/corso-laminazione-sopracciglia.webp';
+  return '';
+}
+
 function courseCard(c) {
+  const cover = courseCover(c);
   return html`<article class="card">
-    ${c.cover_file_id ? html`<img class="card-img" src="/file/${c.cover_file_id}" alt="" loading="lazy">` : html`<div class="card-img card-img-placeholder" aria-hidden="true"><img src="/static/img/logo-192.jpg" alt=""></div>`}
+    ${cover ? html`<img class="card-img" src="${cover}" alt="${c.title}" loading="lazy">` : html`<div class="card-img card-img-placeholder" aria-hidden="true"><img src="/static/img/logo-192.jpg" alt=""></div>`}
     <div class="card-body"><h3>${c.title}</h3>${c.subtitle ? html`<p>${c.subtitle}</p>` : ''}
     <div class="btn-row"><a class="btn btn-small" href="/corsi/${c.slug}">Dettagli</a><a class="btn btn-small btn-outline" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a></div></div>
   </article>`;
@@ -91,13 +98,13 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const c = await courseBySlug(db, ctx.params.slug);
     const reviews = (await db.query('SELECT author, body FROM reviews WHERE course_id = $1 AND published AND authorized ORDER BY created_at DESC', [c.id])).rows;
     const included = c.is_bundle ? (await db.query(`SELECT c.slug, c.title FROM bundle_items b JOIN courses c ON c.id = b.course_id WHERE b.bundle_id = $1 ORDER BY c.position`, [c.id])).rows : [];
-    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: c.cover_file_id ? `/file/${c.cover_file_id}` : '', body: html`
+    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), body: html`
       <section class="course-hero"><div class="wrap">
         <h1>${c.title}</h1>${c.subtitle ? html`<p class="lead">${c.subtitle}</p>` : ''}
         <div class="btn-row"><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a><a class="btn btn-light" href="/call?corso=${c.id}">Prenota una call gratuita</a></div>
       </div></section>
       <div class="wrap narrow">
-        ${c.cover_file_id ? html`<img class="cover" src="/file/${c.cover_file_id}" alt="">` : ''}
+        ${courseCover(c) ? html`<img class="cover" src="${courseCover(c)}" alt="${c.title}">` : ''}
         ${c.video_url ? html`<section class="block">${videoBlock(c.video_url, 'Presentazione del corso')}</section>` : ''}
         ${section('Descrizione', paragraphs(c.description))}
         ${included.length ? html`<section class="block"><h2>Corsi inclusi</h2><ul class="list">${included.map((i) => html`<li><a href="/corsi/${i.slug}">${i.title}</a></li>`)}</ul></section>` : ''}
