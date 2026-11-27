@@ -32,7 +32,7 @@ function consentBanner(ctx) {
   </form>`;
 }
 
-export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '' }) {
+export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '', overlayHeader = false }) {
   const a = ctx.settings.academy || {};
   const site = a.name || 'Mary Beauty Expert Academy';
   const fullTitle = title ? `${title} | ${site}` : site;
@@ -55,11 +55,11 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || '') + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=2">
+<link rel="stylesheet" href="/static/css/app.css?v=3">
 ${trackingScripts(ctx)}
 </head><body>
 <a class="skip" href="#main">Vai al contenuto</a>
-${bare ? '' : html`<header class="site-header"><div class="wrap header-inner">
+${bare ? '' : html`<header class="site-header ${overlayHeader ? 'site-header-overlay' : ''}"><div class="wrap header-inner">
   <a class="brand" href="/" aria-label="${site} – Home"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert" width="56" height="56"></a>
   <details class="menu"><summary aria-label="Apri il menu">Menu</summary><nav class="nav-mobile">${nav}</nav></details>
   <nav class="nav" aria-label="Navigazione principale">${nav}</nav>

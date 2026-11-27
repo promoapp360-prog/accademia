@@ -42,15 +42,21 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const a = ctx.settings.academy;
     const courses = (await publishedCourses(db)).filter((c) => c.featured);
     const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC LIMIT 6`)).rows;
-    ctx.html(layout(ctx, { description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
+    ctx.html(layout(ctx, { overlayHeader: true, description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
       body: html`
-      <section class="hero hero-poster"><div class="hero-art">
-        <img class="hero-art-image" src="/static/img/home-lash-brow.webp"
-          alt="Mary Beauty Expert Academy: formazione professionale Lash & Brow Expert, corsi certificati, tecniche avanzate, supporto continuo e attestato finale"
-          width="1199" height="1312" fetchpriority="high" decoding="async">
-        <a class="hero-art-link hero-art-link-courses" href="/corsi" aria-label="Scopri i corsi"></a>
-        <a class="hero-art-link hero-art-link-call" href="/call" aria-label="Prenota una call gratuita"></a>
-      </div></section>
+      <section class="home-cover" aria-labelledby="home-title">
+        <img class="home-cover-photo" src="/static/img/home-lash-brow-portrait.webp" alt="Dettaglio del viso, delle ciglia e delle sopracciglia" width="529" height="570" fetchpriority="high">
+        <div class="home-cover-shade"></div>
+        <div class="wrap home-cover-content">
+          <p class="home-cover-eyebrow">Mary Beauty Expert Academy</p>
+          <h1 id="home-title">Formazione professionale<br>per <span>Lash &amp; Brow Expert</span></h1>
+          <p class="home-cover-intro">Corsi specialistici, tecniche avanzate e un metodo pratico per trasformare la tua passione in una professione.</p>
+          <ul class="home-cover-benefits" aria-label="Il percorso Academy">
+            <li>Corsi certificati</li><li>Tecniche avanzate</li><li>Supporto continuo</li><li>Attestato finale</li>
+          </ul>
+          <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi <span aria-hidden="true">→</span></a><a class="btn btn-light" href="/call">Prenota una call gratuita</a></div>
+        </div>
+      </section>
       ${a.banner ? html`<div class="banner"><div class="wrap">${a.banner}</div></div>` : ''}
       ${a.about || a.intro_video_url ? html`<section class="wrap block"><h2>L'Academy</h2>${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}${paragraphs(a.about)}<p><a href="/academy">Scopri di più</a></p></section>` : ''}
       ${a.teacher_bio ? html`<section class="wrap block teacher">${a.teacher_photo_file_id ? html`<img class="teacher-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'La docente'}">` : ''}<div><h2>La docente${a.teacher_name ? `: ${a.teacher_name}` : ''}</h2>${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}<p><a href="/academy">Leggi di più</a></p></div></section>` : ''}
