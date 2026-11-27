@@ -5,7 +5,7 @@
 
 :root {
   --black: #0d0d0d; --ink: #1d1d1f; --muted: #66616a; --pink: #f2aab8; --pink-dark: #b0566c; --pink-soft: #fbe9ed;
-  --line: #e7dfe2; --bg: #fffdfd; --ok: #1f7a4d; --err: #b3261e; --radius: 14px;
+  --line: #e7dfe2; --bg: #fbe9ed; --ok: #1f7a4d; --err: #b3261e; --radius: 14px;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
