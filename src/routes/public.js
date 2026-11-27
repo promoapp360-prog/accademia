@@ -23,6 +23,7 @@ async function courseBySlug(db, slug) {
 
 function courseCover(c) {
   if (c.cover_file_id) return `/file/${c.cover_file_id}`;
+  if (c.slug === 'corso-base-laminazione-ciglia') return '/static/img/corso-base-laminazione-ciglia.webp';
   if (c.slug === 'corso-laminazione-sopracciglia-tinta-grafica') return '/static/img/corso-laminazione-sopracciglia.webp';
   return '';
 }
