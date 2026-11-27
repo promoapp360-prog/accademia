@@ -8,3 +8,10 @@ coverage/
 tmp/
 *.sqlite
 *.db
+
+# Cartelle di lavoro di Replit/Agent (non vanno nel repository: contengono allegati e documenti del cliente)
+.agents/
+.conversation/
+.local/
+.cache/
+.upm/
