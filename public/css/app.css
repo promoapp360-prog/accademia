@@ -184,25 +184,26 @@ main > .flash { width: min(1120px, 100% - 2rem); }
 /* Footer, consent */
 .site-footer { background: var(--black); color: #ddd; text-align: center; padding: 2rem 0; margin-top: 3rem; }
 .site-footer a { color: var(--pink); } .site-footer img { border-radius: 50%; }
-.cta-beauty { position: relative; isolation: isolate; min-height: clamp(360px, 37vw, 520px); display: flex; align-items: center; background: #301b23; padding: 3rem 0; }
+.cta-beauty { position: relative; isolation: isolate; min-height: clamp(180px, 18.5vw, 260px); display: flex; align-items: center; background: #301b23; padding: 1rem 0; }
 .cta-beauty::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, transparent 30%, #21101844 65%), url('/static/img/call-lash-rose-gold.webp') center / cover no-repeat; }
-.cta-beauty-copy { width: 51%; margin-left: auto; padding: 1.5rem 0 1.5rem 1rem; }
-.cta-beauty h2 { font-size: clamp(1.6rem, 2.5vw, 2.4rem); line-height: 1.25; max-width: 460px; color: #fff; }
+.cta-beauty-copy { width: 51%; margin-left: auto; padding: .25rem 0 .25rem 1rem; }
+.cta-beauty h2 { font-size: clamp(1.3rem, 1.8vw, 1.8rem); line-height: 1.25; max-width: 460px; color: #fff; }
 .cta-beauty-copy p { max-width: 430px; color: #fff0f3; }
-.cta-beauty .btn { display: inline-flex; align-items: center; justify-content: center; gap: .65rem; margin-top: .75rem; }
+.cta-beauty .btn { display: inline-flex; align-items: center; justify-content: center; gap: .65rem; margin-top: .25rem; }
 .cta-beauty .btn svg { flex-shrink: 0; }
-.site-footer-beauty { position: relative; isolation: isolate; background: #190d12; min-height: 400px; display: flex; align-items: center; text-align: left; padding: 4rem 0; }
+.site-footer-beauty { position: relative; isolation: isolate; background: #190d12; min-height: 200px; display: flex; align-items: center; text-align: left; padding: 1rem 0; }
 .site-footer-beauty::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #160d1266 10%, #160d121a 50%, transparent 75%), url('/static/img/footer-beauty-calendario.webp') center / cover no-repeat; }
-.footer-beauty-copy { width: 52%; max-width: 570px; padding: 1rem; }
-.site-footer-beauty p { color: #fff0f3; }
+.footer-beauty-copy { width: 52%; max-width: 570px; padding: .5rem 1rem; }
+.site-footer-beauty p { color: #fff0f3; margin: .5rem 0; }
+.site-footer-beauty img { width: 48px; height: 48px; }
 .site-footer-beauty a { color: #ffd4df; }
 .site-footer-beauty .social { display: flex; flex-wrap: wrap; gap: .8rem; }
 @media (max-width: 700px) {
-  .cta-beauty, .site-footer-beauty { padding: 240px 0 2rem; min-height: 0; background: #28151d; }
-  .cta-beauty::before, .site-footer-beauty::before { bottom: auto; height: 240px; background-size: cover; background-position: center; }
-  .cta-beauty::after, .site-footer-beauty::after { content: ""; position: absolute; inset: 160px 0 auto; height: 81px; z-index: -1; background: linear-gradient(transparent, #28151d); }
-  .cta-beauty-copy, .footer-beauty-copy { width: 100%; max-width: none; margin: 0; padding: 1rem 0; }
-  .cta-beauty h2 { font-size: 1.65rem; }
+  .cta-beauty, .site-footer-beauty { padding: 120px 0 1rem; min-height: 0; background: #28151d; }
+  .cta-beauty::before, .site-footer-beauty::before { bottom: auto; height: 120px; background-size: cover; background-position: center; }
+  .cta-beauty::after, .site-footer-beauty::after { content: ""; position: absolute; inset: 80px 0 auto; height: 41px; z-index: -1; background: linear-gradient(transparent, #28151d); }
+  .cta-beauty-copy, .footer-beauty-copy { width: 100%; max-width: none; margin: 0; padding: .5rem 0; }
+  .cta-beauty h2 { font-size: 1.35rem; }
 }
 .social a { margin: 0 .5rem; }
 .consent { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 2px solid var(--pink); padding: 1rem; box-shadow: 0 -4px 20px rgba(0,0,0,.08); z-index: 20; }
