@@ -9,7 +9,7 @@ import { bootstrapAdmin, hashPassword } from '../src/services/auth.js';
 import { invalidateSettings } from '../src/services/settings.js';
 
 export const TEST_DB = process.env.TEST_DATABASE_URL;
-export const ADMIN = { email: 'admin@test.invalid', password: 'password-admin-di-test' };
+export const ADMIN = { password: 'password-admin-di-test' };
 
 export async function setup({ dbWrapper, reset = true } = {}) {
   if (!TEST_DB) throw new Error('Imposta TEST_DATABASE_URL (database dedicato ai test: viene svuotato).');
@@ -17,7 +17,7 @@ export async function setup({ dbWrapper, reset = true } = {}) {
   if (reset) await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
   invalidateSettings();
-  const config = { ...loadConfig({ NODE_ENV: 'test' }), adminEmail: ADMIN.email, adminPassword: ADMIN.password, secureCookies: false };
+  const config = { ...loadConfig({ NODE_ENV: 'test' }), adminPassword: ADMIN.password, secureCookies: false };
   await bootstrapAdmin(db, config);
   const appDb = dbWrapper ? dbWrapper(db) : db;
   const server = http.createServer(createApp({ db: appDb, config, log: { error: () => {} } }));
@@ -42,10 +42,10 @@ export class Client {
     const buf = Buffer.from(await res.arrayBuffer());
     return { status: res.status, headers: res.headers, text: buf.toString('utf8'), buf };
   }
-  async csrf() { if (!this.jar.mb_csrf) await this.get('/accedi'); return decodeURIComponent(this.jar.mb_csrf); }
+  async csrf(path = '/accedi') { if (!this.jar.mb_csrf) await this.get(path); return decodeURIComponent(this.jar.mb_csrf); }
   async post(path, data = {}, { csrf = true } = {}) {
     const body = new URLSearchParams();
-    if (csrf) body.set('_csrf', await this.csrf());
+    if (csrf) body.set('_csrf', await this.csrf(path.startsWith('/admin/') ? '/admin/accedi' : '/accedi'));
     for (const [k, v] of Object.entries(data)) body.append(k, v);
     const res = await fetch(this.base + path, { method: 'POST', redirect: 'manual', body, headers: { cookie: this.cookieHeader(), 'content-type': 'application/x-www-form-urlencoded' } });
     this.store(res);
@@ -54,6 +54,11 @@ export class Client {
   async login(email, password) {
     const r = await this.post('/accedi', { email, password });
     if (r.status !== 303) throw new Error('Login fallito per ' + email);
+    return r;
+  }
+  async loginAdmin(password) {
+    const r = await this.post('/admin/accedi', { password });
+    if (r.status !== 303) throw new Error('Login amministratore fallito');
     return r;
   }
 }

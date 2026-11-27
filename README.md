@@ -25,13 +25,12 @@ File caricati (copertine, gallerie, dispense PDF) sono salvati **nel database** 
 
 ## Avvio su Replit
 
-1. **Importa** il repository: Replit → *Create App* → *Import from GitHub* → `promoapp360-prog/mariangela`, branch `main`. Per aggiornare un'app già importata: tab *Git* → *Pull*.
-2. **Database**: apri lo strumento *Database* e crea il database PostgreSQL. Replit imposta da solo il Secret `DATABASE_URL`. (Lo spazio del database rientra nei limiti/consumi del piano Replit: verificali prima.)
+1. **Repository**: il progetto usa `promoapp360-prog/accademia`, branch `main`. Per aggiornare un'app già importata: tab *Git* → *Pull*.
+2. **Database**: usa il PostgreSQL 16 di sviluppo già associato al progetto. Replit fornisce `DATABASE_URL`.
 3. **Secrets** (schermata *Secrets*, icona lucchetto): aggiungi
-   - `ADMIN_EMAIL` – email dell'amministratrice
-   - `ADMIN_PASSWORD` – password di almeno 10 caratteri (la scegliete voi; non va scritta in nessun file)
+   - `ADMIN_PASSWORD` – password admin di almeno 10 caratteri (la sceglie il proprietario; non va scritta in nessun file)
 4. Premi **Run** (esegue `npm start`). All'avvio l'app applica le migrazioni, inserisce i dati iniziali e crea l'amministratore dai Secrets. Nel log compare `In ascolto sulla porta 5000`.
-5. Apri l'anteprima: `/` per il sito, `/accedi` per entrare con le credenziali admin → `/admin`.
+5. Apri l'anteprima: `/` per la piattaforma online, `/accedi` per le allieve e `/admin` per il gestionale; l'accesso amministrativo chiede solo `ADMIN_PASSWORD`.
 
 Nessuna installazione è necessaria (`npm install` non scarica nulla). Il file `.replit` contiene solo moduli Node 22 + PostgreSQL 16, comando Run e porta.
 
@@ -45,7 +44,7 @@ Nessuna installazione è necessaria (`npm install` non scarica nulla). Il file `
 ## Avvio in locale
 
 ```bash
-cp .env.example .env          # compila DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD
+cp .env.example .env          # compila DATABASE_URL e ADMIN_PASSWORD
 set -a; . ./.env; set +a      # carica le variabili nella shell
 npm run migrate               # facoltativo: lo fa anche npm start
 npm start                     # oppure: npm run dev (riavvio automatico)
@@ -57,7 +56,7 @@ npm start                     # oppure: npm run dev (riavvio automatico)
 |---|---|
 | `npm start` | migrazioni + dati iniziali + admin dai Secrets + server |
 | `npm run migrate` | applica solo le migrazioni (`migrations/NNN_*.sql`, tracciate in `schema_migrations`) |
-| `npm run admin:init` | crea l'admin dai Secrets se non esiste |
+| `npm run admin:init` | crea l'admin dal Secret `ADMIN_PASSWORD` se non esiste |
 | `npm run admin:init -- --reset` | reimposta la password admin dal Secret `ADMIN_PASSWORD` (chiude le sessioni attive) |
 | `npm test` | test automatici (richiede `TEST_DATABASE_URL`, **database dedicato che viene svuotato**) |
 | `npm run check` | controllo sintattico di tutti i file |
@@ -69,7 +68,7 @@ Su Replit, per i test crea un secondo database (o un database separato in locale
 | Nome | Obbligatorio | Note |
 |---|---|---|
 | `DATABASE_URL` | sì | creato da Replit con il database |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | sì per il gestionale | senza, l'app parte ma **nessun admin viene creato** (fallimento sicuro) |
+| `ADMIN_PASSWORD` | sì per il gestionale | password di almeno 10 caratteri; senza, l'app parte ma **nessun admin viene creato** (fallimento sicuro) |
 | `TEST_DATABASE_URL` | solo test | database usa-e-getta |
 | `PUBLIC_BASE_URL` | consigliato in produzione | usato nei link di attivazione e delle landing |
 | `NODE_ENV`, `PORT`, `COOKIE_SECURE`, `MAX_UPLOAD_MB`, `TRUST_PROXY` | no | default sensati |

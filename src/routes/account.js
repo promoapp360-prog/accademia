@@ -6,6 +6,10 @@ import { hashPassword, verifyPassword, validatePassword, normalizeEmail, isEmail
 import { normalizePhone } from '../services/contacts.js';
 
 const safeNext = (n) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\') ? n : null);
+const safeAdminNext = (n) => {
+  const next = safeNext(n);
+  return next === '/admin' || next?.startsWith('/admin/') ? next : null;
+};
 
 export function registerAccountRoutes(router, { db, config, rateLimit }) {
   function loginPage(ctx, { error = '', email = '' } = {}) {
@@ -28,9 +32,40 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
     }
     const u = (await db.query('SELECT id, role, password_hash, disabled FROM users WHERE lower(email) = $1', [email])).rows[0];
     const ok = await verifyPassword(String(ctx.body.password || ''), u?.password_hash);
-    if (!u || !ok || u.disabled) return loginPage(ctx, { error: 'Email o password non corretti.', email });
+    if (!u || u.role !== 'student' || !ok || u.disabled) return loginPage(ctx, { error: 'Email o password non corretti.', email });
     await createSession(ctx, db, u.id);
-    ctx.redirect(safeNext(ctx.body.next) || (u.role === 'admin' ? '/admin' : '/area'));
+    ctx.redirect(safeNext(ctx.body.next) || '/area');
+  });
+
+  function adminLoginPage(ctx, error = '') {
+    ctx.html(layout(ctx, { title: 'Accesso amministrativo', noindex: true, body: html`<section class="wrap narrow block">
+      <h1>Area amministrativa</h1>
+      <p>Accesso riservato al gestionale dell’Academy.</p>
+      ${error ? html`<div class="flash flash-err" role="alert">${error}</div>` : ''}
+      <form method="post" action="/admin/accedi" class="form">
+        ${field('password', 'Password admin', { type: 'password', required: true, autocomplete: 'current-password' })}
+        <input type="hidden" name="next" value="${safeAdminNext(ctx.query.next || ctx.body.next) || ''}">${csrfField(ctx)}
+        <button class="btn">Accedi al gestionale</button>
+      </form>
+    </section>` }), error ? 401 : 200);
+  }
+
+  router.get('/admin/accedi', (ctx) => {
+    if (ctx.user?.role === 'admin') return ctx.redirect('/admin');
+    if (ctx.user?.role === 'student') throw new HttpError(403, 'Non hai i permessi per accedere a questa sezione.');
+    adminLoginPage(ctx);
+  });
+  router.post('/admin/accedi', async (ctx) => {
+    if (ctx.user?.role === 'admin') return ctx.redirect('/admin');
+    if (ctx.user?.role === 'student') throw new HttpError(403, 'Non hai i permessi per accedere a questa sezione.');
+    if (!rateLimit('admin-login-ip:' + ctx.ip, 8, 15 * 60_000)) {
+      throw new HttpError(429, 'Troppi tentativi di accesso. Riprova tra 15 minuti.');
+    }
+    const admin = (await db.query("SELECT id, password_hash, disabled FROM users WHERE role = 'admin' ORDER BY id LIMIT 1")).rows[0];
+    const ok = await verifyPassword(String(ctx.body.password || ''), admin?.password_hash);
+    if (!admin || !ok || admin.disabled) return adminLoginPage(ctx, 'Password non corretta.');
+    await createSession(ctx, db, admin.id);
+    ctx.redirect(safeAdminNext(ctx.body.next) || '/admin');
   });
 
   router.post('/esci', async (ctx) => { await destroySession(ctx, db); ctx.redirect('/'); });

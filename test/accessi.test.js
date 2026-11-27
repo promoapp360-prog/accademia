@@ -33,22 +33,39 @@ test('password con scrypt: hash non in chiaro e verifica corretta', async () => 
 
 test('bootstrap admin fallisce in modo sicuro senza Secrets o con password debole', async () => {
   const cfg = loadConfig({});
-  assert.equal((await bootstrapAdmin(ctx.db, { ...cfg, adminEmail: '', adminPassword: '' })).created, false);
-  assert.equal((await bootstrapAdmin(ctx.db, { ...cfg, adminEmail: 'nuovo@example.test', adminPassword: 'corta' })).reason, 'weak_password');
+  assert.equal((await bootstrapAdmin(ctx.db, { ...cfg, adminPassword: '' })).created, false);
+  assert.equal((await bootstrapAdmin(ctx.db, { ...cfg, adminPassword: 'corta' })).reason, 'weak_password');
   assert.equal((await ctx.db.query(`SELECT count(*)::int n FROM users WHERE role = 'admin'`)).rows[0].n, 1);
 });
 
 test('gestionale: anonimi reindirizzati al login, allieve respinte (403), admin ammesso', async () => {
   const anon = new Client(ctx.base);
   for (const p of ['/admin', '/admin/crm', '/admin/crm/export.csv', '/admin/vendite', '/admin/corsi', '/admin/allieve/export.csv']) {
-    const r = await anon.get(p); assert.equal(r.status, 303, p); assert.match(r.headers.get('location'), /^\/accedi/);
+    const r = await anon.get(p); assert.equal(r.status, 303, p); assert.match(r.headers.get('location'), /^\/admin\/accedi/);
   }
   const s = new Client(ctx.base); await s.login(anna.email, anna.password);
   assert.equal((await s.get('/admin')).status, 403);
   assert.equal((await s.get('/admin/crm/export.csv')).status, 403);
   assert.equal((await s.post('/admin/allieve/' + bea.id + '/accessi', { course_id: base })).status, 403);
-  const a = new Client(ctx.base); await a.login(ADMIN.email, ADMIN.password);
+  const a = new Client(ctx.base); await a.loginAdmin(ADMIN.password);
   assert.equal((await a.get('/admin')).status, 200);
+});
+
+test('admin accede con la sola password, senza accesso dal login allieve', async () => {
+  const anon = new Client(ctx.base);
+  const login = await anon.get('/admin/accedi');
+  assert.equal(login.status, 200);
+  assert.match(login.text, /name="password"/);
+  assert.doesNotMatch(login.text, /type="email"/);
+  assert.equal((await anon.post('/admin/accedi', { password: 'password-sbagliata' })).status, 401);
+
+  const studentForm = await new Client(ctx.base).post('/accedi', {
+    email: 'admin@system.invalid', password: ADMIN.password,
+  });
+  assert.equal(studentForm.status, 401);
+
+  const admin = new Client(ctx.base); await admin.loginAdmin(ADMIN.password);
+  assert.equal((await admin.get('/admin')).status, 200);
 });
 
 test('login errato non rivela se l\'account esiste', async () => {
@@ -120,7 +137,7 @@ test('avanzamento: da iniziare → in corso → completato, ripresa dall\'ultima
 });
 
 test('ordine: accesso attivabile solo a pagamento confermato', async () => {
-  const admin = new Client(ctx.base); await admin.login(ADMIN.email, ADMIN.password);
+  const admin = new Client(ctx.base); await admin.loginAdmin(ADMIN.password);
   const c = (await ctx.db.query(`INSERT INTO contacts(first_name, email, user_id) VALUES ('Bea','bea@example.test',$1) RETURNING id`, [bea.id])).rows[0].id;
   const o = (await ctx.db.query(`INSERT INTO orders(contact_id, user_id, course_id, agreed_price_cents) VALUES ($1,$2,$3,50000) RETURNING id`, [c, bea.id, other])).rows[0].id;
   const r1 = await admin.post(`/admin/vendite/${o}/attiva`);

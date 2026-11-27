@@ -1,4 +1,4 @@
-// npm run admin:init            → crea l'amministratore da ADMIN_EMAIL / ADMIN_PASSWORD (se non esiste)
+// npm run admin:init            → crea l'amministratore da ADMIN_PASSWORD (se non esiste)
 // npm run admin:init -- --reset → reimposta la password dell'amministratore dai Secrets
 // Non stampa mai i valori dei Secrets.
 import { loadConfig } from '../src/config.js';

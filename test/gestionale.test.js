@@ -7,7 +7,7 @@ import { setup, Client, ADMIN, courseIdBySlug, VALID_FORM } from './helpers.js';
 let ctx; let admin; let courseId;
 before(async () => {
   ctx = await setup();
-  admin = new Client(ctx.base); await admin.login(ADMIN.email, ADMIN.password);
+  admin = new Client(ctx.base); await admin.loginAdmin(ADMIN.password);
   courseId = await courseIdBySlug(ctx.db, 'corso-base-laminazione-ciglia');
 });
 after(() => ctx.close());

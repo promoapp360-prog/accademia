@@ -6,6 +6,7 @@ import { HttpError, randomToken, sha256 } from '../http/core.js';
 const scrypt = promisify(crypto.scrypt);
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const SESSION_DAYS = 14;
+const ADMIN_INTERNAL_EMAIL = 'admin@system.invalid';
 
 export async function hashPassword(password) {
   const salt = crypto.randomBytes(16);
@@ -56,7 +57,7 @@ export async function loadSession(db, token) {
 }
 
 export function requireAdmin(ctx) {
-  if (!ctx.user) { ctx.redirect('/accedi?next=' + encodeURIComponent(ctx.url.pathname)); return false; }
+  if (!ctx.user) { ctx.redirect('/admin/accedi?next=' + encodeURIComponent(ctx.url.pathname)); return false; }
   if (ctx.user.role !== 'admin') throw new HttpError(403, 'Non hai i permessi per accedere a questa sezione.');
   return true;
 }
@@ -67,20 +68,17 @@ export function requireStudent(ctx) {
   return true;
 }
 
-// Crea l'amministratore iniziale dai Secrets ADMIN_EMAIL / ADMIN_PASSWORD.
+// Crea l'amministratore iniziale dal solo Secret ADMIN_PASSWORD.
 // Fallisce in modo sicuro: senza Secrets validi non viene creato alcun accesso admin.
 export async function bootstrapAdmin(db, config, { reset = false, log = () => {} } = {}) {
-  const email = normalizeEmail(config.adminEmail);
-  if (!email || !config.adminPassword) {
-    log('ADMIN_EMAIL / ADMIN_PASSWORD non impostati: nessun amministratore creato. Il gestionale resta inaccessibile finché non vengono configurati.');
+  if (!config.adminPassword) {
+    log('ADMIN_PASSWORD non impostata: nessun amministratore creato. Il gestionale resta inaccessibile finché non viene configurata.');
     return { created: false, reason: 'missing' };
   }
-  if (!isEmail(email)) { log('ADMIN_EMAIL non è un indirizzo valido: amministratore non creato.'); return { created: false, reason: 'invalid_email' }; }
   const pwErr = validatePassword(config.adminPassword);
   if (pwErr) { log('ADMIN_PASSWORD troppo debole (minimo 10 caratteri): amministratore non creato.'); return { created: false, reason: 'weak_password' }; }
-  const existing = (await db.query('SELECT id, role FROM users WHERE lower(email) = $1', [email])).rows[0];
+  const existing = (await db.query("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1")).rows[0];
   if (existing) {
-    if (existing.role !== 'admin') { log('ADMIN_EMAIL corrisponde a un account allieva: nessuna modifica effettuata.'); return { created: false, reason: 'conflict' }; }
     if (reset) {
       await db.query('UPDATE users SET password_hash = $1, disabled = false WHERE id = $2', [await hashPassword(config.adminPassword), existing.id]);
       await db.query('DELETE FROM sessions WHERE user_id = $1', [existing.id]);
@@ -89,8 +87,13 @@ export async function bootstrapAdmin(db, config, { reset = false, log = () => {}
     }
     return { created: false, reason: 'exists' };
   }
+  const collision = (await db.query('SELECT id FROM users WHERE lower(email) = $1', [ADMIN_INTERNAL_EMAIL])).rows[0];
+  if (collision) {
+    log('Account email tecnico già in uso: amministratore non creato.');
+    return { created: false, reason: 'conflict' };
+  }
   await db.query(`INSERT INTO users(email, password_hash, role, first_name, email_verified_at) VALUES ($1,$2,'admin','Amministrazione', now())`,
-    [email, await hashPassword(config.adminPassword)]);
+    [ADMIN_INTERNAL_EMAIL, await hashPassword(config.adminPassword)]);
   log('Amministratore iniziale creato dai Secrets.');
   return { created: true };
 }

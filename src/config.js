@@ -11,7 +11,6 @@ export function loadConfig(env = process.env) {
     secureCookies: env.COOKIE_SECURE ? env.COOKIE_SECURE === '1' : nodeEnv === 'production',
     trustProxy: env.TRUST_PROXY !== '0',
     publicBaseUrl: (env.PUBLIC_BASE_URL || '').replace(/\/$/, ''),
-    adminEmail: env.ADMIN_EMAIL || '',
     adminPassword: env.ADMIN_PASSWORD || '',
     // Integrazioni: restano disattivate finché non vengono configurate
     smtpConfigured: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD),
