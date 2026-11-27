@@ -55,17 +55,12 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const results = courses.flatMap((c) => (Array.isArray(c.before_after) ? c.before_after : [])).slice(0, 6);
     ctx.html(layout(ctx, { overlayHeader: true, description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
       body: html`
-      <section class="home-cover" aria-labelledby="home-title">
-        <img class="home-cover-photo" src="/static/img/home-lash-brow-portrait.webp" alt="Dettaglio del viso, delle ciglia e delle sopracciglia" width="529" height="570" fetchpriority="high">
-        <div class="home-cover-shade"></div>
-        <div class="wrap home-cover-content">
-          <p class="home-cover-eyebrow">Mary Beauty Expert Academy</p>
-          <h1 id="home-title">Formazione professionale<br>per <span>Lash &amp; Brow Expert</span></h1>
-          <p class="home-cover-intro">Corsi specialistici, tecniche avanzate e un metodo pratico per trasformare la tua passione in una professione.</p>
-          <ul class="home-cover-benefits" aria-label="Il percorso Academy">
-            <li>Corsi certificati</li><li>Tecniche avanzate</li><li>Supporto continuo</li><li>Attestato finale</li>
-          </ul>
-          <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi <span aria-hidden="true">→</span></a><a class="btn btn-light" href="/call">Prenota una call gratuita</a></div>
+      <section class="home-poster" aria-labelledby="home-title">
+        <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy — Formazione professionale per Lash &amp; Brow Expert</h1>
+        <div class="home-poster-art">
+          <img src="/static/img/home-academy-formazione.webp" alt="Corsi specialistici, tecniche avanzate e un metodo pratico per trasformare la tua passione in una professione. Corsi certificati, tecniche avanzate, supporto continuo e attestato finale." width="1122" height="1402" fetchpriority="high">
+          <a class="home-poster-link home-poster-courses" href="/corsi" aria-label="Scopri i corsi"></a>
+          <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una call gratuita"></a>
         </div>
       </section>
       ${a.banner ? html`<div class="banner"><div class="wrap">${a.banner}</div></div>` : ''}
