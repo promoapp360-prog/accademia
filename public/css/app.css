@@ -2,6 +2,7 @@
 @font-face { font-family: 'Poppins'; src: url('/static/fonts/Poppins-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Poppins'; src: url('/static/fonts/Poppins-Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'Poppins'; src: url('/static/fonts/Poppins-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('/static/fonts/CormorantGaramond-Medium.ttf') format('truetype'); font-weight: 500; font-style: normal; font-display: swap; }
 
 :root {
   --black: #0d0d0d; --ink: #1d1d1f; --muted: #66616a; --pink: #f2aab8; --pink-dark: #b0566c; --pink-soft: #fbe9ed;
@@ -17,6 +18,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 h1, h2, h3 { line-height: 1.25; font-weight: 700; }
 h1 { font-size: 1.8rem; margin: .2em 0 .5em; }
 h2 { font-size: 1.3rem; margin: 1.6em 0 .6em; }
+body:not(.admin) :is(h1, h2, h3) { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; letter-spacing: .005em; }
+body:not(.admin) h1 { font-size: clamp(2.2rem, 4vw, 3.2rem); }
+body:not(.admin) h2 { font-size: 2rem; }
+body:not(.admin) .card h3 { font-size: 1.6rem; line-height: 1.15; }
+body:not(.admin) :is(.btn, strong) { font-weight: 500; }
+body:not(.admin) :is(.nav a, .nav-mobile a) { font-weight: 400; }
 .wrap { width: min(1120px, 100% - 2rem); margin: 0 auto; }
 .narrow { max-width: 760px; }
 .block { padding: 1.5rem 0; }
