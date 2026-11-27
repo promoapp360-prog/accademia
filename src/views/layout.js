@@ -94,12 +94,12 @@ ${consentBanner(ctx)}
 
 export function adminLayout(ctx, { title, body }) {
   const links = [
-    ['/admin', 'Dashboard'], ['/admin/crm', 'Contatti CRM'], ['/admin/call', 'Call'], ['/admin/vendite', 'Vendite'],
+    ['/admin', 'Dashboard'], ['/admin/crm', 'Contatti CRM'], ['/admin/call/calendario', 'Calendario call'], ['/admin/vendite', 'Vendite'],
     ['/admin/corsi', 'Corsi'], ['/admin/allieve', 'Allieve'], ['/admin/attestati', 'Attestati'], ['/admin/landing', 'Landing'],
     ['/admin/recensioni', 'Recensioni'], ['/admin/sconti', 'Codici sconto'], ['/admin/statistiche', 'Statistiche'], ['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'],
   ];
   const p = ctx.url.pathname;
-  const nav = links.map(([href, label]) => html`<a href="${href}" ${(href === '/admin' ? p === '/admin' : p.startsWith(href)) ? raw('aria-current="page"') : ''}>${label}</a>`);
+  const nav = links.map(([href, label]) => html`<a href="${href}" ${(href === '/admin' ? p === '/admin' : p.startsWith(href.split('/').slice(0, 3).join('/'))) ? raw('aria-current="page"') : ''}>${label}</a>`);
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>

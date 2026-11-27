@@ -49,7 +49,7 @@ export function registerAdminRoutes(router, deps) {
       ${todo.length ? html`<div class="todo"><h2>Da completare</h2><ul>${todo}</ul></div>` : ''}
       <div class="tiles">
         ${tile(s.new_contacts, 'Nuovi contatti (7 gg)', '/admin/crm')}${tile(s.price_requests, 'Richieste prezzo (30 gg)', '/admin/crm')}
-        ${tile(s.calls, `Call in programma${s.calls_pending ? ` (${s.calls_pending} da confermare)` : ''}`, '/admin/call')}${tile(s.followups, 'Da ricontattare', '/admin/crm?ricontatto=1')}
+        ${tile(s.calls, `Call in programma${s.calls_pending ? ` (${s.calls_pending} da confermare)` : ''}`, '/admin/call/calendario')}${tile(s.followups, 'Da ricontattare', '/admin/crm?ricontatto=1')}
         ${tile(s.deals, 'Trattative aperte', '/admin/crm')}${tile(s.students, 'Allieve', '/admin/allieve')}
         ${tile(s.published, 'Corsi pubblicati', '/admin/corsi')}${tile(s.sold, 'Ordini pagati', '/admin/vendite?stato=paid')}
         ${tile(euro(s.revenue_month), 'Incassi del mese', '/admin/vendite')}${tile(euro(s.revenue_total), 'Incassi totali registrati', '/admin/vendite')}

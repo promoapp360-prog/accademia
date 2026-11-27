@@ -369,3 +369,80 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 .lp-page { padding-bottom: 0; }
 @media (max-width: 759px) { .lp-page:has(.lp-sticky) { padding-bottom: 4.5rem; } }
 @media (min-width: 760px) { .lp-sticky { display: none; } }
+
+/* ===== Prenotazione call ===== */
+.call-page { display: grid; gap: clamp(1.5rem, 4vw, 3rem); padding: clamp(1.5rem, 5vw, 3.5rem) 0; align-items: start; }
+@media (min-width: 900px) { .call-page { grid-template-columns: 300px 1fr; } .call-host { position: sticky; top: 90px; } }
+.call-host { text-align: left; }
+.call-host-photo { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; display: block; margin-bottom: 1rem; box-shadow: 0 0 0 4px #fff, 0 0 0 5px var(--pink); }
+@media (min-width: 900px) { .call-host-photo { width: 140px; height: 140px; } }
+.call-host h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.1; margin: 0 0 .8rem; }
+.call-host p { color: var(--muted); line-height: 1.7; }
+.call-panel { background: #fff; border-radius: 24px; padding: clamp(1.2rem, 4vw, 2.2rem); box-shadow: 0 30px 70px -40px #b0566c66; border: 1px solid #f3e1e6; }
+.call-panel h2 { font-size: 1.5rem; margin: 0 0 .6rem; }
+.call-steps { list-style: none; display: flex; gap: 1.4rem; padding: 0 0 1rem; margin: 0 0 1.4rem; border-bottom: 1px solid #f0dde2; font-size: .9rem; color: var(--muted); counter-reset: st; overflow-x: auto; }
+.call-steps li { counter-increment: st; white-space: nowrap; }
+.call-steps li::before { content: counter(st) '. '; }
+.call-steps .is-current { color: var(--ink); font-weight: 600; }
+.call-steps .is-done { color: var(--pink-dark); }
+.call-pick { display: grid; gap: 1.6rem; }
+@media (min-width: 760px) { .call-pick { grid-template-columns: minmax(280px, 1.15fr) 1fr; } }
+.cal-nav { display: grid; grid-template-columns: 2.4rem 1fr 2.4rem; align-items: center; margin-bottom: .6rem; }
+.cal-nav h2 { text-align: center; font-size: 1.35rem; margin: 0; }
+.cal-nav a { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; text-decoration: none; color: var(--ink); font-size: 1.4rem; border: 1px solid #ead3d9; }
+.cal-nav a:hover { background: var(--pink-soft); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
+.cal-head { text-align: center; font-size: .75rem; color: var(--muted); padding: .2rem 0 .4rem; text-transform: lowercase; }
+.cal-cell { aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; font-size: .95rem; text-decoration: none; }
+.cal-closed { color: #c9bcc0; }
+.cal-open { background: var(--pink-soft); color: var(--ink); font-weight: 600; }
+.cal-open:hover { background: var(--pink); }
+.cal-cell.is-today { box-shadow: inset 0 0 0 1px var(--pink-dark); }
+.cal-open.is-selected { background: var(--black); color: var(--pink); }
+.call-times h2 { font-size: 1.25rem; }
+.time-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5rem; }
+.time { display: block; text-align: center; padding: .6rem .4rem; border: 1px solid var(--pink-dark); border-radius: 12px; text-decoration: none; color: var(--ink); font-weight: 500; }
+.time:hover { background: var(--pink-soft); }
+.time.is-selected { background: var(--black); border-color: var(--black); color: var(--pink); }
+.call-hint { color: var(--muted); margin: 1.4rem 0 0; }
+.call-form { margin-top: 1.8rem; padding-top: 1.6rem; border-top: 1px solid #f0dde2; }
+.call-summary { background: var(--pink-soft); border-radius: 14px; padding: .9rem 1.1rem; margin: 0 0 1.2rem; }
+.call-summary a { margin-left: .4rem; font-size: .9rem; }
+.mode-pick { border: 0; padding: 0; display: flex; gap: .6rem; flex-wrap: wrap; }
+.mode-pick legend { font-weight: 500; margin-bottom: .4rem; padding: 0; }
+.mode input { position: absolute; opacity: 0; }
+.mode span { display: inline-block; padding: .5rem 1.1rem; border-radius: 999px; border: 1px solid var(--pink-dark); cursor: pointer; }
+.mode input:checked + span { background: var(--black); color: var(--pink); border-color: var(--black); }
+.mode input:focus-visible + span { outline: 3px solid var(--pink-dark); outline-offset: 2px; }
+.call-done .call-summary { font-size: 1.05rem; }
+
+/* ===== Calendario call nel gestionale ===== */
+.call-status { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; padding: .9rem 1.1rem; border-radius: 14px; margin-bottom: 1rem; }
+.call-status p { margin: 0; flex: 1; min-width: 240px; }
+.call-status.is-open { background: #e7f5ee; border: 1px solid #b7dfc9; }
+.call-status.is-closed { background: #fdecea; border: 1px solid #f3c1bc; }
+.admin-week { display: grid; gap: .8rem; }
+@media (min-width: 700px) { .admin-week { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } }
+@media (min-width: 1600px) { .admin-week { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+.aw-day { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .7rem; display: flex; flex-direction: column; gap: .5rem; }
+.aw-day.is-today { border-color: var(--pink-dark); box-shadow: 0 0 0 1px var(--pink-dark); }
+.aw-day.is-past { opacity: .6; }
+.aw-day header h2 { font-size: .95rem; margin: 0; }
+.aw-day header h2::first-letter { text-transform: uppercase; }
+.aw-actions .btn { width: 100%; }
+.aw-slots { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; }
+.aw-slot { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .82rem; padding: .3rem .45rem; border-radius: 8px; }
+.aw-slot a { color: inherit; text-decoration: none; flex: 1; }
+.aw-slot .btn { padding: .15rem .55rem; font-size: .75rem; margin-left: auto; }
+.aw-time { font-weight: 600; min-width: 2.8rem; display: inline-block; }
+.aw-slot.is-free { background: #f6fbf8; }
+.aw-slot.is-blocked { background: #f1eeef; color: var(--muted); }
+.aw-slot.is-booked { background: var(--pink-soft); }
+.aw-slot.is-booked.pending { background: #fff3cd; }
+.aw-slot.is-booked.done { background: #e7f5ee; }
+.aw-slot.is-pastslot { color: #b9adb1; }
+.aw-empty { font-size: .82rem; color: var(--muted); }
+.aw-actions { margin-top: auto; display: grid; gap: .4rem; font-size: .85rem; }
+.aw-actions summary { cursor: pointer; color: var(--pink-dark); }
+.aw-extra { display: grid; gap: .4rem; margin-top: .4rem; }
+.aw-extra input { width: 100%; padding: .3rem; border: 1px solid #cfc6ca; border-radius: 8px; }

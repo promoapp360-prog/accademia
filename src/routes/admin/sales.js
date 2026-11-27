@@ -238,35 +238,102 @@ export function registerSalesRoutes(router, { db, config }) {
   });
 
   // ---- Call ----
-  // Calendario settimanale (lun-dom) delle call
+  // Calendario settimanale delle call: Mariangela apre e chiude orari, giornate e prenotazioni online
   router.get('/admin/call/calendario', A, async (ctx) => {
-    const { romeParts } = await import('../../services/booking.js');
+    const { romeParts, daySchedule } = await import('../../services/booking.js');
+    const b = ctx.settings.booking;
     const base = /^\d{4}-\d{2}-\d{2}$/.test(ctx.query.da || '') ? ctx.query.da : romeParts(new Date()).iso;
     const [y, m, d] = base.split('-').map(Number);
     const ref = romeToUtc(y, m, d, 12, 0);
-    const wd = romeParts(ref).weekday; const shift = wd === 0 ? 6 : wd - 1; // lunedì
+    const wd = romeParts(ref).weekday; const shift = wd === 0 ? 6 : wd - 1;
     const monday = new Date(ref.getTime() - shift * 86400000);
     const days = Array.from({ length: 7 }, (_, i) => romeParts(new Date(monday.getTime() + i * 86400000)));
     const from = romeToUtc(days[0].y, days[0].m, days[0].d, 0, 0); const to = romeToUtc(days[6].y, days[6].m, days[6].d, 23, 59);
-    const rows = (await db.query(`SELECT b.*, c.first_name, c.last_name FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.starts_at >= $1 AND b.starts_at <= $2 ORDER BY b.starts_at`, [from, to])).rows;
-    const free = ctx.settings.booking.enabled ? (await availableSlots(db, ctx.settings.booking)) : [];
-    const blackout = new Set((await db.query(`SELECT to_char(day,'YYYY-MM-DD') AS d FROM blackout_days`)).rows.map((r) => r.d));
+    const bookings = (await db.query(`SELECT b.*, c.first_name, c.last_name, c.phone FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.starts_at >= $1 AND b.starts_at <= $2 ORDER BY b.starts_at`, [from, to])).rows;
+    const schedules = await Promise.all(days.map((p) => daySchedule(db, b, p.iso)));
     const today = romeParts(new Date()).iso;
     const t = (dt) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(dt));
-    const dayLabel = (p) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'short' }).format(romeToUtc(p.y, p.m, p.d, 12, 0));
+    const dayLabel = (p) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' }).format(romeToUtc(p.y, p.m, p.d, 12, 0));
     const isoShift = (n) => romeParts(new Date(monday.getTime() + n * 86400000)).iso;
+    const back = { back: base };
+    const minutes = Number(b.slot_minutes) || 30;
+    const rulesCount = (await db.query('SELECT count(*)::int n FROM availability_rules')).rows[0].n;
     ctx.html(adminLayout(ctx, { title: 'Calendario call', body: html`
-      <div class="btn-row"><a class="btn btn-small btn-outline" href="?da=${isoShift(-7)}">← Settimana precedente</a><a class="btn btn-small btn-outline" href="?">Oggi</a><a class="btn btn-small btn-outline" href="?da=${isoShift(7)}">Settimana successiva →</a>
-        <a class="btn btn-small" href="/admin/call/nuova">+ Fissa una call</a><a class="btn btn-small btn-outline" href="/admin/call">Elenco e impostazioni</a></div>
-      <div class="week">${days.map((p) => {
-    const items = rows.filter((r) => romeParts(new Date(r.starts_at)).iso === p.iso);
-    const nFree = (free.find((f) => f.iso === p.iso)?.slots || []).length;
-    return html`<section class="week-day ${p.iso === today ? 'today' : ''}"><h3>${dayLabel(p)}</h3>
-          ${blackout.has(p.iso) ? html`<p class="cal-free">Giorno non disponibile</p>` : ''}
-          ${items.map((r) => html`<a class="cal-item ${r.status}" href="/admin/call/${r.id}">${t(r.starts_at)}–${t(r.ends_at)} ${r.first_name ? `${r.first_name} ${r.last_name}` : 'Senza contatto'}<br><span class="small">${BOOKING_STATUS[r.status]}</span></a>`)}
-          ${nFree ? html`<p class="cal-free">${nFree} orari liberi online</p>` : ''}</section>`;
+      <div class="call-status ${b.enabled ? 'is-open' : 'is-closed'}">
+        <p><strong>${b.enabled ? 'Prenotazioni online aperte' : 'Prenotazioni online chiuse'}</strong> ${b.enabled ? `Le persone vedono gli orari liberi e prenotano da sole (call da ${minutes} minuti).` : 'Il pulsante “Prenota una call” mostra il modulo “Ti richiamiamo noi”.'}</p>
+        ${postButton(ctx, '/admin/call/apertura', b.enabled ? 'Chiudi le prenotazioni' : 'Apri le prenotazioni', { cls: b.enabled ? 'btn btn-small btn-outline' : 'btn btn-small', hidden: back })}
+      </div>
+      ${!rulesCount ? html`<p class="flash flash-err">Non hai ancora orari settimanali. Aggiungili da <a href="/admin/call#orari">Orari e impostazioni</a> oppure apri orari per singole giornate qui sotto.</p>` : ''}
+      <div class="btn-row"><a class="btn btn-small btn-outline" href="?da=${isoShift(-7)}">‹ Settimana precedente</a><a class="btn btn-small btn-outline" href="?">Questa settimana</a><a class="btn btn-small btn-outline" href="?da=${isoShift(7)}">Settimana successiva ›</a>
+        <a class="btn btn-small" href="/admin/call/nuova">Fissa una call</a><a class="btn btn-small btn-outline" href="/admin/call">Elenco, orari e impostazioni</a></div>
+      <div class="admin-week">${days.map((p, i) => {
+    const sc = schedules[i];
+    const inSlots = new Set(sc.slots.filter((x) => x.bookingId).map((x) => x.bookingId));
+    const extraBookings = bookings.filter((r) => !inSlots.has(r.id) && romeParts(new Date(r.starts_at)).iso === p.iso);
+    const bookingOf = (id) => bookings.find((r) => r.id === id);
+    const isPast = p.iso < today;
+    return html`<section class="aw-day ${p.iso === today ? 'is-today' : ''} ${isPast ? 'is-past' : ''}">
+      <header><h2>${dayLabel(p)}</h2>${sc.closed ? html`<span class="badge warn">Giornata chiusa</span>` : ''}</header>
+      <ul class="aw-slots">
+        ${sc.slots.map((x) => {
+    if (x.state === 'booked') {
+      const r = bookingOf(x.bookingId);
+      return html`<li class="aw-slot is-booked ${r ? r.status : ''}"><a href="/admin/call/${x.bookingId}"><span class="aw-time">${t(x.start)}</span> ${r?.first_name ? `${r.first_name} ${r.last_name}` : 'Prenotata'}</a>
+          ${r && r.status === 'pending' ? postButton(ctx, `/admin/call/${x.bookingId}/stato`, 'Conferma', { cls: 'btn btn-small', hidden: { status: 'confirmed', ...back } }) : ''}</li>`;
+    }
+    if (x.state === 'blocked') return html`<li class="aw-slot is-blocked"><span class="aw-time">${t(x.start)}</span> Chiuso ${postButton(ctx, `/admin/call/sblocca/${x.blockId}`, 'Riapri', { hidden: back })}</li>`;
+    if (x.state === 'past') return '';
+    return html`<li class="aw-slot is-free"><span class="aw-time">${t(x.start)}</span> Libero ${postButton(ctx, '/admin/call/blocca', 'Chiudi', { hidden: { start: x.start.toISOString(), end: x.end.toISOString(), ...back } })}</li>`;
+  })}
+        ${extraBookings.map((r) => html`<li class="aw-slot is-booked ${r.status}"><a href="/admin/call/${r.id}"><span class="aw-time">${t(r.starts_at)}</span> ${r.first_name ? `${r.first_name} ${r.last_name}` : 'Call'}</a></li>`)}
+        ${!sc.slots.some((x) => x.state !== 'past') && !extraBookings.length ? html`<li class="aw-empty">${isPast || sc.slots.length ? 'Nessun orario ancora disponibile' : 'Nessun orario'}</li>` : ''}
+      </ul>
+      ${isPast ? '' : html`<div class="aw-actions">
+        ${postButton(ctx, '/admin/call/giorno', sc.closed ? 'Riapri giornata' : 'Chiudi giornata', { hidden: { day: p.iso, action: sc.closed ? 'riapri' : 'chiudi', ...back }, confirm: sc.closed ? '' : 'Chiudere la giornata? Le call già prenotate restano valide.' })}
+        <details><summary>Aggiungi orari</summary><form method="post" action="/admin/call/extra" class="aw-extra">${csrfField(ctx)}
+          <input type="hidden" name="day" value="${p.iso}"><input type="hidden" name="back" value="${base}">
+          <label>Dalle <input type="time" name="start_time" required></label><label>Alle <input type="time" name="end_time" required></label><button class="btn btn-small">Apri</button></form>
+          ${sc.extras.map((e) => html`<p class="small">Straordinario ${e.start_time}–${e.end_time} ${postButton(ctx, `/admin/call/extra/${e.id}/elimina`, 'Rimuovi', { hidden: back })}</p>`)}</details>
+      </div>`}</section>`;
   })}</div>
-      <p class="help">Giallo: da confermare · Rosa: confermata · Verde: effettuata · Barrata: annullata.</p>` }));
+      <p class="help">Libero: prenotabile online. Chiuso: non visibile alle persone. Le call già prenotate non vengono mai cancellate chiudendo un orario o una giornata.</p>` }));
+  });
+  const backTo = (ctx) => `/admin/call/calendario${/^\d{4}-\d{2}-\d{2}$/.test(ctx.body.back || '') ? `?da=${ctx.body.back}` : ''}`;
+  router.post('/admin/call/apertura', A, async (ctx) => {
+    await saveSetting(db, 'booking', { ...ctx.settings.booking, enabled: !ctx.settings.booking.enabled });
+    ctx.flashNext(ctx.settings.booking.enabled ? 'Prenotazioni online chiuse.' : 'Prenotazioni online aperte.'); ctx.redirect(backTo(ctx));
+  });
+  router.post('/admin/call/blocca', A, async (ctx) => {
+    const st = new Date(ctx.body.start); const en = new Date(ctx.body.end);
+    if (Number.isNaN(st.getTime()) || Number.isNaN(en.getTime()) || en <= st) throw new HttpError(400, 'Orario non valido.');
+    await db.query('INSERT INTO slot_blocks(starts_at, ends_at) VALUES ($1,$2)', [st, en]);
+    ctx.redirect(backTo(ctx));
+  });
+  router.post('/admin/call/sblocca/:id', A, async (ctx) => { await db.query('DELETE FROM slot_blocks WHERE id = $1', [idParam(ctx)]); ctx.redirect(backTo(ctx)); });
+  router.post('/admin/call/giorno', A, async (ctx) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ctx.body.day || '')) throw new HttpError(400, 'Giorno non valido.');
+    if (ctx.body.action === 'riapri') {
+      await db.query('DELETE FROM blackout_days WHERE day = $1', [ctx.body.day]);
+      const [y, m, d] = ctx.body.day.split('-').map(Number);
+      await db.query('DELETE FROM slot_blocks WHERE starts_at >= $1 AND starts_at < $2', [romeToUtc(y, m, d, 0, 0), romeToUtc(y, m, d, 23, 59)]);
+    } else await db.query(`INSERT INTO blackout_days(day, reason) VALUES ($1,'') ON CONFLICT (day) DO NOTHING`, [ctx.body.day]);
+    ctx.redirect(backTo(ctx));
+  });
+  router.post('/admin/call/extra', A, async (ctx) => {
+    const re = /^\d{2}:\d{2}$/; const { day, start_time: st, end_time: en } = ctx.body;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '') || !re.test(st || '') || !re.test(en || '') || st >= en) { ctx.flashNext('Indica un orario valido (inizio prima della fine).', 'err'); return ctx.redirect(backTo(ctx)); }
+    await db.query('INSERT INTO availability_extra(day, start_time, end_time) VALUES ($1,$2,$3)', [day, st, en]);
+    ctx.flashNext('Orari aperti.'); ctx.redirect(backTo(ctx));
+  });
+  router.post('/admin/call/extra/:id/elimina', A, async (ctx) => { await db.query('DELETE FROM availability_extra WHERE id = $1', [idParam(ctx)]); ctx.redirect(backTo(ctx)); });
+  router.post('/admin/call/:id/stato', A, async (ctx) => {
+    const id = idParam(ctx); const status = ['confirmed', 'cancelled', 'done'].includes(ctx.body.status) ? ctx.body.status : null;
+    if (!status) throw new HttpError(400, 'Stato non valido.');
+    const r = (await db.query(`UPDATE bookings b SET status = $2 FROM contacts c WHERE b.id = $1 AND c.id = b.contact_id RETURNING b.starts_at, c.email, c.first_name`, [id, status])).rows[0]
+      || (await db.query('UPDATE bookings SET status = $2 WHERE id = $1 RETURNING starts_at', [id, status])).rows[0];
+    if (r?.email && status !== 'done') await sendTemplate(db, config, ctx.settings, r.email, 'callUpdated', { name: r.first_name, when: dateIt(r.starts_at, true), status });
+    ctx.flashNext(status === 'confirmed' ? 'Call confermata.' : status === 'cancelled' ? 'Call annullata.' : 'Call segnata come effettuata.');
+    ctx.redirect(backTo(ctx));
   });
 
   // Call fissata direttamente da Mariangela (anche fuori dalle disponibilità online, mai sovrapposta)
@@ -331,7 +398,8 @@ export function registerSalesRoutes(router, { db, config }) {
         <div class="grid2">${input('reminder_hours', 'Promemoria email: ore prima della call (0 = nessuno)', b.reminder_hours || 0, { type: 'number', attrs: 'min="0" max="72"', help: config.emailEnabled ? 'Inviato alle call confermate.' : 'Richiede le email di servizio attive.' })}
         ${input('cancel_hours', 'Annullamento online consentito fino a ore prima (0 = non consentito)', b.cancel_hours || 0, { type: 'number', attrs: 'min="0" max="336"', help: 'Il link per annullare viene incluso nell\'email di conferma.' })}</div>
         <button class="btn btn-small">Salva impostazioni</button></form>
-      <h2>Disponibilità settimanale (ora italiana)</h2>
+      <h2 id="orari">Orari settimanali ricorrenti (ora italiana)</h2>
+      <p class="help">Valgono per tutte le settimane. Per aprire o chiudere singoli orari o giornate usa il <a href="/admin/call/calendario">calendario</a>.</p>
       ${rules.length ? html`<ul class="list plain">${rules.map((r) => html`<li>${WEEKDAYS[r.weekday]} ${r.start_time}–${r.end_time} ${postButton(ctx, `/admin/call/fasce/${r.id}/elimina`, 'Rimuovi')}</li>`)}</ul>` : html`<p class="empty">Nessuna fascia oraria impostata.</p>`}
       <form method="post" action="/admin/call/fasce" class="form inline-form">${csrfField(ctx)}${select('weekday', 'Giorno', WEEKDAYS.map((d, i) => [i, d]), 1)}
         ${input('start_time', 'Dalle', '09:30', { type: 'time' })}${input('end_time', 'Alle', '12:30', { type: 'time' })}<button class="btn btn-small">Aggiungi fascia</button></form>

@@ -114,7 +114,7 @@ test('call: calendario settimanale, call fissata dall\'admin, sovrapposizione ri
   assert.match(dup.location, /nuova/);
   assert.equal((await ctx.db.query('SELECT count(*)::int n FROM bookings')).rows[0].n, 1);
   const cal = await admin.get(`/admin/call/calendario?da=${day}`);
-  assert.equal(cal.status, 200); assert.match(cal.text, /10:00–10:30 Sara Call/);
+  assert.equal(cal.status, 200); assert.match(cal.text, /aw-time">10:00<\/span> Sara Call/);
   assert.match((await admin.get(`/admin/crm/${ct}`)).text, /Fissa una call/);
 });
 

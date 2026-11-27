@@ -3,7 +3,7 @@ import { html, raw, paragraphs, bulletList, videoBlock, dateIt, esc } from '../v
 import { layout, csrfField } from '../views/layout.js';
 import { contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, beforeAfter, reviewsBlock } from '../views/components.js';
 import { validateContactForm, recordPriceRequest, isPriceUnlocked, priceInfo, upsertContact } from '../services/contacts.js';
-import { availableSlots, bookSlot, SlotTakenError } from '../services/booking.js';
+import { availableSlots, bookSlot, SlotTakenError, romeToUtc, romeParts } from '../services/booking.js';
 import { renderLanding } from '../views/landing.js';
 import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 
@@ -315,35 +315,114 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     return handlePriceForm(ctx, c, l);
   });
 
-  // ---- Prenotazione call gratuita ----
+  // ---- Prenotazione call gratuita: calendario → orario → dati ----
+  const TZ = 'Europe/Rome';
+  const fmt = (opts) => new Intl.DateTimeFormat('it-IT', { timeZone: TZ, ...opts });
+  const fmtTime = (d) => fmt({ hour: '2-digit', minute: '2-digit' }).format(new Date(d));
+  const fmtLong = (d) => fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(d));
+  const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+  // conserva corso, provenienza e campagna mentre si sceglie giorno e orario
+  function callQuery(ctx, values, extra) {
+    const q = new URLSearchParams();
+    const corso = values.course_id || ctx.query.corso; const from = values.source_page || ctx.query.from; const utm = values.utm_campaign || ctx.query.utm_campaign;
+    if (/^\d+$/.test(String(corso || ''))) q.set('corso', corso);
+    if (from && String(from).startsWith('/')) q.set('from', String(from).slice(0, 300));
+    if (utm) q.set('utm_campaign', String(utm).slice(0, 120));
+    for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v);
+    return `/call?${q}`;
+  }
+
+  function monthGrid(year, month, availableIso, selected, link) {
+    const first = romeToUtc(year, month, 1, 12, 0);
+    const lead = (romeParts(first).weekday + 6) % 7; // lunedì = 0
+    const daysIn = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const today = romeParts(new Date()).iso;
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push(html`<span class="cal-cell cal-empty" aria-hidden="true"></span>`);
+    for (let d = 1; d <= daysIn; d++) {
+      const iso = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const n = availableIso.get(iso) || 0;
+      const label = `${d} ${MONTHS[month - 1]}${n ? `, ${n} ${n === 1 ? 'orario disponibile' : 'orari disponibili'}` : ', nessun orario disponibile'}`;
+      cells.push(n
+        ? html`<a class="cal-cell cal-open ${iso === selected ? 'is-selected' : ''} ${iso === today ? 'is-today' : ''}" href="${link(iso)}" aria-label="${label}" ${iso === selected ? raw('aria-current="date"') : ''}>${d}</a>`
+        : html`<span class="cal-cell cal-closed ${iso === today ? 'is-today' : ''}" aria-label="${label}">${d}</span>`);
+    }
+    return html`<div class="cal-grid" role="grid">${['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'].map((w) => html`<span class="cal-head" role="columnheader">${w}</span>`)}${cells}</div>`;
+  }
+
   async function callPage(ctx, { errors = {}, values = {} } = {}) {
     const b = ctx.settings.booking;
+    const a = ctx.settings.academy || {};
     const courses = await publishedCourses(db);
     const days = await availableSlots(db, b);
+    const avail = new Map(days.map((d) => [d.iso, d.slots.length]));
     const modes = (b.modes || []).filter((m) => ['telefono', 'video'].includes(m));
-    const wa = String(ctx.settings.academy?.whatsapp || '').replace(/\D/g, '');
-    let body;
+    const modeText = modes.length === 2 ? 'al telefono o in videochiamata' : modes[0] === 'video' ? 'in videochiamata' : 'al telefono';
+    const minutes = Number(b.slot_minutes) || 30;
+    const intro = html`<aside class="call-host">
+        ${a.teacher_photo_file_id ? html`<img class="call-host-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'Mariangela'}">` : html`<img class="call-host-photo" src="/static/img/logo-512.jpg" alt="Mary Beauty Expert">`}
+        <h1>Prenota una call conoscitiva${a.teacher_name ? html` con ${a.teacher_name}` : ''}</h1>
+        <p>${minutes} minuti ${modeText}, gratuita e senza impegno. Parliamo della tua esperienza, dei tuoi obiettivi e del percorso più adatto a te.</p>
+      </aside>`;
+    let main;
     if (!b.enabled || !days.length) {
-      body = html`<p>${b.enabled ? 'Al momento non ci sono orari disponibili.' : 'La prenotazione online delle call sarà disponibile a breve.'}
-        ${wa ? html` Nel frattempo puoi <a href="https://wa.me/${wa}" target="_blank" rel="noopener">scriverci su WhatsApp</a>.` : ''}</p>
-        <p><a href="/contatti">Altri recapiti</a></p>`;
+      const fs = ctx.settings.price_form || {};
+      main = html`<section class="call-panel">
+        <h2>${b.enabled ? 'In questo periodo il calendario è al completo' : 'Il calendario delle call aprirà a breve'}</h2>
+        <p>Lascia il tuo numero: ti richiameremo noi per fissare un momento comodo.</p>
+        ${errorSummary(errors)}
+        <form method="post" action="/call/richiamami" class="form" novalidate>${contactFields(ctx, { values, errors, courses })}
+          <div class="field"><label for="f-when">Quando preferisci essere richiamata?</label><select id="f-when" name="when">
+            ${[['', 'Indifferente'], ['mattina', 'Al mattino'], ['pomeriggio', 'Nel pomeriggio'], ['sera', 'In serata']].map(([v, l]) => html`<option value="${v}" ${values.when === v ? raw('selected') : ''}>${l}</option>`)}</select></div>
+          <input type="hidden" name="source_page" value="${String(values.source_page || ctx.query.from || '/call').slice(0, 300)}"><input type="hidden" name="utm_campaign" value="${String(values.utm_campaign || ctx.query.utm_campaign || '').slice(0, 120)}">
+          <button class="btn btn-block">Richiamami</button></form>
+        ${void fs}</section>`;
     } else {
-      const fmtTime = (d) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(d);
-      const fmtDay = (iso) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso + 'T12:00:00Z'));
-      body = html`${errorSummary(errors)}<form method="post" action="/call" class="form" novalidate>
-        <fieldset class="slots ${errors.slot ? 'has-error' : ''}"><legend>Scegli giorno e orario <span class="req">*</span></legend>
-        ${errors.slot ? html`<p class="error">${errors.slot}</p>` : ''}
-        ${days.map((d) => html`<div class="slot-day"><p class="slot-day-title">${fmtDay(d.iso)}</p><div class="slot-list">
-          ${d.slots.map((s) => html`<label class="slot"><input type="radio" name="slot" value="${s.start.toISOString()}" ${values.slot === s.start.toISOString() ? raw('checked') : ''}><span>${fmtTime(s.start)}</span></label>`)}
-        </div></div>`)}</fieldset>
-        ${modes.length > 1 ? html`<div class="field"><label for="f-mode">Modalità</label><select id="f-mode" name="mode">${modes.map((m) => html`<option value="${m}">${m === 'video' ? 'Videochiamata' : 'Telefono'}</option>`)}</select></div>` : html`<input type="hidden" name="mode" value="${modes[0] || 'telefono'}">`}
-        ${contactFields(ctx, { values: { ...values, course_id: values.course_id || ctx.query.corso }, errors, courses })}
-        <input type="hidden" name="source_page" value="${String(values.source_page || ctx.query.from || '/call').slice(0, 300)}">
-        <input type="hidden" name="utm_campaign" value="${String(values.utm_campaign || ctx.query.utm_campaign || '').slice(0, 120)}">
-        <button class="btn">Prenota la call</button></form>`;
+      // giorno selezionato: dalla richiesta, altrimenti il primo con orari liberi
+      const wanted = String(values.day || ctx.query.giorno || '');
+      const day = avail.has(wanted) ? wanted : days[0].iso;
+      const monthParam = /^\d{4}-\d{2}$/.test(ctx.query.mese || '') ? ctx.query.mese : day.slice(0, 7);
+      const [yy, mm] = monthParam.split('-').map(Number);
+      const firstMonth = days[0].iso.slice(0, 7); const lastMonth = days[days.length - 1].iso.slice(0, 7);
+      const shiftMonth = (n) => { const dt = new Date(Date.UTC(yy, mm - 1 + n, 1)); return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`; };
+      const slots = days.find((d) => d.iso === day)?.slots || [];
+      const chosenIso = String(values.slot || ctx.query.ora || '');
+      const chosen = slots.find((x) => x.start.toISOString() === chosenIso);
+      const dayLink = (iso) => callQuery(ctx, values, { mese: iso.slice(0, 7), giorno: iso });
+      main = html`<section class="call-panel">
+        <ol class="call-steps" aria-label="Passaggi">
+          <li class="${!chosen ? 'is-current' : 'is-done'}">Giorno e orario</li><li class="${chosen ? 'is-current' : ''}">I tuoi dati</li><li>Conferma</li></ol>
+        <div class="call-pick">
+          <div class="call-month">
+            <div class="cal-nav">
+              ${monthParam > firstMonth ? html`<a href="${callQuery(ctx, values, { mese: shiftMonth(-1) })}" aria-label="Mese precedente">‹</a>` : html`<span aria-hidden="true"></span>`}
+              <h2>${cap(MONTHS[mm - 1])} ${yy}</h2>
+              ${monthParam < lastMonth ? html`<a href="${callQuery(ctx, values, { mese: shiftMonth(1) })}" aria-label="Mese successivo">›</a>` : html`<span aria-hidden="true"></span>`}
+            </div>
+            ${monthGrid(yy, mm, avail, day, dayLink)}
+          </div>
+          <div class="call-times" id="orari">
+            <h2>${cap(fmtLong(romeToUtc(...day.split('-').map(Number), 12, 0)))}</h2>
+            ${errors.slot ? html`<p class="error" role="alert">${errors.slot}</p>` : ''}
+            <div class="time-list">${slots.map((x) => html`<a class="time ${chosen && x.start.getTime() === chosen.start.getTime() ? 'is-selected' : ''}" href="${callQuery(ctx, values, { mese: day.slice(0, 7), giorno: day, ora: x.start.toISOString() })}#dati">${fmtTime(x.start)}</a>`)}</div>
+          </div>
+        </div>
+        ${chosen ? html`<div class="call-form" id="dati">
+          <p class="call-summary"><strong>${cap(fmtLong(chosen.start))}</strong>, dalle ${fmtTime(chosen.start)} alle ${fmtTime(chosen.end)} <a href="${callQuery(ctx, values, { mese: day.slice(0, 7), giorno: day })}#orari">Cambia</a></p>
+          ${errorSummary(errors)}
+          <form method="post" action="/call" class="form" novalidate>
+            <input type="hidden" name="slot" value="${chosen.start.toISOString()}"><input type="hidden" name="day" value="${day}">
+            ${modes.length > 1 ? html`<fieldset class="mode-pick"><legend>Come preferisci sentirci?</legend>${modes.map((m, i) => html`<label class="mode"><input type="radio" name="mode" value="${m}" ${(values.mode ? values.mode === m : i === 0) ? raw('checked') : ''}><span>${m === 'video' ? 'Videochiamata' : 'Telefono'}</span></label>`)}</fieldset>` : html`<input type="hidden" name="mode" value="${modes[0] || 'telefono'}">`}
+            ${contactFields(ctx, { values: { ...values, course_id: values.course_id || ctx.query.corso }, errors, courses })}
+            <input type="hidden" name="source_page" value="${String(values.source_page || ctx.query.from || '/call').slice(0, 300)}">
+            <input type="hidden" name="utm_campaign" value="${String(values.utm_campaign || ctx.query.utm_campaign || '').slice(0, 120)}">
+            <button class="btn btn-block">Conferma la prenotazione</button></form></div>`
+    : html`<p class="call-hint">Scegli un giorno evidenziato e poi l'orario che preferisci.</p>`}
+      </section>`;
     }
-    ctx.html(layout(ctx, { title: 'Prenota una call gratuita', body: html`<section class="wrap narrow block"><h1>Prenota una call gratuita</h1>
-      <p class="lead">Una chiacchierata senza impegno per capire insieme il percorso più adatto a te.</p>${body}</section>` }), Object.keys(errors).length ? 422 : 200);
+    ctx.html(layout(ctx, { title: 'Prenota una call gratuita', description: `Call conoscitiva gratuita di ${minutes} minuti con Mary Beauty Expert Academy.`, body: html`<div class="wrap call-page">${intro}${main}</div>` }), Object.keys(errors).length ? 422 : 200);
   }
   router.get('/call', (ctx) => callPage(ctx));
   router.post('/call', async (ctx) => {
@@ -351,7 +430,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const b = ctx.settings.booking;
     if (!b.enabled) return ctx.redirect('/call');
     const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
-    if (!ctx.body.slot) errors.slot = 'Seleziona un orario.';
+    if (!ctx.body.slot) errors.slot = 'Scegli un orario.';
     const mode = ['telefono', 'video'].includes(ctx.body.mode) ? ctx.body.mode : 'telefono';
     const values = { ...ctx.body, privacy: data.privacy, marketing: data.marketing };
     if (Object.keys(errors).length) return callPage(ctx, { errors, values });
@@ -360,30 +439,77 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     try {
       booked = await db.tx(async (c) => {
         const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: ref, campaign });
-        const txDb = { query: (s, p) => c.query(s, p) };
+        const txDb = { query: (s2, p2) => c.query(s2, p2) };
         const bk = await bookSlot(txDb, b, { contactId: id, courseId: data.course_id, startIso: ctx.body.slot, mode, notes: data.message });
         await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, campaign, data) VALUES ($1,'call_booked',$2,$3,$4,$5)`,
           [id, data.course_id, ref, campaign, { booking_id: bk.id }]);
-        let cancelToken = null;
-        if (Number(b.cancel_hours) > 0) {
-          cancelToken = (await import('../http/core.js')).randomToken(24);
-          await c.query('UPDATE bookings SET cancel_token = $2 WHERE id = $1', [bk.id, cancelToken]);
-        }
-        return { contactId: id, status: bk.status, cancelToken };
+        const token = (await import('../http/core.js')).randomToken(24);
+        await c.query('UPDATE bookings SET cancel_token = $2 WHERE id = $1', [bk.id, token]);
+        return { contactId: id, status: bk.status, token };
       });
     } catch (e) {
-      if (e instanceof SlotTakenError) return callPage(ctx, { errors: { slot: e.message }, values });
+      if (e instanceof SlotTakenError) return callPage(ctx, { errors: { slot: 'Questo orario è appena stato prenotato da un\'altra persona: scegline un altro.' }, values: { ...values, slot: '' } });
       throw e;
     }
     const when = dateIt(ctx.body.slot, true);
+    const canCancel = Number(b.cancel_hours) > 0;
     await sendTemplate(db, config, ctx.settings, data.email, 'callRequested', { name: data.first_name, when, confirmed: booked.status === 'confirmed',
-      cancelLink: booked.cancelToken ? `${baseUrl(ctx, config)}/call/annulla/${booked.cancelToken}` : '' });
-    await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'richiesta di call', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${booked.contactId}` });
-    ctx.flashNext('Richiesta di call registrata. Grazie! Riceverai una conferma con i dettagli.');
-    ctx.redirect('/call/grazie');
+      cancelLink: canCancel ? `${baseUrl(ctx, config)}/call/annulla/${booked.token}` : '' });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'richiesta di call', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/call/calendario` });
+    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    ctx.redirect(`/call/prenotata/${booked.token}`);
   });
-  router.get('/call/grazie', (ctx) => ctx.html(layout(ctx, { title: 'Call prenotata', noindex: true, body: html`<section class="wrap narrow block"><h1>Grazie!</h1>
-    <p>La tua richiesta è stata registrata.</p><p><a class="btn" href="/corsi">Scopri i corsi</a></p></section>` })));
+
+  async function bookingByToken(token) {
+    if (!/^[\w-]{20,60}$/.test(token)) return null;
+    return (await db.query(`SELECT b.*, c.first_name FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.cancel_token = $1`, [token])).rows[0] || null;
+  }
+  router.get('/call/prenotata/:token', async (ctx) => {
+    const bk = await bookingByToken(ctx.params.token);
+    if (!bk) throw new HttpError(404, 'Prenotazione non trovata.');
+    if (ctx.cookies.mb_ev === 'lead') { (ctx.trackEvents ||= []).push({ type: 'lead' }); ctx.clearCookie('mb_ev'); }
+    const canCancel = Number(ctx.settings.booking?.cancel_hours) > 0 && bk.status !== 'cancelled';
+    ctx.html(layout(ctx, { title: 'Call prenotata', noindex: true, body: html`<section class="wrap narrow block call-done">
+      <h1>${bk.status === 'confirmed' ? 'La tua call è confermata' : 'Richiesta ricevuta'}</h1>
+      <p class="call-summary"><strong>${cap(fmtLong(bk.starts_at))}</strong>, dalle ${fmtTime(bk.starts_at)} alle ${fmtTime(bk.ends_at)} · ${bk.mode === 'video' ? 'videochiamata' : 'telefono'}</p>
+      <p>${bk.status === 'confirmed' ? 'Ti aspettiamo all\'orario indicato.' : 'Mariangela confermerà l\'appuntamento a breve.'} ${bk.mode === 'video' ? 'Riceverai il link della videochiamata prima dell\'appuntamento.' : 'Ti chiameremo al numero che hai indicato.'}</p>
+      <div class="btn-row"><a class="btn" href="/call/ics/${ctx.params.token}">Aggiungi al calendario</a><a class="btn btn-outline" href="/corsi">Intanto scopri i corsi</a></div>
+      ${canCancel ? html`<p class="small">Un imprevisto? Puoi <a href="/call/annulla/${ctx.params.token}">annullare la call</a>.</p>` : ''}</section>` }));
+  });
+  // File .ics da aggiungere al calendario del telefono o del computer
+  router.get('/call/ics/:token', async (ctx) => {
+    const bk = await bookingByToken(ctx.params.token);
+    if (!bk || bk.status === 'cancelled') throw new HttpError(404, 'Prenotazione non trovata.');
+    const z = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const esc = (t) => String(t).replace(/[\;,]/g, (m) => `\\${m}`).replace(/\n/g, '\\n');
+    const name = ctx.settings.academy?.name || 'Mary Beauty Expert Academy';
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mary Beauty Expert Academy//Call//IT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+      `UID:call-${bk.id}@academy`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(bk.starts_at)}`, `DTEND:${z(bk.ends_at)}`,
+      `SUMMARY:${esc(`Call conoscitiva – ${name}`)}`, `DESCRIPTION:${esc(bk.mode === 'video' ? 'Videochiamata: riceverai il link prima dell\'appuntamento.' : 'Ti chiameremo al numero indicato.')}`,
+      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    ctx.send(ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="call-mary-beauty.ics"' });
+  });
+
+  // Nessun orario disponibile: raccolta del contatto per essere richiamata
+  router.post('/call/richiamami', async (ctx) => {
+    if (!rateLimit('info:' + ctx.ip, 6, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
+    const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
+    if (Object.keys(errors).length) return callPage(ctx, { errors, values: { ...ctx.body, privacy: data.privacy, marketing: data.marketing } });
+    const when = { mattina: 'al mattino', pomeriggio: 'nel pomeriggio', sera: 'in serata' }[ctx.body.when] || 'in qualsiasi momento';
+    const { ref, campaign } = sourceInfo(ctx);
+    const cid = await db.tx(async (c) => {
+      const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: ref, campaign });
+      await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, campaign, message) VALUES ($1,'info_request',$2,$3,$4,$5)`,
+        [id, data.course_id, ref, campaign, `Chiede di essere richiamata ${when}.${data.message ? ` ${data.message}` : ''}`]);
+      const st = (await c.query(`SELECT id FROM crm_statuses WHERE label = 'Da ricontattare'`)).rows[0];
+      if (st) await c.query(`UPDATE contacts SET status_id = $2, next_followup_at = COALESCE(next_followup_at, now()) WHERE id = $1 AND (status_id IS NULL OR status_id = (SELECT id FROM crm_statuses ORDER BY is_default DESC, position LIMIT 1))`, [id, st.id]);
+      return id;
+    });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'richiesta di essere richiamata', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
+    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    ctx.flashNext('Grazie! Ti richiameremo al più presto.');
+    ctx.redirect('/call');
+  });
 
   // ---- Annullamento online della call (link personale nell'email di conferma) ----
   async function bookingByCancelToken(token) {
