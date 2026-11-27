@@ -44,11 +44,12 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC LIMIT 6`)).rows;
     ctx.html(layout(ctx, { description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
       body: html`
-      <section class="hero"><div class="wrap">
-        <img class="hero-logo" src="/static/img/logo-512.jpg" alt="Mary Beauty Expert" width="220" height="220">
-        <h1>${a.name}</h1>
-        ${a.tagline ? html`<p class="lead">${a.tagline}</p>` : ''}
-        <div class="btn-row center"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-light" href="/call">Prenota una call gratuita</a></div>
+      <section class="hero hero-poster"><div class="hero-art">
+        <img class="hero-art-image" src="/static/img/home-lash-brow.webp"
+          alt="Mary Beauty Expert Academy: formazione professionale Lash & Brow Expert, corsi certificati, tecniche avanzate, supporto continuo e attestato finale"
+          width="1199" height="1312" fetchpriority="high" decoding="async">
+        <a class="hero-art-link hero-art-link-courses" href="/corsi" aria-label="Scopri i corsi"></a>
+        <a class="hero-art-link hero-art-link-call" href="/call" aria-label="Prenota una call gratuita"></a>
       </div></section>
       ${a.banner ? html`<div class="banner"><div class="wrap">${a.banner}</div></div>` : ''}
       ${a.about || a.intro_video_url ? html`<section class="wrap block"><h2>L'Academy</h2>${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}${paragraphs(a.about)}<p><a href="/academy">Scopri di più</a></p></section>` : ''}

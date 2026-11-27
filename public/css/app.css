@@ -58,6 +58,14 @@ form.inline { display: inline; }
 .hero h1 { color: var(--pink); font-size: 2rem; }
 .hero .lead { color: #ddd; }
 .hero-logo { border-radius: 50%; }
+.hero-poster { padding: 0; overflow: hidden; }
+.hero-art { position: relative; width: min(100% - 1rem, 660px); margin: 0 auto; }
+.hero-art-image { display: block; width: 100%; height: auto; }
+.hero-art-link { position: absolute; top: 79.5%; height: 12%; border-radius: 999px; }
+.hero-art-link:hover { background: rgba(255,255,255,.06); }
+.hero-art-link-courses { left: 3.2%; width: 27.5%; }
+.hero-art-link-call { left: 30.6%; width: 35.5%; }
+.hero-art-link:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .course-hero, .lp-hero { background: var(--black); color: #fff; padding: 2.2rem 0; }
 .course-hero h1, .lp-hero h1 { color: var(--pink); }
 .course-hero .lead, .lp-hero .lead { color: #ddd; }
