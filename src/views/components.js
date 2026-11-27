@@ -70,7 +70,7 @@ export function nextSteps(ctx, course) {
   const wa = String(ctx.settings.academy?.whatsapp || '').replace(/\D/g, '');
   const waLink = wa ? `https://wa.me/${wa}?text=${encodeURIComponent('Ciao, vorrei informazioni sul ' + course.title)}` : '';
   let modeText;
-  const canBuy = course.sale_mode === 'online' && course.sales_open && availableProviders(ctx.appConfig || {}).length > 0;
+  const canBuy = course.sale_mode === 'online' && course.sales_open && availableProviders(ctx.appConfig || {}, ctx.settings).length > 0;
   if (canBuy) modeText = 'Puoi acquistare subito online: il corso si attiva automaticamente nella tua area allieve appena il pagamento è confermato.';
   else if (course.sale_mode === 'online') modeText = 'L\'acquisto online non è ancora attivo: invia la richiesta di iscrizione e verrai ricontattata per completare il pagamento.';
   else if (course.sale_mode === 'offer_link') modeText = 'Riceverai un\'offerta personale con le indicazioni per il pagamento.';

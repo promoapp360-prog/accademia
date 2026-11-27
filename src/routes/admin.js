@@ -32,7 +32,12 @@ export function registerAdminRoutes(router, deps) {
     const byCourse = (await db.query(`SELECT c.title, count(e.id)::int AS n FROM contact_events e JOIN courses c ON c.id = e.course_id WHERE e.kind = 'price_request' AND e.created_at > now() - interval '30 days' GROUP BY c.title ORDER BY n DESC`)).rows;
     const nextCalls = (await db.query(`SELECT b.id, b.starts_at, b.status, c.first_name, c.last_name FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.status IN ('pending','confirmed') AND b.starts_at >= now() ORDER BY b.starts_at LIMIT 5`)).rows;
     const followups = (await db.query(`SELECT id, first_name, last_name, next_followup_at FROM contacts WHERE next_followup_at IS NOT NULL AND next_followup_at <= now() + interval '1 day' ORDER BY next_followup_at LIMIT 8`)).rows;
+    const recentReq = (await db.query(`SELECT e.created_at, c.id, c.first_name, c.last_name, co.title, l.title AS landing FROM contact_events e JOIN contacts c ON c.id = e.contact_id
+      LEFT JOIN courses co ON co.id = e.course_id LEFT JOIN landings l ON l.id = e.landing_id WHERE e.kind = 'price_request' ORDER BY e.created_at DESC LIMIT 6`)).rows;
+    const recentContacts = (await db.query(`SELECT c.id, c.first_name, c.last_name, c.origin, c.created_at, st.label FROM contacts c LEFT JOIN crm_statuses st ON st.id = c.status_id ORDER BY c.created_at DESC LIMIT 6`)).rows;
+    const pendingBank = (await db.query(`SELECT count(*)::int n FROM orders WHERE source = 'online' AND method = 'bonifico' AND status IN ('pending','partial')`)).rows[0].n;
     const todo = [];
+    if (pendingBank) todo.push(html`<li>${pendingBank} ordini online in attesa di bonifico: <a href="/admin/vendite?metodo=bonifico&stato=pending">verifica gli incassi</a> (il corso si attiva quando registri il pagamento).</li>`);
     const courseGaps = (await db.query(`SELECT count(*)::int n FROM courses WHERE status = 'published' AND list_price_cents IS NULL`)).rows[0].n;
     if (courseGaps) todo.push(html`<li>${courseGaps} corsi pubblicati senza prezzo: <a href="/admin/corsi">completa i prezzi</a> (fino ad allora dopo lo sblocco si vede “prezzo in definizione”).</li>`);
     if (!ctx.settings.legal.privacy_html) todo.push(html`<li>Informativa privacy non inserita: <a href="/admin/impostazioni#legale">aggiungi il testo approvato</a>.</li>`);
@@ -53,7 +58,9 @@ export function registerAdminRoutes(router, deps) {
       <div class="cols">
         <div><h2>Prossime call</h2>${nextCalls.length ? html`<ul class="list plain">${nextCalls.map((c) => html`<li><a href="/admin/call/${c.id}">${dateIt(c.starts_at, true)}</a> – ${c.first_name} ${c.last_name}${c.status === 'pending' ? ' (da confermare)' : ''}</li>`)}</ul>` : html`<p class="small">Nessuna call in programma.</p>`}
           <h2>Da ricontattare</h2>${followups.length ? html`<ul class="list plain">${followups.map((c) => html`<li><a href="/admin/crm/${c.id}">${c.first_name} ${c.last_name}</a> – ${dateIt(c.next_followup_at, true)}</li>`)}</ul>` : html`<p class="small">Nessun ricontatto in scadenza.</p>`}</div>
-        <div><h2>Richieste prezzo per corso (30 gg)</h2>${byCourse.length ? html`<ul class="list plain">${byCourse.map((r) => html`<li>${r.title}: ${r.n}</li>`)}</ul>` : html`<p class="small">Nessuna richiesta.</p>`}
+        <div><h2>Ultime richieste prezzo</h2>${recentReq.length ? html`<ul class="list plain">${recentReq.map((r) => html`<li><a href="/admin/crm/${r.id}">${r.first_name} ${r.last_name}</a> – ${r.title || '—'}${r.landing ? html` <span class="small">(landing ${r.landing})</span>` : ''} <span class="small">${dateIt(r.created_at, true)}</span></li>`)}</ul>` : html`<p class="small">Nessuna richiesta.</p>`}
+          <h2>Ultimi contatti</h2>${recentContacts.length ? html`<ul class="list plain">${recentContacts.map((r) => html`<li><a href="/admin/crm/${r.id}">${r.first_name} ${r.last_name}</a> – ${r.label || '—'} <span class="small">${r.origin} · ${dateIt(r.created_at)}</span></li>`)}</ul>` : html`<p class="small">Nessun contatto.</p>`}
+          <h2>Richieste prezzo per corso (30 gg)</h2>${byCourse.length ? html`<ul class="list plain">${byCourse.map((r) => html`<li>${r.title}: ${r.n}</li>`)}</ul>` : html`<p class="small">Nessuna richiesta.</p>`}
           <h2>Landing</h2>${landings.length ? html`<ul class="list plain">${landings.map((l) => html`<li><a href="/admin/landing/${l.id}">${l.title}</a>: ${l.views} visite, ${l.req} richieste</li>`)}</ul>` : html`<p class="small">Nessuna landing pubblicata.</p>`}</div>
       </div>` }));
   });
@@ -118,6 +125,7 @@ export function registerAdminRoutes(router, deps) {
   router.get('/admin/impostazioni', A, async (ctx) => {
     const st = ctx.settings; const a = st.academy; const pf = st.price_form; const pu = st.price_unlock;
     const statuses = (await db.query('SELECT * FROM crm_statuses ORDER BY position, id')).rows;
+    const adminSessions = (await db.query(`SELECT count(*)::int n FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.role = 'admin' AND s.expires_at > now()`)).rows[0].n;
     const fieldMode = (k, label) => select(`pf_${k}`, label, [['off', 'Non mostrare'], ['optional', 'Facoltativo'], ['required', 'Obbligatorio']], pf[k]);
     const integ = (ok, name, vars) => html`<li><strong>${name}</strong>: ${ok ? 'credenziali presenti nei Secrets' : html`non configurato (Secrets: <code>${vars}</code>)`}</li>`;
     ctx.html(adminLayout(ctx, { title: 'Impostazioni', body: html`
@@ -147,6 +155,25 @@ export function registerAdminRoutes(router, deps) {
       <fieldset><legend>Tracciamento (facoltativo)</legend><p class="help">Gli strumenti vengono caricati solo se configurati qui e solo dopo il consenso della visitatrice al banner cookie. Aggiorna la cookie policy prima di attivarli.</p>
         <div class="grid2">${input('meta_pixel_id', 'ID Pixel Meta', st.tracking.meta_pixel_id)}${input('google_tag_id', 'ID Google (G-... / AW-...)', st.tracking.google_tag_id)}</div></fieldset>
       <button class="btn">Salva impostazioni</button></form>
+      <h2 id="pagamenti">Metodi di pagamento sul sito</h2>
+      <form method="post" action="/admin/impostazioni/pagamenti" class="form">${csrfField(ctx)}
+        <p class="help">Valgono per i corsi in modalità “Acquisto online”. Stripe e PayPal funzionano solo se configurati nei Secrets (vedi Integrazioni in fondo).</p>
+        ${checkbox('pm_stripe', `Carta (Stripe)${config.payments.stripe ? '' : ' – non configurato'}`, st.payment_methods?.stripe !== false)}
+        ${checkbox('pm_paypal', `PayPal${config.payments.paypal ? '' : ' – non configurato'}`, st.payment_methods?.paypal !== false)}
+        ${checkbox('pm_bank', 'Bonifico bancario (il corso si attiva quando registri l\'incasso nell\'ordine)', st.payment_methods?.bank)}
+        <div class="grid2">${input('bank_holder', 'Intestatario del conto', st.bank?.holder)}${input('bank_iban', 'IBAN', st.bank?.iban)}
+        ${input('bank_name', 'Banca (facoltativo)', st.bank?.bank_name)}${input('bank_instructions', 'Istruzioni aggiuntive (facoltativo)', st.bank?.instructions)}</div>
+        <button class="btn btn-small">Salva metodi di pagamento</button></form>
+      <h2>Copertina della homepage</h2>
+      <form method="post" action="/admin/impostazioni/copertina" enctype="multipart/form-data" class="form">${csrfField(ctx)}
+        <p class="help">${st.home?.poster_file_id ? 'È in uso una copertina caricata dal gestionale.' : 'È in uso la grafica predefinita del sito.'} Formato consigliato verticale (circa 1100×1400 px). I pulsanti “Scopri i corsi” e “Prenota una call” restano sotto l'immagine.</p>
+        ${st.home?.poster_file_id ? html`<img class="thumb" src="/file/${st.home.poster_file_id}" alt="Copertina attuale"> ${checkbox('remove_poster', 'Torna alla grafica predefinita', false)}` : ''}
+        <div class="field"><label for="a-poster">Nuova copertina</label><input id="a-poster" type="file" name="poster" accept="image/*"></div>
+        ${input('poster_alt', 'Descrizione della copertina (per accessibilità e Google)', st.home?.poster_alt)}
+        <button class="btn btn-small">Salva copertina</button></form>
+      <h2>Sicurezza accesso amministrativo</h2>
+      <p class="help">La password del gestionale si cambia dai Secrets di Replit (ADMIN_PASSWORD) e poi con il comando di reimpostazione indicato nel README. Sessioni admin attive: <strong>${adminSessions}</strong>.</p>
+      ${postButton(ctx, '/admin/impostazioni/esci-ovunque', 'Esci da tutti i dispositivi', { confirm: 'Chiudere tutte le sessioni del gestionale, compresa questa?' })}
       <h2>Foto e video dell'Academy</h2>
       <form method="post" action="/admin/impostazioni/media" enctype="multipart/form-data" class="form">${csrfField(ctx)}
         <div class="field"><label for="a-tp">Foto della docente</label>${st.academy.teacher_photo_file_id ? html`<img class="thumb" src="/file/${st.academy.teacher_photo_file_id}" alt="Foto attuale"> ${checkbox('remove_teacher_photo', 'Rimuovi', false)}` : ''}<input id="a-tp" type="file" name="teacher_photo" accept="image/*"></div>
@@ -206,6 +233,27 @@ export function registerAdminRoutes(router, deps) {
     ctx.flashNext('Stati aggiornati.'); ctx.redirect('/admin/impostazioni');
   });
 
+  router.post('/admin/impostazioni/pagamenti', A, async (ctx) => {
+    const b = ctx.body;
+    const iban = str(b.bank_iban, 40).replace(/\s/g, '').toUpperCase();
+    if (b.pm_bank === '1' && !/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) { ctx.flashNext('Per attivare il bonifico inserisci un IBAN valido.', 'err'); return ctx.redirect('/admin/impostazioni#pagamenti'); }
+    await saveSetting(db, 'payment_methods', { stripe: b.pm_stripe === '1', paypal: b.pm_paypal === '1', bank: b.pm_bank === '1' });
+    await saveSetting(db, 'bank', { holder: str(b.bank_holder, 120), iban, bank_name: str(b.bank_name, 120), instructions: str(b.bank_instructions, 500) });
+    ctx.flashNext('Metodi di pagamento salvati.'); ctx.redirect('/admin/impostazioni#pagamenti');
+  });
+  router.post('/admin/impostazioni/copertina', A, async (ctx) => {
+    const h = { ...ctx.settings.home };
+    if (ctx.body.remove_poster === '1') h.poster_file_id = null;
+    if (ctx.files.poster) h.poster_file_id = await saveUpload(db, ctx.files.poster, { isPublic: true, kind: 'image', maxBytes: config.maxUploadBytes });
+    h.poster_alt = str(ctx.body.poster_alt, 300);
+    await saveSetting(db, 'home', h);
+    ctx.flashNext('Copertina aggiornata.'); ctx.redirect('/admin/impostazioni');
+  });
+  router.post('/admin/impostazioni/esci-ovunque', A, async (ctx) => {
+    await db.query(`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role = 'admin')`);
+    ctx.clearCookie('mb_session');
+    ctx.redirect('/admin/accedi');
+  });
   router.post('/admin/impostazioni/media', A, async (ctx) => {
     const a = { ...ctx.settings.academy }; const b = ctx.body; const maxBytes = config.maxUploadBytes;
     if (b.remove_teacher_photo === '1') a.teacher_photo_file_id = null;

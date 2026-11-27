@@ -36,7 +36,8 @@ export function registerStudentAdminRoutes(router, { db, config }) {
 
   async function listRows(ctx, limitSql = '') {
     const q = str(ctx.query.q, 100).toLowerCase(); const params = []; const where = [`u.role = 'student'`];
-    if (q) { params.push(`%${q}%`); where.push(`(lower(u.first_name || ' ' || u.last_name) LIKE $1 OR lower(u.email) LIKE $1 OR u.phone LIKE $1)`); }
+    if (q) { params.push(`%${q}%`); where.push(`(lower(u.first_name || ' ' || u.last_name) LIKE $1 OR lower(u.email) LIKE $1 OR u.phone LIKE $1 OR EXISTS (SELECT 1 FROM user_notes n WHERE n.user_id = u.id AND lower(n.body) LIKE $1))`); }
+    if (ctx.query.note === '1') where.push('EXISTS (SELECT 1 FROM user_notes n WHERE n.user_id = u.id)');
     if (int(ctx.query.corso)) { params.push(int(ctx.query.corso)); where.push(`EXISTS (SELECT 1 FROM enrollments e WHERE e.user_id = u.id AND e.course_id = $${params.length} AND e.revoked_at IS NULL)`); }
     if (ctx.query.pagamenti === '1') where.push(`EXISTS (SELECT 1 FROM orders o WHERE o.user_id = u.id AND o.status IN ('pending','partial') AND NOT o.simulated)`);
     if (ctx.query.attivita === 'mai') where.push(`NOT EXISTS (SELECT 1 FROM lesson_progress lp WHERE lp.user_id = u.id)`);
@@ -63,11 +64,12 @@ export function registerStudentAdminRoutes(router, { db, config }) {
     const qs = new URLSearchParams(ctx.query); qs.delete('p');
     ctx.html(adminLayout(ctx, { title: 'Allieve', body: html`
       <div class="btn-row"><a class="btn btn-small" href="/admin/allieve/nuova">+ Nuova allieva</a><a class="btn btn-small btn-outline" href="/admin/allieve/importa">Importa da CSV</a><a class="btn btn-small btn-outline" href="/admin/allieve/export.csv?${qs}">Esporta CSV</a></div>
-      <form class="filters" method="get"><input name="q" value="${ctx.query.q || ''}" placeholder="Cerca" aria-label="Cerca">
+      <form class="filters" method="get"><input name="q" value="${ctx.query.q || ''}" placeholder="Cerca per nome, email, telefono o note" aria-label="Cerca">
         <select name="corso" aria-label="Corso"><option value="">Tutti i corsi</option>${courses.map((c) => html`<option value="${c.id}" ${String(c.id) === ctx.query.corso ? raw('selected') : ''}>${c.title}</option>`)}</select>
         <select name="attivita" aria-label="Attività"><option value="">Qualsiasi attività</option>${[['attive', 'Attive negli ultimi 30 giorni'], ['inattive', 'Inattive da oltre 30 giorni'], ['mai', 'Mai iniziato']].map(([v, l]) => html`<option value="${v}" ${ctx.query.attivita === v ? raw('selected') : ''}>${l}</option>`)}</select>
         <label class="inline-check"><input type="checkbox" name="scadenza" value="1" ${ctx.query.scadenza === '1' ? raw('checked') : ''}> Accesso in scadenza (30 gg)</label>
         <label class="inline-check"><input type="checkbox" name="pagamenti" value="1" ${ctx.query.pagamenti === '1' ? raw('checked') : ''}> Pagamenti da saldare</label>
+        <label class="inline-check"><input type="checkbox" name="note" value="1" ${ctx.query.note === '1' ? raw('checked') : ''}> Con note</label>
         <button class="btn btn-small">Filtra</button></form>
       ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Nome</th><th>Email</th><th>Corsi</th><th>Avanzamento</th><th>Da saldare</th><th>Stato</th></tr></thead><tbody>
       ${rows.map((u) => html`<tr><td><a href="/admin/allieve/${u.id}">${u.first_name} ${u.last_name}</a></td><td>${u.email}</td><td class="small">${u.courses || '—'}</td>
@@ -178,6 +180,7 @@ export function registerStudentAdminRoutes(router, { db, config }) {
     for (const c of courses.filter((x) => enr.some((e) => !e.revoked_at))) { const p = await courseProgress(db, id, c.id); if (p.done || p.lastLessonId) progress.push({ title: c.title, ...p }); }
     const orders = (await db.query('SELECT o.id, o.agreed_price_cents, o.status, o.created_at, c.title FROM orders o JOIN courses c ON c.id = o.course_id WHERE o.user_id = $1 ORDER BY o.created_at DESC', [id])).rows;
     const contact = (await db.query('SELECT id FROM contacts WHERE user_id = $1 LIMIT 1', [id])).rows[0];
+    const notes = (await db.query('SELECT * FROM user_notes WHERE user_id = $1 ORDER BY created_at DESC', [id])).rows;
     const oneTime = ctx.cookies.mb_onetime;
     if (oneTime) ctx.setCookies.push(`mb_onetime=; Path=/admin/allieve/${id}; Max-Age=0; HttpOnly; SameSite=Lax`);
     ctx.html(adminLayout(ctx, { title: `${u.first_name} ${u.last_name}`, body: html`
@@ -186,6 +189,14 @@ export function registerStudentAdminRoutes(router, { db, config }) {
       <p>${u.email} · ${u.phone || 'telefono non indicato'} · ${u.disabled ? 'account disattivato' : u.activated ? 'account attivo' : 'in attesa di attivazione'} ${contact ? html`· <a href="/admin/crm/${contact.id}">scheda CRM</a>` : ''}</p>
       <div class="btn-row">${postButton(ctx, `/admin/allieve/${id}/link`, u.activated ? 'Genera link per nuova password' : 'Genera nuovo link di attivazione')}
       ${postButton(ctx, `/admin/allieve/${id}/stato`, u.disabled ? 'Riattiva account' : 'Disattiva account', { confirm: u.disabled ? '' : 'Disattivare l\'account? L\'allieva non potrà accedere.' })}</div>
+      <details class="edit-box"><summary>Modifica dati anagrafici</summary>
+        <form method="post" action="/admin/allieve/${id}/dati" class="form">${csrfField(ctx)}<div class="grid2">
+          ${input('first_name', 'Nome', u.first_name, { required: true })}${input('last_name', 'Cognome', u.last_name)}
+          ${input('email', 'Email (è anche il nome utente)', u.email, { type: 'email', required: true })}${input('phone', 'Telefono', u.phone)}</div>
+          <button class="btn btn-small">Salva dati</button></form></details>
+      <h2>Note interne</h2>
+      ${notes.length ? html`<ul class="timeline">${notes.map((n) => html`<li><span class="small">${dateIt(n.created_at, true)}</span><br>${n.body} ${postButton(ctx, `/admin/allieve/${id}/note/${n.id}/elimina`, 'Elimina', { confirm: 'Eliminare la nota?' })}</li>`)}</ul>` : html`<p class="small">Nessuna nota.</p>`}
+      <form method="post" action="/admin/allieve/${id}/note" class="form inline-form">${csrfField(ctx)}${input('body', 'Nuova nota (visibile solo nel gestionale)', '')}<button class="btn btn-small">Aggiungi</button></form>
       <h2>Accessi ai corsi</h2>
       ${enr.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Corso</th><th>Origine</th><th>Dal</th><th>Scadenza</th><th>Stato</th><th></th></tr></thead><tbody>
       ${enr.map((e) => html`<tr><td>${e.title}${e.is_bundle ? ' (pacchetto)' : ''}</td><td>${e.source === 'purchase' ? 'acquisto' : e.source === 'migration' ? 'migrazione' : 'assegnazione'}</td>
@@ -202,6 +213,23 @@ export function registerStudentAdminRoutes(router, { db, config }) {
       <h2>Ordini</h2>${orders.length ? html`<ul class="list plain">${orders.map((o) => html`<li><a href="/admin/vendite/${o.id}">${dateIt(o.created_at)} – ${o.title}</a> – ${euro(o.agreed_price_cents)} (${o.status})</li>`)}</ul>` : html`<p class="small">Nessun ordine.</p>`}` }));
   });
 
+  router.post('/admin/allieve/:id/dati', A, async (ctx) => {
+    const id = idParam(ctx); const email = normalizeEmail(ctx.body.email);
+    if (!isEmail(email) || !str(ctx.body.first_name)) { ctx.flashNext('Nome ed email valida sono obbligatori.', 'err'); return ctx.redirect(`/admin/allieve/${id}`); }
+    if ((await db.query('SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2', [email, id])).rows.length) { ctx.flashNext('Email già usata da un altro account.', 'err'); return ctx.redirect(`/admin/allieve/${id}`); }
+    await db.query(`UPDATE users SET first_name = $2, last_name = $3, email = $4, phone = $5 WHERE id = $1 AND role = 'student'`, [id, str(ctx.body.first_name, 80), str(ctx.body.last_name, 80), email, str(ctx.body.phone, 40)]);
+    ctx.flashNext('Dati aggiornati.'); ctx.redirect(`/admin/allieve/${id}`);
+  });
+  router.post('/admin/allieve/:id/note', A, async (ctx) => {
+    const id = idParam(ctx); const body = str(ctx.body.body, 4000);
+    if (body) await db.query('INSERT INTO user_notes(user_id, body) VALUES ($1,$2)', [id, body]);
+    ctx.redirect(`/admin/allieve/${id}`);
+  });
+  router.post('/admin/allieve/:id/note/:nid/elimina', A, async (ctx) => {
+    const id = idParam(ctx);
+    await db.query('DELETE FROM user_notes WHERE id = $1 AND user_id = $2', [int(ctx.params.nid), id]);
+    ctx.redirect(`/admin/allieve/${id}`);
+  });
   router.post('/admin/allieve/:id/link', A, async (ctx) => {
     const id = idParam(ctx);
     const token = await createResetToken(db, id, 24 * 7);

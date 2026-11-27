@@ -63,6 +63,22 @@ export const DEFAULT_SETTINGS = {
     middle: 'ha completato il percorso formativo',
     footer: 'Documento rilasciato da {academy} a conferma della formazione svolta.',
   },
+  home: {
+    poster_file_id: null, // immagine di copertina caricata dal gestionale (vuoto = grafica predefinita)
+    poster_alt: '',
+  },
+  payment_methods: {
+    // attivabili dal gestionale; Stripe e PayPal funzionano solo se configurati nei Secrets
+    stripe: true,
+    paypal: true,
+    bank: false,
+  },
+  bank: {
+    holder: '',
+    iban: '',
+    bank_name: '',
+    instructions: '',
+  },
   notifications: {
     // avvisi email a Mariangela (all'email pubblica dell'Academy)
     price_request: true,

@@ -87,7 +87,8 @@ test('simulazione: pagamento riuscito → ordine pagato, corso attivo, incassi r
   const dash = await admin.get('/admin');
   assert.match(dash.text, /Simulatore di pagamento attivo/);
   assert.match(dash.text, /tile-n">0,00\s€<\/span><span>Incassi del mese/, 'le simulazioni non contano negli incassi');
-  assert.match((await admin.get('/admin/vendite')).text, /SIMULATO/);
+  assert.doesNotMatch((await admin.get('/admin/vendite')).text, /SIMULATO/, 'nascosti per default');
+  assert.match((await admin.get('/admin/vendite?simulati=1')).text, /SIMULATO/);
   // già iscritta: non si ricompra
   assert.equal((await c.post(`/acquista/${SLUG}`, { provider: 'simulazione', terms: '1' })).location, '/area');
 });

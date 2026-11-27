@@ -58,10 +58,13 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       <section class="home-poster" aria-labelledby="home-title">
         <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy — Formazione professionale per Lash &amp; Brow Expert</h1>
         <div class="home-poster-art">
-          <img src="/static/img/home-academy-formazione.webp" alt="Corsi specialistici, tecniche avanzate e un metodo pratico per trasformare la tua passione in una professione. Corsi certificati, tecniche avanzate, supporto continuo e attestato finale." width="1122" height="1402" fetchpriority="high">
-          <a class="home-poster-link home-poster-courses" href="/corsi" aria-label="Scopri i corsi"></a>
-          <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una call gratuita"></a>
+          ${ctx.settings.home?.poster_file_id
+    ? html`<img src="/file/${ctx.settings.home.poster_file_id}" alt="${ctx.settings.home.poster_alt || 'Mary Beauty Expert Academy'}" fetchpriority="high">`
+    : html`<img src="/static/img/home-academy-formazione.webp" alt="Corsi specialistici, tecniche avanzate e un metodo pratico per trasformare la tua passione in una professione. Corsi certificati, tecniche avanzate, supporto continuo e attestato finale." width="1122" height="1402" fetchpriority="high">`}
+          ${ctx.settings.home?.poster_file_id ? '' : html`<a class="home-poster-link home-poster-courses" href="/corsi" aria-label="Scopri i corsi"></a>
+          <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una call gratuita"></a>`}
         </div>
+        ${ctx.settings.home?.poster_file_id ? html`<div class="btn-row center home-poster-ctas"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>` : ''}
       </section>
       ${a.banner ? html`<div class="banner"><div class="wrap">${a.banner}</div></div>` : ''}
       ${a.about || a.intro_video_url ? html`<section class="wrap block"><h2>L'Academy</h2>${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}${paragraphs(a.about)}<p><a href="/academy">Scopri di più</a></p></section>` : ''}
@@ -230,28 +233,73 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
 
   // ---- Landing page ----
   async function publishedLanding(slug) {
-    const l = (await db.query(`SELECT id, slug, template, status, course_id, title, content, cover_file_id FROM landings WHERE slug = $1 AND status = 'published'`, [slug])).rows[0];
+    const l = (await db.query(`SELECT id, slug, template, status, course_id, title, content, cover_file_id, promo_ends_at FROM landings WHERE slug = $1 AND status = 'published'`, [slug])).rows[0];
     if (!l) throw new HttpError(404, 'Questa pagina non è disponibile.');
     return l;
   }
   router.get('/l/:slug', async (ctx) => {
     const l = await publishedLanding(ctx.params.slug);
-    await db.query('UPDATE landings SET views = views + 1 WHERE id = $1', [l.id]);
-    const course = l.course_id ? (await db.query(`SELECT ${PUBLIC_COURSE_COLS} FROM courses WHERE id = $1`, [l.course_id])).rows[0] : null;
+    // visite totali + visitatrici uniche (cookie tecnico di 24 ore con gli id delle landing viste)
+    const seen = String(ctx.cookies.mb_lv || '').split('.').filter((x) => /^\d+$/.test(x));
+    const isNew = !seen.includes(String(l.id));
+    await db.query(`UPDATE landings SET views = views + 1, unique_views = unique_views + $2 WHERE id = $1`, [l.id, isNew ? 1 : 0]);
+    if (isNew) ctx.setCookie('mb_lv', [...seen.slice(-29), l.id].join('.'), { maxAge: 86400 });
+    const course = l.course_id ? (await db.query(`SELECT ${PUBLIC_COURSE_COLS} FROM courses WHERE id = $1 AND status = 'published'`, [l.course_id])).rows[0] : null;
+    if (ctx.cookies.mb_ev === 'lead') { (ctx.trackEvents ||= []).push({ type: 'lead' }); ctx.clearCookie('mb_ev'); }
     ctx.html(await renderLanding(ctx, db, l, course));
+  });
+  // Modulo "Richiedi informazioni" delle landing senza corso collegato (es. trattamenti del centro benessere)
+  router.post('/l/:slug/info', async (ctx) => {
+    const l = await publishedLanding(ctx.params.slug);
+    if (!rateLimit('info:' + ctx.ip, 6, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
+    const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
+    if (Object.keys(errors).length) {
+      const course = null;
+      return ctx.html(await renderLanding(ctx, db, l, course, { formErrors: errors, formValues: { ...ctx.body, privacy: data.privacy, marketing: data.marketing } }), 422);
+    }
+    const campaign = String(ctx.body.utm_campaign || '').slice(0, 120);
+    const cid = await db.tx(async (c) => {
+      const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: `/l/${l.slug}`, campaign });
+      await c.query(`INSERT INTO contact_events(contact_id, kind, landing_id, source_page, campaign, message) VALUES ($1,'info_request',$2,$3,$4,$5)`, [id, l.id, `/l/${l.slug}`, campaign, data.message]);
+      return id;
+    });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'info', what: 'richiesta di informazioni', who: `${data.first_name} ${data.last_name} (landing ${l.title})`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
+    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    ctx.flashNext('Grazie! Abbiamo ricevuto la tua richiesta: ti ricontatteremo al più presto.');
+    ctx.redirect(`/l/${l.slug}#modulo`);
   });
   // Clic sui pulsanti della landing: conteggio e reindirizzamento (solo destinazioni fisse)
   router.get('/l/:slug/clic/:dest', async (ctx) => {
     const l = await publishedLanding(ctx.params.slug);
-    const dest = ['prezzo', 'call', 'whatsapp'].includes(ctx.params.dest) ? ctx.params.dest : null;
-    if (!dest) throw new HttpError(404, 'Pagina non trovata.');
-    await db.query(`UPDATE landings SET clicks = jsonb_set(clicks, ARRAY[$2::text], to_jsonb(COALESCE((clicks->>$2)::int, 0) + 1)) WHERE id = $1`, [l.id, dest]);
+    const raw = ctx.params.dest;
+    const k = l.content || {};
     const utm = ctx.query.utm_campaign ? `utm_campaign=${encodeURIComponent(String(ctx.query.utm_campaign).slice(0, 120))}` : '';
-    if (dest === 'prezzo') return ctx.redirect(`/l/${l.slug}/prezzo${utm ? `?${utm}` : ''}`, 302);
-    if (dest === 'call') return ctx.redirect(`/call?${l.course_id ? `corso=${l.course_id}&` : ''}from=${encodeURIComponent('/l/' + l.slug)}${utm ? `&${utm}` : ''}`, 302);
+    const from = `from=${encodeURIComponent('/l/' + l.slug)}`;
+    const qs = (base, extra = []) => { const p = [...extra, utm].filter(Boolean).join('&'); return p ? `${base}${base.includes('?') ? '&' : '?'}${p}` : base; };
+    const coursePath = async (id, price) => {
+      const c = (await db.query(`SELECT slug FROM courses WHERE id = $1 AND status = 'published'`, [id])).rows[0];
+      return c ? qs(`/corsi/${c.slug}${price ? '/prezzo' : ''}`, price ? [from] : []) : `/l/${l.slug}`;
+    };
     const wa = String(ctx.settings.academy?.whatsapp || '').replace(/\D/g, '');
-    if (!wa) return ctx.redirect(`/l/${l.slug}`, 302);
-    return ctx.redirect(`https://wa.me/${wa}?text=${encodeURIComponent('Ciao, vorrei informazioni: ' + l.title)}`, 302);
+    // destinazioni consentite: solo quelle previste, risolte lato server (nessun reindirizzamento libero)
+    const resolve = async (target, block = {}) => {
+      if (target === 'prezzo' || target === 'prezzo_collegato') return l.course_id ? qs(`/l/${l.slug}/prezzo`) : `/l/${l.slug}`;
+      if (target === 'corso') return l.course_id ? coursePath(l.course_id, false) : `/l/${l.slug}`;
+      if (target === 'call') return qs('/call', [l.course_id ? `corso=${l.course_id}` : '', from].filter(Boolean));
+      if (target === 'catalogo') return '/corsi';
+      if (target === 'whatsapp') return wa ? `https://wa.me/${wa}?text=${encodeURIComponent('Ciao, vorrei informazioni: ' + l.title)}` : `/l/${l.slug}`;
+      let m = /^corso:(\d+)$/.exec(target || ''); if (m) return coursePath(+m[1], false);
+      m = /^prezzo:(\d+)$/.exec(target || ''); if (m) return coursePath(+m[1], true);
+      if (target === 'url' && /^https:\/\//.test(block.btn_url || '')) return block.btn_url;
+      return null;
+    };
+    let key; let to;
+    if (['prezzo', 'call', 'whatsapp', 'corso'].includes(raw)) { key = raw; to = await resolve(raw); }
+    else if (/^b\d{1,2}$/.test(raw)) { const b = (k.blocks || [])[+raw.slice(1)]; if (b) { key = `sezione-${+raw.slice(1) + 1}`; to = await resolve(b.btn_target, b); } }
+    else if (/^[cp]\d+$/.test(raw) && (k.courses || []).map(Number).includes(+raw.slice(1))) { key = `${raw[0] === 'c' ? 'corso' : 'prezzo'}-${raw.slice(1)}`; to = await coursePath(+raw.slice(1), raw[0] === 'p'); }
+    if (!to) throw new HttpError(404, 'Pagina non trovata.');
+    await db.query(`UPDATE landings SET clicks = jsonb_set(clicks, ARRAY[$2::text], to_jsonb(COALESCE((clicks->>$2)::int, 0) + 1)) WHERE id = $1`, [l.id, key]);
+    ctx.redirect(to, 302);
   });
   router.get('/l/:slug/prezzo', async (ctx) => {
     const l = await publishedLanding(ctx.params.slug);

@@ -31,14 +31,34 @@ export function registerCourseRoutes(router, { db, config }) {
       ${rows.map((c) => html`<tr><td><input type="number" name="pos_${c.id}" value="${c.position}" class="narrow-input" aria-label="Posizione"></td>
         <td><a href="/admin/corsi/${c.id}">${c.title}</a>${c.is_bundle ? ' (pacchetto)' : ''}${c.category ? html`<br><span class="small">${c.category}</span>` : ''}</td>
         <td>${STATUS.find(([v]) => v === c.status)[1]}</td><td>${c.sales_open ? 'aperte' : 'sospese'} · venduti ${c.sold}</td><td>${c.list_price_cents !== null ? euro(c.list_price_cents) : html`<span class="badge warn">da definire</span>`}</td>
-        <td>${c.students}</td><td><a class="btn btn-small btn-outline" href="/admin/corsi/${c.id}/contenuti">Moduli e lezioni</a></td></tr>`)}</tbody></table></div>
+        <td>${c.students}</td><td class="actions"><a class="btn btn-small btn-outline" href="/admin/corsi/${c.id}/contenuti">Moduli e lezioni</a>
+          <button class="btn btn-small btn-outline" form="qa-${c.id}" name="action" value="${c.status === 'published' ? 'draft' : 'publish'}">${c.status === 'published' ? 'Riporta in bozza' : 'Pubblica'}</button>
+          <button class="btn btn-small btn-outline" form="qa-${c.id}" name="action" value="${c.sales_open ? 'suspend' : 'reopen'}">${c.sales_open ? 'Sospendi vendite' : 'Riapri vendite'}</button></td></tr>`)}</tbody></table></div>
       <button class="btn btn-small btn-outline">Salva ordine</button></form>
+      ${rows.map((c) => html`<form id="qa-${c.id}" method="post" action="/admin/corsi/${c.id}/rapido" hidden>${csrfField(ctx)}</form>`)}
       <h2>Categorie</h2>
-      <ul class="list plain">${cats.map((c) => html`<li>${c.name} ${postButton(ctx, `/admin/categorie/${c.id}/elimina`, 'Elimina', { confirm: 'Eliminare la categoria? I corsi restano senza categoria.' })}</li>`)}</ul>
+      ${cats.length ? html`<form method="post" action="/admin/categorie/salva" class="form">${csrfField(ctx)}${cats.map((c) => html`<div class="grid3"><input type="number" class="narrow-input" name="pos_${c.id}" value="${c.position}" aria-label="Ordine"><input name="name_${c.id}" value="${c.name}" aria-label="Nome categoria">
+        <button class="btn btn-small btn-danger" form="delcat-${c.id}">Elimina</button></div>`)}<button class="btn btn-small btn-outline">Salva categorie</button></form>
+        ${cats.map((c) => html`<form id="delcat-${c.id}" method="post" action="/admin/categorie/${c.id}/elimina" data-confirm="Eliminare la categoria? I corsi restano senza categoria." hidden>${csrfField(ctx)}</form>`)}` : html`<p class="small">Nessuna categoria. Le categorie raggruppano i corsi nel catalogo pubblico.</p>`}
       <form method="post" action="/admin/categorie" class="form inline-form">${csrfField(ctx)}${input('name', 'Nuova categoria', '')}<button class="btn btn-small">Aggiungi</button></form>` }));
   });
 
   router.post('/admin/categorie', A, async (ctx) => { const n = str(ctx.body.name, 80); if (n) await db.query('INSERT INTO categories(name) VALUES ($1)', [n]); ctx.redirect('/admin/corsi'); });
+  router.post('/admin/categorie/salva', A, async (ctx) => {
+    for (const [k, v] of Object.entries(ctx.body)) {
+      const m = /^name_(\d+)$/.exec(k);
+      if (m && str(v, 80)) await db.query('UPDATE categories SET name = $2, position = COALESCE($3, position) WHERE id = $1', [+m[1], str(v, 80), int(ctx.body[`pos_${m[1]}`])]);
+    }
+    ctx.flashNext('Categorie aggiornate.'); ctx.redirect('/admin/corsi');
+  });
+  router.post('/admin/corsi/:id/rapido', A, async (ctx) => {
+    const id = idParam(ctx); const a = ctx.body.action;
+    const sql = { publish: `status = 'published'`, draft: `status = 'draft'`, suspend: 'sales_open = false', reopen: 'sales_open = true' }[a];
+    if (!sql) throw new HttpError(400, 'Azione non valida.');
+    await db.query(`UPDATE courses SET ${sql}, updated_at = now() WHERE id = $1`, [id]);
+    ctx.flashNext({ publish: 'Corso pubblicato.', draft: 'Corso riportato in bozza.', suspend: 'Vendite sospese (gli accessi esistenti restano attivi).', reopen: 'Vendite riaperte.' }[a]);
+    ctx.redirect('/admin/corsi');
+  });
   router.post('/admin/categorie/:id/elimina', A, async (ctx) => { await db.query('DELETE FROM categories WHERE id = $1', [idParam(ctx)]); ctx.redirect('/admin/corsi'); });
 
   router.post('/admin/corsi/ordine', A, async (ctx) => {
@@ -66,6 +86,7 @@ export function registerCourseRoutes(router, { db, config }) {
     const others = (await db.query('SELECT id, title FROM courses WHERE id <> $1 AND NOT is_bundle ORDER BY position', [id])).rows;
     const included = new Set((await db.query('SELECT course_id FROM bundle_items WHERE bundle_id = $1', [id])).rows.map((r) => r.course_id));
     const faq = [...(c.faq || []), {}, {}, {}];
+    const reviews = (await db.query('SELECT * FROM reviews WHERE course_id = $1 ORDER BY created_at DESC', [id])).rows;
     ctx.html(adminLayout(ctx, { title: c.title, body: html`<p><a href="/admin/corsi">← Corsi</a> · ${c.status === 'published' ? html`<a href="/corsi/${c.slug}" target="_blank">Vedi pagina pubblica ↗</a>` : 'non pubblicato'} · <a href="/admin/corsi/${id}/contenuti">Moduli e lezioni</a></p>
       <div class="btn-row">${postButton(ctx, `/admin/corsi/${id}/duplica`, 'Duplica corso')}${postButton(ctx, `/admin/corsi/${id}/elimina`, 'Elimina', { cls: 'btn btn-small btn-danger', confirm: 'Eliminare il corso? Operazione possibile solo se non ci sono ordini collegati. Accessi, moduli e lezioni del corso verranno eliminati.' })}</div>
       <form method="post" action="/admin/corsi/${id}" enctype="multipart/form-data" class="form">${csrfField(ctx)}
@@ -100,6 +121,12 @@ export function registerCourseRoutes(router, { db, config }) {
         ${select('certificate_mode', 'Rilascio attestato', CERT_MODES, c.certificate_mode)}</div>
         ${checkbox('sequential', 'Lezioni in ordine progressivo (ogni lezione si apre dopo aver completato la precedente)', c.sequential)}</fieldset>
       <button class="btn">Salva corso</button></form>
+      <h2 id="recensioni">Recensioni di questo corso</h2>
+      ${reviews.length ? html`<ul class="list plain">${reviews.map((r) => html`<li><strong>${r.author}</strong> – ${r.authorized ? '' : html`<span class="badge warn">non autorizzata</span> `}${r.published ? 'pubblicata' : 'non pubblicata'}<br>${r.body}<br>
+        ${postButton(ctx, `/admin/recensioni/${r.id}/pubblica`, r.published ? 'Nascondi' : 'Pubblica', { hidden: { back: `/admin/corsi/${id}#recensioni` } })} ${postButton(ctx, `/admin/recensioni/${r.id}/elimina`, 'Elimina', { cls: 'btn btn-small btn-danger', confirm: 'Eliminare la recensione?', hidden: { back: `/admin/corsi/${id}#recensioni` } })}</li>`)}</ul>` : html`<p class="small">Nessuna recensione per questo corso.</p>`}
+      <form method="post" action="/admin/recensioni" class="form">${csrfField(ctx)}<input type="hidden" name="course_id" value="${id}"><input type="hidden" name="back" value="/admin/corsi/${id}#recensioni">
+        ${input('author', 'Autrice', '', { required: true })}${textarea('body', 'Testo', '', { rows: 3 })}
+        ${checkbox('authorized', 'Ho l\'autorizzazione alla pubblicazione', false)}${checkbox('published', 'Pubblica', false)}<button class="btn btn-small">Aggiungi recensione</button></form>
       <p class="small">Ultima modifica: ${dateIt(c.updated_at, true)}</p>` }));
   });
 
@@ -250,6 +277,8 @@ export function registerCourseRoutes(router, { db, config }) {
   });
 
   // ---- Recensioni ----
+  const back = (ctx) => (/^\/admin\/[\w/#-]*$/.test(String(ctx.body.back || '')) ? ctx.body.back : '/admin/recensioni');
+
   router.get('/admin/recensioni', A, async (ctx) => {
     const rows = (await db.query('SELECT r.*, c.title FROM reviews r LEFT JOIN courses c ON c.id = r.course_id ORDER BY r.created_at DESC')).rows;
     const courses = (await db.query('SELECT id, title FROM courses ORDER BY position')).rows;
@@ -263,8 +292,8 @@ export function registerCourseRoutes(router, { db, config }) {
   router.post('/admin/recensioni', A, async (ctx) => {
     const b = ctx.body;
     if (str(b.author) && str(b.body)) await db.query('INSERT INTO reviews(course_id, author, body, authorized, published) VALUES ($1,$2,$3,$4,$5)', [int(b.course_id), str(b.author, 100), str(b.body, 3000), b.authorized === '1', b.published === '1' && b.authorized === '1']);
-    ctx.redirect('/admin/recensioni');
+    ctx.redirect(back(ctx));
   });
-  router.post('/admin/recensioni/:id/pubblica', A, async (ctx) => { await db.query('UPDATE reviews SET published = NOT published AND authorized WHERE id = $1', [idParam(ctx)]); ctx.redirect('/admin/recensioni'); });
-  router.post('/admin/recensioni/:id/elimina', A, async (ctx) => { await db.query('DELETE FROM reviews WHERE id = $1', [idParam(ctx)]); ctx.redirect('/admin/recensioni'); });
+  router.post('/admin/recensioni/:id/pubblica', A, async (ctx) => { await db.query('UPDATE reviews SET published = NOT published AND authorized WHERE id = $1', [idParam(ctx)]); ctx.redirect(back(ctx)); });
+  router.post('/admin/recensioni/:id/elimina', A, async (ctx) => { await db.query('DELETE FROM reviews WHERE id = $1', [idParam(ctx)]); ctx.redirect(back(ctx)); });
 }

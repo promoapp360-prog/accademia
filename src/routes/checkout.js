@@ -11,14 +11,14 @@ import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 const TOKEN_RE = /^[\w-]{30,60}$/;
 
 export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
-  const providers = () => availableProviders(config);
+  const providers = (ctx) => availableProviders(config, ctx.settings);
   const page = (ctx, title, body, status = 200) => ctx.html(layout(ctx, { title, noindex: true, body: html`<section class="wrap narrow block">${body}</section>` }), status);
   const loginFirst = (ctx) => { ctx.redirect('/accedi?next=' + encodeURIComponent(ctx.url.pathname)); return false; };
 
   async function onlineCourse(ctx) {
     const c = (await db.query(`SELECT id, slug, title, sales_open, sale_mode, status, list_price_cents, offer_price_cents, offer_ends_at, price_note FROM courses WHERE slug = $1 AND status = 'published'`, [ctx.params.slug])).rows[0];
     if (!c) throw new HttpError(404, 'Corso non disponibile.');
-    if (c.sale_mode !== 'online' || !c.sales_open || !providers().length) throw new HttpError(404, 'L\'acquisto online non è disponibile per questo corso.');
+    if (c.sale_mode !== 'online' || !c.sales_open || !providers(ctx).length) throw new HttpError(404, 'L\'acquisto online non è disponibile per questo corso.');
     return c;
   }
 
@@ -32,13 +32,13 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     if (!(await isPriceUnlocked(db, ctx, c.id))) return ctx.redirect(`/corsi/${c.slug}/prezzo`);
     const price = priceOf(c);
     if (price === null || price === undefined) throw new HttpError(404, 'Il prezzo di questo corso non è ancora definito.');
-    const sim = providers().includes('simulazione');
+    const sim = providers(ctx).includes('simulazione');
     page(ctx, `Acquista – ${c.title}`, html`<p><a href="/corsi/${c.slug}/prezzo">← Torna al prezzo</a></p><h1>Acquista</h1><p class="lead">${c.title}</p>
       ${sim ? html`<div class="flash flash-err">Modalità di prova attiva: puoi usare la simulazione, nessun addebito reale.</div>` : ''}
       <div class="price-box"><p class="price-label">Totale</p><p class="price"><strong>${euro(price)}</strong></p>${c.price_note ? html`<p class="small">${c.price_note}</p>` : ''}</div>
       <form method="post" action="/acquista/${c.slug}" class="form">${csrfField(ctx)}
         <div class="field"><label for="f-code">Codice sconto (facoltativo)</label><input id="f-code" name="discount_code" autocomplete="off"></div>
-        <fieldset><legend>Metodo di pagamento</legend>${providers().map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
+        <fieldset><legend>Metodo di pagamento</legend>${providers(ctx).map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
         <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto i <a href="/termini" target="_blank">termini e condizioni di vendita</a>. <span class="req">*</span></label></div>
         <button class="btn">Procedi al pagamento</button></form>
       <p class="small">Il corso viene attivato automaticamente nella tua area allieve appena il pagamento è confermato.</p>`);
@@ -50,7 +50,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     if (!rateLimit('checkout:' + ctx.user.id, 15, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
     const c = await onlineCourse(ctx);
     if (!(await isPriceUnlocked(db, ctx, c.id))) return ctx.redirect(`/corsi/${c.slug}/prezzo`);
-    const provider = providers().includes(ctx.body.provider) ? ctx.body.provider : null;
+    const provider = providers(ctx).includes(ctx.body.provider) ? ctx.body.provider : null;
     if (!provider) { ctx.flashNext('Scegli un metodo di pagamento.', 'err'); return ctx.redirect(`/acquista/${c.slug}`); }
     if (ctx.body.terms !== '1') { ctx.flashNext('Per procedere è necessario accettare i termini di vendita.', 'err'); return ctx.redirect(`/acquista/${c.slug}`); }
     if ((await db.query(`SELECT 1 FROM enrollments e WHERE e.user_id = $1 AND e.course_id = $2 AND e.revoked_at IS NULL AND (e.expires_at IS NULL OR e.expires_at > now())`, [ctx.user.id, c.id])).rows.length) {
@@ -129,6 +129,13 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
         await db.query(`UPDATE orders SET provider = 'paypal', method = 'paypal', provider_session = $2, simulated = false WHERE id = $1`, [o.id, p.id]);
         return ctx.redirect(p.url);
       }
+      if (provider === 'bonifico') {
+        await db.query(`UPDATE orders SET provider = 'bonifico', method = 'bonifico', simulated = false WHERE id = $1`, [o.id]);
+        if (!o.provider || o.provider !== 'bonifico') {
+          await notifyAdmin(db, config, ctx.settings, { kind: 'sale', what: 'ordine con bonifico in attesa', who: `${ctx.user.first_name} ${ctx.user.last_name}`, course: o.title, link: `${site}/admin/vendite/${o.id}` });
+        }
+        return ctx.redirect(`/paga/${token}/bonifico`);
+      }
       if (provider === 'simulazione') {
         await db.query(`UPDATE orders SET provider = 'simulazione', method = 'simulazione', simulated = true WHERE id = $1`, [o.id]);
         return ctx.redirect(`/paga/${token}/simulazione`);
@@ -150,7 +157,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
       return page(ctx, 'Pagamento completato', html`<h1>Pagamento completato</h1><p>L'ordine per <strong>${o.title}</strong> risulta pagato.${o.simulated ? ' (simulazione)' : ''}</p><p><a class="btn" href="/area">Vai ai tuoi corsi</a></p>`);
     }
     if (o.status === 'cancelled') throw new HttpError(400, 'Questo ordine è stato annullato.');
-    const list = providers();
+    const list = providers(ctx);
     page(ctx, 'Pagamento', html`<h1>Pagamento</h1><p class="lead">${o.title}</p>
       ${ctx.query.annullato ? html`<div class="flash flash-err">Pagamento annullato: nessun addebito. Puoi riprovare quando vuoi.</div>` : ''}
       <div class="price-box"><p class="price-label">Importo da pagare</p><p class="price"><strong>${euro(due)}</strong></p>${o.discount_note ? html`<p class="small">${o.discount_note}</p>` : ''}</div>
@@ -164,7 +171,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     if (ctx.user.role !== 'student') throw new HttpError(403, 'Per pagare accedi con un account allieva.');
     if (!rateLimit('checkout:' + ctx.user.id, 15, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
     if (ctx.body.terms !== '1') { ctx.flashNext('Per procedere è necessario accettare i termini di vendita.', 'err'); return ctx.redirect(`/paga/${ctx.params.token}`); }
-    const provider = providers().includes(ctx.body.provider) ? ctx.body.provider : null;
+    const provider = providers(ctx).includes(ctx.body.provider) ? ctx.body.provider : null;
     if (!provider) throw new HttpError(400, 'Metodo di pagamento non disponibile.');
     return startPayment(ctx, ctx.params.token, provider);
   });
@@ -214,6 +221,22 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
       return resultPage(ctx, false, o, 'Non è stato possibile verificare il pagamento. Se l\'addebito risulta effettuato, contatta l\'Academy: lo verificheremo manualmente.');
     }
     throw new HttpError(400, 'Esito di pagamento non valido.');
+  });
+
+  // ---- Bonifico: istruzioni; l'ordine resta in attesa finché l'Academy registra l'incasso ----
+  router.get('/paga/:token/bonifico', async (ctx) => {
+    if (!ctx.user) return loginFirst(ctx);
+    const o = await orderByToken(ctx);
+    const bk = ctx.settings.bank || {};
+    const due = Math.max(0, o.agreed_price_cents - o.received);
+    if (o.status === 'paid' || due === 0) return ctx.redirect(`/paga/${ctx.params.token}`);
+    page(ctx, 'Pagamento con bonifico', html`<h1>Pagamento con bonifico</h1><p class="lead">${o.title}</p>
+      <dl class="dl"><dt>Importo</dt><dd><strong>${euro(due)}</strong></dd>${bk.holder ? html`<dt>Intestatario</dt><dd>${bk.holder}</dd>` : ''}
+        <dt>IBAN</dt><dd><input class="copy" readonly value="${String(bk.iban || '').replace(/\s/g, '').toUpperCase()}" aria-label="IBAN"></dd>${bk.bank_name ? html`<dt>Banca</dt><dd>${bk.bank_name}</dd>` : ''}
+        <dt>Causale</dt><dd><input class="copy" readonly value="${`Ordine ${o.id} - ${o.title}`.slice(0, 120)}" aria-label="Causale"></dd></dl>
+      ${bk.instructions ? html`<p>${bk.instructions}</p>` : ''}
+      <p>Il corso verrà attivato nella tua area allieve appena l'Academy riceverà il bonifico. Puoi chiudere questa pagina: ritrovi queste indicazioni nel link del tuo ordine.</p>
+      <p><a class="btn btn-outline" href="/area">Vai alla tua area</a></p>`);
   });
 
   // ---- Simulatore (solo prove, mai in produzione) ----

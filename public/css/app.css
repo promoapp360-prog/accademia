@@ -263,3 +263,28 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 .lesson-images { display: grid; gap: .8rem; margin: 1rem 0; }
 .lesson-images img { width: 100%; border-radius: var(--radius); }
 .lesson-images figcaption { font-size: .85rem; color: var(--muted); }
+.home-poster-ctas { padding: 1rem; }
+.edit-box { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem 1rem; margin: 1rem 0; }
+.edit-box summary { cursor: pointer; font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.week { display: grid; gap: .5rem; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .week { grid-template-columns: repeat(7, 1fr); } }
+.week-day { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: .5rem; min-height: 120px; }
+.week-day.today { border-color: var(--pink-dark); }
+.week-day h3 { font-size: .9rem; margin: 0 0 .4rem; text-transform: capitalize; }
+.cal-item { display: block; font-size: .82rem; padding: .3rem .4rem; border-radius: 8px; margin-bottom: .3rem; text-decoration: none; color: var(--ink); background: var(--pink-soft); }
+.cal-item.pending { background: #fff3cd; } .cal-item.cancelled { background: #eee; text-decoration: line-through; color: var(--muted); } .cal-item.done { background: #e7f5ee; }
+.cal-free { font-size: .75rem; color: var(--muted); }
+.copy-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.lp-deadline { display: inline-block; background: var(--pink); color: var(--black); border-radius: 999px; padding: .3rem 1rem; font-weight: 600; }
+.lp-block { display: grid; gap: 1rem; align-items: center; }
+.lp-block-img { width: 100%; border-radius: var(--radius); object-fit: cover; }
+@media (min-width: 760px) {
+  .lp-block-img-left, .lp-block-img-right { grid-template-columns: 1fr 1fr; }
+  .lp-block-img-right .lp-block-img { order: 2; }
+}
+.lp-block-full .lp-block-img { max-height: 520px; }
+.lp-videos { display: grid; gap: 1rem; }
+.lp-video h3 { margin: 0 0 .4rem; }
+.block-editor { border: 1px dashed var(--pink-dark); border-radius: var(--radius); padding: .8rem 1rem; display: grid; gap: .7rem; background: #fffafb; }
+.block-editor h3 { margin: 0; font-size: 1rem; }

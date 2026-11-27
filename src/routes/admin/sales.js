@@ -19,25 +19,44 @@ export function registerSalesRoutes(router, { db, config }) {
   const A = requireAdmin;
 
   router.get('/admin/vendite', A, async (ctx) => {
-    const st = Object.keys(ORDER_STATUS).includes(ctx.query.stato) ? ctx.query.stato : null;
+    const q = ctx.query; const where = []; const params = [];
+    const add = (sql, v) => { params.push(v); where.push(sql.replace('?', `$${params.length}`)); };
+    const st = Object.keys(ORDER_STATUS).includes(q.stato) ? q.stato : null;
+    if (st) add('o.status = ?', st);
+    if (int(q.corso)) add('o.course_id = ?', int(q.corso));
+    if (METHODS.some(([v]) => v === q.metodo) || ['simulazione'].includes(q.metodo)) add('o.method = ?', q.metodo);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.dal || '')) { const [y, m, d] = q.dal.split('-').map(Number); add('o.created_at >= ?', romeToUtc(y, m, d, 0, 0)); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.al || '')) { const [y, m, d] = q.al.split('-').map(Number); add('o.created_at < ?', new Date(romeToUtc(y, m, d, 0, 0).getTime() + 86400000)); }
+    if (str(q.q, 100)) add(`(lower(COALESCE(ct.first_name,'') || ' ' || COALESCE(ct.last_name,'') || ' ' || COALESCE(ct.email,'') || ' ' || COALESCE(u.email,'')) LIKE ?)`, `%${str(q.q, 100).toLowerCase()}%`);
+    if (q.simulati !== '1') where.push('NOT o.simulated');
     const rows = (await db.query(`SELECT o.*, c.title, ct.first_name, ct.last_name, u.email AS user_email,
         COALESCE((SELECT sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END) FROM payments p WHERE p.order_id = o.id),0)::int AS received
       FROM orders o JOIN courses c ON c.id = o.course_id LEFT JOIN contacts ct ON ct.id = o.contact_id LEFT JOIN users u ON u.id = o.user_id
-      ${st ? 'WHERE o.status = $1' : ''} ORDER BY o.created_at DESC LIMIT 300`, st ? [st] : [])).rows;
-    if (ctx.query.export === '1') {
-      for (const r of rows) { r.cliente = `${r.first_name || ''} ${r.last_name || ''}`.trim() || r.user_email; r.prezzo = (r.agreed_price_cents / 100).toFixed(2); r.incassato = (r.received / 100).toFixed(2); r.stato = ORDER_STATUS[r.status]; }
-      return ctx.send(toCsv(rows, [['id', 'Ordine'], ['created_at', 'Data'], ['cliente', 'Cliente'], ['title', 'Corso'], ['prezzo', 'Prezzo concordato'], ['incassato', 'Incassato'], ['method', 'Metodo'], ['stato', 'Stato']]),
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY o.created_at DESC LIMIT 500`, params)).rows;
+    if (q.export === '1') {
+      for (const r of rows) { r.cliente = `${r.first_name || ''} ${r.last_name || ''}`.trim() || r.user_email; r.listino = r.list_price_cents === null ? '' : (r.list_price_cents / 100).toFixed(2); r.prezzo = (r.agreed_price_cents / 100).toFixed(2); r.incassato = (r.received / 100).toFixed(2); r.residuo = (Math.max(0, r.agreed_price_cents - r.received) / 100).toFixed(2); r.stato = ORDER_STATUS[r.status]; }
+      return ctx.send(toCsv(rows, [['id', 'Ordine'], ['created_at', 'Data'], ['cliente', 'Cliente'], ['title', 'Corso'], ['listino', 'Listino'], ['prezzo', 'Prezzo concordato'], ['discount_note', 'Sconto'], ['incassato', 'Incassato'], ['residuo', 'Residuo'], ['method', 'Metodo'], ['stato', 'Stato']]),
         { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="ordini.csv"' });
     }
+    const courses = (await db.query('SELECT id, title FROM courses ORDER BY position')).rows;
+    const tot = rows.reduce((a, o) => ({ agreed: a.agreed + (o.status === 'cancelled' ? 0 : o.agreed_price_cents), received: a.received + o.received }), { agreed: 0, received: 0 });
+    const exportQs = new URLSearchParams({ ...q, export: '1' });
+    const sel = (name, label, opts, val) => html`<select name="${name}" aria-label="${label}"><option value="">${label}</option>${opts.map(([v, l]) => html`<option value="${v}" ${String(v) === String(val ?? '') ? raw('selected') : ''}>${l}</option>`)}</select>`;
     ctx.html(adminLayout(ctx, { title: 'Vendite', body: html`
       <p class="help">Registro interno di ordini e incassi. Non è un sistema di fatturazione elettronica.
-      ${config.payments.stripe || config.payments.paypal ? ' Pagamenti online attivi: gli ordini pagati online attivano il corso in automatico.' : ' Pagamenti online non attivi: gli incassi si registrano manualmente.'}
+      ${config.payments.stripe || config.payments.paypal ? ' Pagamenti online attivi: gli ordini pagati online attivano il corso in automatico.' : ' Pagamenti online non configurati: gli incassi si registrano manualmente.'}
       ${config.payments.simulation ? html` <strong>Simulatore di pagamento attivo</strong>: gli ordini simulati sono marcati e non contano negli incassi.` : ''}</p>
-      <div class="btn-row"><a class="btn btn-small" href="/admin/vendite/nuovo">+ Nuovo ordine</a><a class="btn btn-small btn-outline" href="?${new URLSearchParams({ ...(st ? { stato: st } : {}), export: '1' })}">Esporta CSV</a></div>
-      <form class="filters" method="get"><select name="stato" aria-label="Stato"><option value="">Tutti gli stati</option>${Object.entries(ORDER_STATUS).map(([k, v]) => html`<option value="${k}" ${k === st ? raw('selected') : ''}>${v}</option>`)}</select><button class="btn btn-small">Filtra</button></form>
-      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Data</th><th>Cliente</th><th>Corso</th><th>Concordato</th><th>Incassato</th><th>Residuo</th><th>Stato</th></tr></thead><tbody>
+      <div class="btn-row"><a class="btn btn-small" href="/admin/vendite/nuovo">+ Nuovo ordine</a><a class="btn btn-small btn-outline" href="?${exportQs}">Esporta CSV (con i filtri)</a></div>
+      <form class="filters" method="get"><input name="q" value="${q.q || ''}" placeholder="Cerca cliente o email" aria-label="Cerca">
+        ${sel('stato', 'Tutti gli stati', Object.entries(ORDER_STATUS), st)}${sel('corso', 'Tutti i corsi', courses.map((c) => [c.id, c.title]), q.corso)}
+        ${sel('metodo', 'Tutti i metodi', [...METHODS, ...(config.payments.simulation ? [['simulazione', 'Simulazione']] : [])], q.metodo)}
+        <label class="inline-check">Dal <input type="date" name="dal" value="${q.dal || ''}"></label><label class="inline-check">Al <input type="date" name="al" value="${q.al || ''}"></label>
+        ${config.payments.simulation ? html`<label class="inline-check"><input type="checkbox" name="simulati" value="1" ${q.simulati === '1' ? raw('checked') : ''}> Mostra simulati</label>` : ''}
+        <button class="btn btn-small">Filtra</button></form>
+      <p class="small">${rows.length} ordini · concordato ${euro(tot.agreed)} · incassato ${euro(tot.received)} · residuo ${euro(Math.max(0, tot.agreed - tot.received))}</p>
+      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Data</th><th>Cliente</th><th>Corso</th><th>Concordato</th><th>Incassato</th><th>Residuo</th><th>Metodo</th><th>Stato</th></tr></thead><tbody>
       ${rows.map((o) => html`<tr><td><a href="/admin/vendite/${o.id}">${o.id}</a></td><td>${dateIt(o.created_at)}</td><td>${o.first_name ? `${o.first_name} ${o.last_name}` : o.user_email || '—'}</td><td>${o.title}</td>
-        <td>${euro(o.agreed_price_cents)}</td><td>${euro(o.received)}</td><td>${euro(Math.max(0, o.agreed_price_cents - o.received))}</td><td>${ORDER_STATUS[o.status]}${o.access_granted_at ? ' · accesso attivo' : ''}${o.simulated ? html` <span class="badge warn">SIMULATO</span>` : ''}${o.source === 'online' ? html` <span class="badge">online</span>` : ''}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun ordine.</p>`}` }));
+        <td>${euro(o.agreed_price_cents)}</td><td>${euro(o.received)}</td><td>${euro(Math.max(0, o.agreed_price_cents - o.received))}</td><td>${o.method}</td><td>${ORDER_STATUS[o.status]}${o.access_granted_at ? ' · accesso attivo' : ''}${o.simulated ? html` <span class="badge warn">SIMULATO</span>` : ''}${o.source === 'online' ? html` <span class="badge">online</span>` : ''}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun ordine con questi filtri.</p>`}` }));
   });
 
   router.get('/admin/vendite/nuovo', A, async (ctx) => {
@@ -149,6 +168,11 @@ export function registerSalesRoutes(router, { db, config }) {
       ${o.notes ? html`<p>${o.notes}</p>` : ''}
       ${!o.access_granted_at && o.status === 'paid' && o.user_id ? postButton(ctx, `/admin/vendite/${id}/attiva`, 'Attiva accesso al corso', { cls: 'btn', confirm: 'Attivare l\'accesso al corso per questa allieva?' }) : ''}
       ${!o.access_granted_at && o.status !== 'paid' ? html`<p class="help">L'accesso si attiva solo a pagamento confermato (stato “Pagato”). Per un'assegnazione gratuita usa la scheda dell'allieva.</p>` : ''}
+      ${o.status !== 'cancelled' ? html`<details class="edit-box"><summary>Modifica ordine</summary>
+        <form method="post" action="/admin/vendite/${id}/modifica" class="form">${csrfField(ctx)}<div class="grid2">
+          ${money('agreed_price', 'Prezzo concordato', o.agreed_price_cents)}${input('discount_note', 'Sconto / offerta applicata', o.discount_note)}
+          ${select('method', 'Metodo di pagamento', METHODS.some(([v]) => v === o.method) ? METHODS : [[o.method, o.method], ...METHODS], o.method)}${input('payment_link', 'Link di pagamento esterno (facoltativo)', o.payment_link, { type: 'url' })}</div>
+          ${textarea('notes', 'Note', o.notes)}<button class="btn btn-small">Salva modifiche</button></form></details>` : ''}
       <h2>Movimenti</h2>${pays.length ? html`<ul class="list plain">${pays.map((p) => html`<li>${dateIt(p.recorded_at, true)} – ${p.kind === 'payment' ? 'Incasso' : 'Rimborso'} ${euro(p.amount_cents)} ${p.method ? `(${p.method})` : ''} ${p.note}</li>`)}</ul>` : html`<p class="small">Nessun movimento registrato.</p>`}
       <form method="post" action="/admin/vendite/${id}/movimento" class="form inline-form">${csrfField(ctx)}
         ${select('kind', 'Tipo', [['payment', 'Incasso ricevuto'], ['refund', 'Rimborso effettuato']], 'payment')}${money('amount', 'Importo *', null, ' ')}
@@ -162,13 +186,38 @@ export function registerSalesRoutes(router, { db, config }) {
     await db.query(`UPDATE orders SET checkout_token = COALESCE(checkout_token, $2) WHERE id = $1 AND status NOT IN ('paid','cancelled')`, [id, randomToken(32)]);
     ctx.flashNext('Link di pagamento generato.'); ctx.redirect(`/admin/vendite/${id}`);
   });
+  router.post('/admin/vendite/:id/modifica', A, async (ctx) => {
+    const id = idParam(ctx); const b = ctx.body;
+    const price = parseEuroToCents(b.agreed_price);
+    if (price === null || Number.isNaN(price)) { ctx.flashNext('Prezzo concordato non valido.', 'err'); return ctx.redirect(`/admin/vendite/${id}`); }
+    const link = str(b.payment_link, 500);
+    if (link && !/^https:\/\//.test(link)) { ctx.flashNext('Il link di pagamento deve iniziare con https://', 'err'); return ctx.redirect(`/admin/vendite/${id}`); }
+    const r = await db.query(`UPDATE orders SET agreed_price_cents = $2, discount_note = $3, method = $4, payment_link = $5, notes = $6, updated_at = now() WHERE id = $1 AND status <> 'cancelled'`,
+      [id, price, str(b.discount_note, 300), str(b.method, 40) || 'altro', link, str(b.notes, 2000)]);
+    if (!r.rowCount) throw new HttpError(404, 'Ordine non trovato o annullato.');
+    await recomputeOrder(db, id);
+    const o = (await db.query('SELECT contact_id FROM orders WHERE id = $1', [id])).rows[0];
+    if (o.contact_id) await db.query(`INSERT INTO contact_events(contact_id, kind, message) VALUES ($1,'order',$2)`, [o.contact_id, `Ordine #${id} modificato (prezzo concordato ${euro(price)})`]);
+    ctx.flashNext('Ordine aggiornato.'); ctx.redirect(`/admin/vendite/${id}`);
+  });
   router.post('/admin/vendite/:id/movimento', A, async (ctx) => {
     const id = idParam(ctx); const amount = parseEuroToCents(ctx.body.amount);
     if (!amount || Number.isNaN(amount)) { ctx.flashNext('Importo non valido.', 'err'); return ctx.redirect(`/admin/vendite/${id}`); }
     await db.query('INSERT INTO payments(order_id, kind, amount_cents, method, note) VALUES ($1,$2,$3,$4,$5)',
       [id, ctx.body.kind === 'refund' ? 'refund' : 'payment', amount, str(ctx.body.method, 40), str(ctx.body.note, 300)]);
-    await recomputeOrder(db, id);
-    ctx.flashNext('Movimento registrato.');
+    const status = await recomputeOrder(db, id);
+    let msg = 'Movimento registrato.';
+    const o = (await db.query('SELECT o.*, c.title, c.access_days, u.email, u.first_name FROM orders o JOIN courses c ON c.id = o.course_id LEFT JOIN users u ON u.id = o.user_id WHERE o.id = $1', [id])).rows[0];
+    // ordini nati online (es. bonifico): l'allieva si aspetta l'attivazione automatica a pagamento ricevuto
+    if (status === 'paid' && o.source === 'online' && o.user_id && !o.access_granted_at) {
+      await db.tx(async (c) => {
+        await grantAccess(c, { userId: o.user_id, courseId: o.course_id, source: 'purchase', orderId: id, accessDays: o.access_days });
+        await c.query('UPDATE orders SET access_granted_at = now() WHERE id = $1', [id]);
+      });
+      await sendTemplate(db, config, ctx.settings, o.email, 'purchase', { name: o.first_name, course: o.title, amount: euro(o.agreed_price_cents), simulated: false });
+      msg = 'Pagamento registrato: ordine saldato e corso attivato per l\'allieva.';
+    }
+    ctx.flashNext(msg);
     ctx.redirect(`/admin/vendite/${id}`);
   });
   router.post('/admin/vendite/:id/attiva', A, async (ctx) => {
@@ -189,6 +238,72 @@ export function registerSalesRoutes(router, { db, config }) {
   });
 
   // ---- Call ----
+  // Calendario settimanale (lun-dom) delle call
+  router.get('/admin/call/calendario', A, async (ctx) => {
+    const { romeParts } = await import('../../services/booking.js');
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(ctx.query.da || '') ? ctx.query.da : romeParts(new Date()).iso;
+    const [y, m, d] = base.split('-').map(Number);
+    const ref = romeToUtc(y, m, d, 12, 0);
+    const wd = romeParts(ref).weekday; const shift = wd === 0 ? 6 : wd - 1; // lunedì
+    const monday = new Date(ref.getTime() - shift * 86400000);
+    const days = Array.from({ length: 7 }, (_, i) => romeParts(new Date(monday.getTime() + i * 86400000)));
+    const from = romeToUtc(days[0].y, days[0].m, days[0].d, 0, 0); const to = romeToUtc(days[6].y, days[6].m, days[6].d, 23, 59);
+    const rows = (await db.query(`SELECT b.*, c.first_name, c.last_name FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.starts_at >= $1 AND b.starts_at <= $2 ORDER BY b.starts_at`, [from, to])).rows;
+    const free = ctx.settings.booking.enabled ? (await availableSlots(db, ctx.settings.booking)) : [];
+    const blackout = new Set((await db.query(`SELECT to_char(day,'YYYY-MM-DD') AS d FROM blackout_days`)).rows.map((r) => r.d));
+    const today = romeParts(new Date()).iso;
+    const t = (dt) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(dt));
+    const dayLabel = (p) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'short' }).format(romeToUtc(p.y, p.m, p.d, 12, 0));
+    const isoShift = (n) => romeParts(new Date(monday.getTime() + n * 86400000)).iso;
+    ctx.html(adminLayout(ctx, { title: 'Calendario call', body: html`
+      <div class="btn-row"><a class="btn btn-small btn-outline" href="?da=${isoShift(-7)}">← Settimana precedente</a><a class="btn btn-small btn-outline" href="?">Oggi</a><a class="btn btn-small btn-outline" href="?da=${isoShift(7)}">Settimana successiva →</a>
+        <a class="btn btn-small" href="/admin/call/nuova">+ Fissa una call</a><a class="btn btn-small btn-outline" href="/admin/call">Elenco e impostazioni</a></div>
+      <div class="week">${days.map((p) => {
+    const items = rows.filter((r) => romeParts(new Date(r.starts_at)).iso === p.iso);
+    const nFree = (free.find((f) => f.iso === p.iso)?.slots || []).length;
+    return html`<section class="week-day ${p.iso === today ? 'today' : ''}"><h3>${dayLabel(p)}</h3>
+          ${blackout.has(p.iso) ? html`<p class="cal-free">Giorno non disponibile</p>` : ''}
+          ${items.map((r) => html`<a class="cal-item ${r.status}" href="/admin/call/${r.id}">${t(r.starts_at)}–${t(r.ends_at)} ${r.first_name ? `${r.first_name} ${r.last_name}` : 'Senza contatto'}<br><span class="small">${BOOKING_STATUS[r.status]}</span></a>`)}
+          ${nFree ? html`<p class="cal-free">${nFree} orari liberi online</p>` : ''}</section>`;
+  })}</div>
+      <p class="help">Giallo: da confermare · Rosa: confermata · Verde: effettuata · Barrata: annullata.</p>` }));
+  });
+
+  // Call fissata direttamente da Mariangela (anche fuori dalle disponibilità online, mai sovrapposta)
+  router.get('/admin/call/nuova', A, async (ctx) => {
+    const cid = int(ctx.query.contatto);
+    const contacts = cid ? (await db.query('SELECT id, first_name, last_name, email FROM contacts WHERE id = $1', [cid])).rows : (await db.query('SELECT id, first_name, last_name, email FROM contacts ORDER BY created_at DESC LIMIT 500')).rows;
+    const courses = (await db.query('SELECT id, title FROM courses ORDER BY position')).rows;
+    const b = ctx.settings.booking;
+    ctx.html(adminLayout(ctx, { title: 'Fissa una call', body: html`<p><a href="/admin/call/calendario">← Calendario</a></p>
+      ${contacts.length ? html`<form method="post" action="/admin/call/nuova" class="form">${csrfField(ctx)}
+        ${select('contact_id', 'Contatto', contacts.map((c) => [c.id, `${c.first_name} ${c.last_name}${c.email ? ` (${c.email})` : ''}`]), cid)}
+        ${select('course_id', 'Corso di interesse', [['', '—'], ...courses.map((c) => [c.id, c.title])], '')}
+        <div class="grid2">${input('starts_at', 'Data e ora (ora italiana)', '', { type: 'datetime-local', required: true })}${input('minutes', 'Durata (minuti)', b.slot_minutes || 30, { type: 'number', attrs: 'min="10" max="240"' })}</div>
+        ${input('mode', 'Modalità o link videochiamata', 'telefono')}${textarea('notes', 'Note', '')}
+        ${checkbox('notify', 'Invia email di conferma al contatto (se le email sono attive)', true)}
+        <button class="btn">Fissa la call</button></form>` : html`<p class="empty">Nessun contatto: crealo prima nel CRM.</p>`}` }));
+  });
+  router.post('/admin/call/nuova', A, async (ctx) => {
+    const b = ctx.body; const cid = int(b.contact_id);
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(b.starts_at || '');
+    const minutes = Math.min(240, Math.max(10, int(b.minutes) || 30));
+    const contact = cid ? (await db.query('SELECT id, first_name, email FROM contacts WHERE id = $1', [cid])).rows[0] : null;
+    if (!contact || !m) { ctx.flashNext('Seleziona il contatto e indica data e ora.', 'err'); return ctx.redirect('/admin/call/nuova' + (cid ? `?contatto=${cid}` : '')); }
+    const start = romeToUtc(+m[1], +m[2], +m[3], +m[4], +m[5]); const end = new Date(start.getTime() + minutes * 60000);
+    let id;
+    try {
+      id = (await db.query(`INSERT INTO bookings(contact_id, course_id, starts_at, ends_at, status, mode, notes) VALUES ($1,$2,$3,$4,'confirmed',$5,$6) RETURNING id`,
+        [cid, int(b.course_id), start, end, str(b.mode, 300) || 'telefono', str(b.notes, 3000)])).rows[0].id;
+    } catch (e) {
+      if (e.code === '23P01') { ctx.flashNext('In quell\'orario c\'è già un\'altra call.', 'err'); return ctx.redirect(`/admin/call/nuova?contatto=${cid}`); }
+      throw e;
+    }
+    await db.query(`INSERT INTO contact_events(contact_id, kind, course_id, message, data) VALUES ($1,'call_booked',$2,'Call fissata dal gestionale',$3)`, [cid, int(b.course_id), { booking_id: id }]);
+    if (b.notify === '1' && contact.email) await sendTemplate(db, config, ctx.settings, contact.email, 'callRequested', { name: contact.first_name, when: dateIt(start, true), confirmed: true });
+    ctx.flashNext('Call fissata.'); ctx.redirect(`/admin/call/${id}`);
+  });
+
   router.get('/admin/call', A, async (ctx) => {
     const b = ctx.settings.booking;
     const past = ctx.query.passate === '1';
@@ -199,6 +314,7 @@ export function registerSalesRoutes(router, { db, config }) {
     const free = b.enabled ? (await availableSlots(db, b)).reduce((n, d) => n + d.slots.length, 0) : 0;
     ctx.html(adminLayout(ctx, { title: 'Call gratuite', body: html`
       <p>${b.enabled ? `Prenotazioni online attive · ${free} slot liberi nei prossimi ${b.days_ahead} giorni.` : 'Prenotazioni online disattivate: attivale dopo aver impostato le disponibilità.'}</p>
+      <div class="btn-row"><a class="btn btn-small" href="/admin/call/calendario">Calendario settimanale</a><a class="btn btn-small btn-outline" href="/admin/call/nuova">+ Fissa una call</a></div>
       <p><a href="?">Prossime</a> · <a href="?passate=1">Passate</a></p>
       ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Quando</th><th>Contatto</th><th>Corso</th><th>Modalità</th><th>Stato</th></tr></thead><tbody>
       ${rows.map((r) => html`<tr><td><a href="/admin/call/${r.id}">${dateIt(r.starts_at, true)}</a></td><td>${r.contact_id ? html`<a href="/admin/crm/${r.contact_id}">${r.first_name} ${r.last_name}</a><br><span class="small">${r.phone}</span>` : '—'}</td>
