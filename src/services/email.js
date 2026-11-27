@@ -42,6 +42,8 @@ export const templates = {
     body: `Ciao ${name},\n\n${status === 'cancelled' ? `la call prevista per ${when} è stata annullata. Per fissarne un'altra puoi rispondere a questa email.` : `la tua call è confermata per ${when}.`}${sign(s)}` }),
   certificate: (s, { name, course }) => ({ subject: 'Il tuo attestato è disponibile',
     body: `Ciao ${name},\n\nl'attestato del corso "${course}" è disponibile nella tua area allieve.${sign(s)}` }),
+  purchase: (s, { name, course, amount, simulated }) => ({ subject: simulated ? '[SIMULAZIONE] Conferma acquisto' : 'Conferma acquisto e accesso al corso',
+    body: `Ciao ${name},\n\n${simulated ? 'questo è un pagamento SIMULATO di prova: nessun addebito è stato effettuato.\n\n' : ''}abbiamo ricevuto il pagamento di ${amount} per "${course}". Il corso è disponibile nella tua area allieve.\n\nQuesta email non è una fattura.${sign(s)}` }),
   adminNotice: (s, { what, who, course, link }) => ({ subject: `Nuova ${what}${course ? ` – ${course}` : ''}`,
     body: `${what[0].toUpperCase() + what.slice(1)} da ${who}${course ? ` per "${course}"` : ''}.\nScheda nel gestionale: ${link}` }),
 };

@@ -1,5 +1,6 @@
 import { html, raw, euro, dateIt } from './html.js';
 import { csrfField } from './layout.js';
+import { availableProviders } from '../services/payments.js';
 
 const FIELD_LABELS = { city: 'Città', experience: 'Esperienza nel settore beauty', business: 'Attività / centro (se presente)', message: 'Messaggio' };
 
@@ -69,13 +70,16 @@ export function nextSteps(ctx, course) {
   const wa = String(ctx.settings.academy?.whatsapp || '').replace(/\D/g, '');
   const waLink = wa ? `https://wa.me/${wa}?text=${encodeURIComponent('Ciao, vorrei informazioni sul ' + course.title)}` : '';
   let modeText;
-  if (course.sale_mode === 'online') modeText = 'L\'acquisto online non è ancora attivo: invia la richiesta di iscrizione e verrai ricontattata per completare il pagamento.';
+  const canBuy = course.sale_mode === 'online' && course.sales_open && availableProviders(ctx.appConfig || {}).length > 0;
+  if (canBuy) modeText = 'Puoi acquistare subito online: il corso si attiva automaticamente nella tua area allieve appena il pagamento è confermato.';
+  else if (course.sale_mode === 'online') modeText = 'L\'acquisto online non è ancora attivo: invia la richiesta di iscrizione e verrai ricontattata per completare il pagamento.';
   else if (course.sale_mode === 'offer_link') modeText = 'Riceverai un\'offerta personale con le indicazioni per il pagamento.';
   else modeText = 'Mariangela ti contatterà personalmente per definire iscrizione e pagamento.';
   return html`<div class="next-steps">
     <p>${modeText}</p>
     <div class="btn-row">
-      ${course.sales_open ? html`<form method="post" action="/corsi/${course.slug}/iscrizione">${csrfField(ctx)}<button class="btn">Richiedi l'iscrizione</button></form>` : html`<p class="small">Le iscrizioni a questo corso sono momentaneamente chiuse.</p>`}
+      ${canBuy ? html`<a class="btn" href="/acquista/${course.slug}">Acquista ora</a>` : ''}
+      ${canBuy ? '' : course.sales_open ? html`<form method="post" action="/corsi/${course.slug}/iscrizione">${csrfField(ctx)}<button class="btn">Richiedi l'iscrizione</button></form>` : html`<p class="small">Le iscrizioni a questo corso sono momentaneamente chiuse.</p>`}
       <a class="btn btn-outline" href="/call?corso=${course.id}">Prenota una call gratuita</a>
       ${waLink ? html`<a class="btn btn-outline" href="${waLink}" target="_blank" rel="noopener">Scrivi su WhatsApp</a>` : ''}
     </div>

@@ -1,0 +1,257 @@
+// Acquisto online: /acquista/:slug (dopo lo sblocco del prezzo) e /paga/:token (pagamento di un ordine).
+import { HttpError, randomToken } from '../http/core.js';
+import { html, raw, euro } from '../views/html.js';
+import { layout, csrfField } from '../views/layout.js';
+import { isPriceUnlocked, priceInfo, normalizePhone } from '../services/contacts.js';
+import { redeemCode, discountedPrice, describeCode, DiscountError } from '../services/discounts.js';
+import { availableProviders, PROVIDER_LABEL, PaymentError, stripeCreateSession, stripeGetSession, stripeVerifySignature, paypalCreateOrder, paypalCapture } from '../services/payments.js';
+import { recordOnlinePayment } from '../services/orders.js';
+import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
+
+const TOKEN_RE = /^[\w-]{30,60}$/;
+
+export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
+  const providers = () => availableProviders(config);
+  const page = (ctx, title, body, status = 200) => ctx.html(layout(ctx, { title, noindex: true, body: html`<section class="wrap narrow block">${body}</section>` }), status);
+  const loginFirst = (ctx) => { ctx.redirect('/accedi?next=' + encodeURIComponent(ctx.url.pathname)); return false; };
+
+  async function onlineCourse(ctx) {
+    const c = (await db.query(`SELECT id, slug, title, sales_open, sale_mode, status, list_price_cents, offer_price_cents, offer_ends_at, price_note FROM courses WHERE slug = $1 AND status = 'published'`, [ctx.params.slug])).rows[0];
+    if (!c) throw new HttpError(404, 'Corso non disponibile.');
+    if (c.sale_mode !== 'online' || !c.sales_open || !providers().length) throw new HttpError(404, 'L\'acquisto online non è disponibile per questo corso.');
+    return c;
+  }
+
+  function priceOf(c) { const p = priceInfo(c); return p.offer ?? p.list; }
+
+  // ---- Pagina di acquisto ----
+  router.get('/acquista/:slug', async (ctx) => {
+    if (!ctx.user) return loginFirst(ctx);
+    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per acquistare accedi con un account allieva.');
+    const c = await onlineCourse(ctx);
+    if (!(await isPriceUnlocked(db, ctx, c.id))) return ctx.redirect(`/corsi/${c.slug}/prezzo`);
+    const price = priceOf(c);
+    if (price === null || price === undefined) throw new HttpError(404, 'Il prezzo di questo corso non è ancora definito.');
+    const sim = providers().includes('simulazione');
+    page(ctx, `Acquista – ${c.title}`, html`<p><a href="/corsi/${c.slug}/prezzo">← Torna al prezzo</a></p><h1>Acquista</h1><p class="lead">${c.title}</p>
+      ${sim ? html`<div class="flash flash-err">Modalità di prova attiva: puoi usare la simulazione, nessun addebito reale.</div>` : ''}
+      <div class="price-box"><p class="price-label">Totale</p><p class="price"><strong>${euro(price)}</strong></p>${c.price_note ? html`<p class="small">${c.price_note}</p>` : ''}</div>
+      <form method="post" action="/acquista/${c.slug}" class="form">${csrfField(ctx)}
+        <div class="field"><label for="f-code">Codice sconto (facoltativo)</label><input id="f-code" name="discount_code" autocomplete="off"></div>
+        <fieldset><legend>Metodo di pagamento</legend>${providers().map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
+        <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto i <a href="/termini" target="_blank">termini e condizioni di vendita</a>. <span class="req">*</span></label></div>
+        <button class="btn">Procedi al pagamento</button></form>
+      <p class="small">Il corso viene attivato automaticamente nella tua area allieve appena il pagamento è confermato.</p>`);
+  });
+
+  router.post('/acquista/:slug', async (ctx) => {
+    if (!ctx.user) return loginFirst(ctx);
+    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per acquistare accedi con un account allieva.');
+    if (!rateLimit('checkout:' + ctx.user.id, 15, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
+    const c = await onlineCourse(ctx);
+    if (!(await isPriceUnlocked(db, ctx, c.id))) return ctx.redirect(`/corsi/${c.slug}/prezzo`);
+    const provider = providers().includes(ctx.body.provider) ? ctx.body.provider : null;
+    if (!provider) { ctx.flashNext('Scegli un metodo di pagamento.', 'err'); return ctx.redirect(`/acquista/${c.slug}`); }
+    if (ctx.body.terms !== '1') { ctx.flashNext('Per procedere è necessario accettare i termini di vendita.', 'err'); return ctx.redirect(`/acquista/${c.slug}`); }
+    if ((await db.query(`SELECT 1 FROM enrollments e WHERE e.user_id = $1 AND e.course_id = $2 AND e.revoked_at IS NULL AND (e.expires_at IS NULL OR e.expires_at > now())`, [ctx.user.id, c.id])).rows.length) {
+      ctx.flashNext('Hai già accesso a questo corso.'); return ctx.redirect('/area');
+    }
+    const base = priceOf(c);
+    if (base === null || base === undefined) throw new HttpError(404, 'Il prezzo di questo corso non è ancora definito.');
+    let token;
+    try {
+      token = await db.tx(async (t) => {
+        // riusa un ordine online in attesa per lo stesso corso (evita doppioni e doppio uso dei codici)
+        const existing = (await t.query(`SELECT id, checkout_token, discount_code_id FROM orders WHERE user_id = $1 AND course_id = $2 AND source = 'online' AND status = 'pending' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [ctx.user.id, c.id])).rows[0];
+        let price = base; let codeId = existing?.discount_code_id || null; let note = '';
+        const codeText = String(ctx.body.discount_code || '').trim();
+        if (codeText && !codeId) {
+          const code = await redeemCode(t, codeText, c.id);
+          codeId = code.id; price = discountedPrice(code, base); note = `Codice ${code.code.toUpperCase()} (${describeCode(code)})`;
+        } else if (codeId) {
+          const code = (await t.query('SELECT * FROM discount_codes WHERE id = $1', [codeId])).rows[0];
+          if (code) { price = discountedPrice(code, base); note = `Codice ${code.code.toUpperCase()} (${describeCode(code)})`; }
+        }
+        if (price <= 0) throw new DiscountError('Lo sconto azzera il prezzo: contatta l\'Academy per l\'attivazione.');
+        let contact = (await t.query('SELECT id FROM contacts WHERE user_id = $1 OR lower(email) = lower($2) ORDER BY (user_id = $1) DESC NULLS LAST, id LIMIT 1', [ctx.user.id, ctx.user.email])).rows[0];
+        if (!contact) {
+          contact = (await t.query(`INSERT INTO contacts(first_name, last_name, email, phone, phone_norm, user_id, origin, first_source, status_id)
+            VALUES ($1,$2,$3,$4,$5,$6,'web','acquisto online',(SELECT id FROM crm_statuses ORDER BY is_default DESC, position LIMIT 1)) RETURNING id`,
+          [ctx.user.first_name, ctx.user.last_name, ctx.user.email, ctx.user.phone || '', normalizePhone(ctx.user.phone), ctx.user.id])).rows[0];
+        } else await t.query('UPDATE contacts SET user_id = COALESCE(user_id, $2) WHERE id = $1', [contact.id, ctx.user.id]);
+        if (existing) {
+          await t.query('UPDATE orders SET agreed_price_cents = $2, discount_note = $3, discount_code_id = $4, method = $5, provider = $5, simulated = $6, updated_at = now() WHERE id = $1',
+            [existing.id, price, note, codeId, provider, provider === 'simulazione']);
+          return existing.checkout_token;
+        }
+        const tok = randomToken(32);
+        const r = await t.query(`INSERT INTO orders(contact_id, user_id, course_id, list_price_cents, agreed_price_cents, discount_note, discount_code_id, method, provider, simulated, source, checkout_token)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,'online',$10) RETURNING id`, [contact.id, ctx.user.id, c.id, c.list_price_cents, price, note, codeId, provider, provider === 'simulazione', tok]);
+        await t.query(`INSERT INTO contact_events(contact_id, kind, course_id, message) VALUES ($1,'order',$2,$3)`, [contact.id, c.id, `Ordine online #${r.rows[0].id} avviato${provider === 'simulazione' ? ' (simulazione)' : ''}`]);
+        return tok;
+      });
+    } catch (e) {
+      if (e instanceof DiscountError) { ctx.flashNext(e.message, 'err'); return ctx.redirect(`/acquista/${c.slug}`); }
+      throw e;
+    }
+    return startPayment(ctx, token, provider);
+  });
+
+  // ---- Pagamento di un ordine (anche link inviato da Mariangela) ----
+  async function orderByToken(ctx) {
+    if (!TOKEN_RE.test(ctx.params.token)) throw new HttpError(404, 'Link di pagamento non valido.');
+    const o = (await db.query(`SELECT o.*, c.title, c.slug, COALESCE((SELECT sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END) FROM payments p WHERE p.order_id = o.id),0)::int AS received
+      FROM orders o JOIN courses c ON c.id = o.course_id WHERE o.checkout_token = $1`, [ctx.params.token])).rows[0];
+    if (!o) throw new HttpError(404, 'Link di pagamento non valido o scaduto.');
+    if (o.user_id && o.user_id !== ctx.user.id) throw new HttpError(403, 'Questo link di pagamento è associato a un altro account.');
+    return o;
+  }
+
+  async function startPayment(ctx, token, provider) {
+    ctx.params.token = token;
+    const o = await orderByToken(ctx);
+    if (o.status === 'paid') return ctx.redirect(`/paga/${token}`);
+    if (o.status === 'cancelled') throw new HttpError(400, 'Questo ordine è stato annullato.');
+    if (!o.user_id) { await db.query('UPDATE orders SET user_id = $2 WHERE id = $1 AND user_id IS NULL', [o.id, ctx.user.id]); o.user_id = ctx.user.id; }
+    const amount = o.agreed_price_cents - o.received;
+    if (amount <= 0) return ctx.redirect(`/paga/${token}`);
+    const site = baseUrl(ctx, config);
+    try {
+      if (provider === 'stripe') {
+        const s = await stripeCreateSession(config.payments.stripe, { orderId: o.id, amountCents: amount, title: o.title, email: ctx.user.email,
+          successUrl: `${site}/paga/${token}/esito?p=stripe&session_id={CHECKOUT_SESSION_ID}`, cancelUrl: `${site}/paga/${token}?annullato=1` });
+        await db.query(`UPDATE orders SET provider = 'stripe', method = 'stripe', provider_session = $2, simulated = false WHERE id = $1`, [o.id, s.id]);
+        return ctx.redirect(s.url);
+      }
+      if (provider === 'paypal') {
+        const p = await paypalCreateOrder(config.payments.paypal, { orderId: o.id, amountCents: amount, title: o.title,
+          returnUrl: `${site}/paga/${token}/esito?p=paypal`, cancelUrl: `${site}/paga/${token}?annullato=1` });
+        await db.query(`UPDATE orders SET provider = 'paypal', method = 'paypal', provider_session = $2, simulated = false WHERE id = $1`, [o.id, p.id]);
+        return ctx.redirect(p.url);
+      }
+      if (provider === 'simulazione') {
+        await db.query(`UPDATE orders SET provider = 'simulazione', method = 'simulazione', simulated = true WHERE id = $1`, [o.id]);
+        return ctx.redirect(`/paga/${token}/simulazione`);
+      }
+    } catch (e) {
+      log.error('Avvio pagamento non riuscito', provider, e.message);
+      ctx.flashNext('Non è stato possibile avviare il pagamento. Riprova tra poco o scegli un altro metodo.', 'err');
+      return ctx.redirect(`/paga/${token}`);
+    }
+    throw new HttpError(400, 'Metodo di pagamento non disponibile.');
+  }
+
+  router.get('/paga/:token', async (ctx) => {
+    if (!ctx.user) return loginFirst(ctx);
+    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per pagare accedi con un account allieva.');
+    const o = await orderByToken(ctx);
+    const due = Math.max(0, o.agreed_price_cents - o.received);
+    if (o.status === 'paid' || due === 0) {
+      return page(ctx, 'Pagamento completato', html`<h1>Pagamento completato</h1><p>L'ordine per <strong>${o.title}</strong> risulta pagato.${o.simulated ? ' (simulazione)' : ''}</p><p><a class="btn" href="/area">Vai ai tuoi corsi</a></p>`);
+    }
+    if (o.status === 'cancelled') throw new HttpError(400, 'Questo ordine è stato annullato.');
+    const list = providers();
+    page(ctx, 'Pagamento', html`<h1>Pagamento</h1><p class="lead">${o.title}</p>
+      ${ctx.query.annullato ? html`<div class="flash flash-err">Pagamento annullato: nessun addebito. Puoi riprovare quando vuoi.</div>` : ''}
+      <div class="price-box"><p class="price-label">Importo da pagare</p><p class="price"><strong>${euro(due)}</strong></p>${o.discount_note ? html`<p class="small">${o.discount_note}</p>` : ''}</div>
+      ${list.length ? html`<form method="post" action="/paga/${ctx.params.token}/avvia" class="form">${csrfField(ctx)}
+        <fieldset><legend>Metodo di pagamento</legend>${list.map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
+        <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto i <a href="/termini" target="_blank">termini e condizioni di vendita</a>. <span class="req">*</span></label></div>
+        <button class="btn">Paga ora</button></form>` : html`<p>Il pagamento online non è al momento disponibile. Contatta l'Academy.</p>`}`);
+  });
+  router.post('/paga/:token/avvia', async (ctx) => {
+    if (!ctx.user) return loginFirst(ctx);
+    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per pagare accedi con un account allieva.');
+    if (!rateLimit('checkout:' + ctx.user.id, 15, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
+    if (ctx.body.terms !== '1') { ctx.flashNext('Per procedere è necessario accettare i termini di vendita.', 'err'); return ctx.redirect(`/paga/${ctx.params.token}`); }
+    const provider = providers().includes(ctx.body.provider) ? ctx.body.provider : null;
+    if (!provider) throw new HttpError(400, 'Metodo di pagamento non disponibile.');
+    return startPayment(ctx, ctx.params.token, provider);
+  });
+
+  async function afterPaid(ctx, o, amount, result) {
+    if (result.duplicate) return;
+    const u = (await db.query('SELECT email, first_name, last_name FROM users WHERE id = $1', [o.user_id])).rows[0];
+    if (u && result.status === 'paid') await sendTemplate(db, config, ctx.settings, u.email, 'purchase', { name: u.first_name, course: o.title, amount: euro(amount), simulated: o.simulated });
+    await notifyAdmin(db, config, ctx.settings, { what: o.simulated ? 'vendita online (SIMULAZIONE)' : 'vendita online', who: u ? `${u.first_name} ${u.last_name}` : `ordine #${o.id}`, course: o.title, link: `${baseUrl(ctx, config)}/admin/vendite/${o.id}` });
+  }
+
+  function resultPage(ctx, ok, o, msg) {
+    page(ctx, ok ? 'Pagamento completato' : 'Pagamento non completato', ok
+      ? html`<h1>Grazie!</h1><p>Il pagamento per <strong>${o.title}</strong> è stato confermato${o.simulated ? ' (SIMULAZIONE: nessun addebito reale)' : ''}.</p><p>${msg}</p><p><a class="btn" href="/area">Vai ai tuoi corsi</a></p>`
+      : html`<h1>Pagamento non completato</h1><p>${msg}</p><p><a class="btn" href="/paga/${ctx.params.token}">Riprova</a></p>`, ok ? 200 : 402);
+  }
+
+  router.get('/paga/:token/esito', async (ctx) => {
+    if (!ctx.user) return loginFirst(ctx);
+    const o = await orderByToken(ctx);
+    try {
+      if (ctx.query.p === 'stripe' && config.payments.stripe) {
+        const sid = String(ctx.query.session_id || '');
+        if (sid !== o.provider_session) throw new PaymentError('Sessione non corrispondente all\'ordine');
+        const s = await stripeGetSession(config.payments.stripe, sid);
+        if (s.payment_status === 'paid' && String(s.metadata?.order_id) === String(o.id) && s.currency === 'eur') {
+          const r = await recordOnlinePayment(db, { orderId: o.id, provider: 'stripe', providerRef: s.payment_intent || s.id, amountCents: s.amount_total });
+          await afterPaid(ctx, o, s.amount_total, r);
+          return resultPage(ctx, r.status === 'paid', o, r.status === 'paid' ? 'Il corso è attivo nella tua area allieve.' : 'Il pagamento è registrato; l\'Academy verificherà l\'importo.');
+        }
+        return resultPage(ctx, false, o, 'Il pagamento non risulta ancora confermato. Se hai completato il pagamento, attendi qualche minuto e ricarica la pagina.');
+      }
+      if (ctx.query.p === 'paypal' && config.payments.paypal) {
+        const ppId = String(ctx.query.token || '');
+        if (ppId !== o.provider_session) throw new PaymentError('Ordine PayPal non corrispondente');
+        const cap = await paypalCapture(config.payments.paypal, ppId);
+        if (cap.paid && String(cap.customId) === String(o.id)) {
+          const r = await recordOnlinePayment(db, { orderId: o.id, provider: 'paypal', providerRef: cap.captureId, amountCents: cap.amountCents });
+          await afterPaid(ctx, o, cap.amountCents, r);
+          return resultPage(ctx, r.status === 'paid', o, r.status === 'paid' ? 'Il corso è attivo nella tua area allieve.' : 'Il pagamento è registrato; l\'Academy verificherà l\'importo.');
+        }
+        return resultPage(ctx, false, o, 'PayPal non ha confermato il pagamento. Nessun addebito è stato registrato.');
+      }
+    } catch (e) {
+      log.error('Verifica pagamento non riuscita', e.message);
+      return resultPage(ctx, false, o, 'Non è stato possibile verificare il pagamento. Se l\'addebito risulta effettuato, contatta l\'Academy: lo verificheremo manualmente.');
+    }
+    throw new HttpError(400, 'Esito di pagamento non valido.');
+  });
+
+  // ---- Simulatore (solo prove, mai in produzione) ----
+  router.get('/paga/:token/simulazione', async (ctx) => {
+    if (!config.payments.simulation) throw new HttpError(404, 'Pagina non disponibile.');
+    if (!ctx.user) return loginFirst(ctx);
+    const o = await orderByToken(ctx);
+    page(ctx, 'Simulazione di pagamento', html`<div class="sim-banner">SIMULAZIONE – nessun addebito, nessun dato di pagamento richiesto</div>
+      <h1>Simulatore di pagamento</h1><p>Ordine: <strong>${o.title}</strong> – importo ${euro(Math.max(0, o.agreed_price_cents - o.received))}</p>
+      <p>Scegli l'esito da simulare per provare il percorso completo (attivazione del corso, email, gestionale).</p>
+      <div class="btn-row"><form method="post" action="/paga/${ctx.params.token}/simulazione">${csrfField(ctx)}<button class="btn" name="esito" value="ok">Simula pagamento riuscito</button></form>
+      <form method="post" action="/paga/${ctx.params.token}/simulazione">${csrfField(ctx)}<button class="btn btn-outline" name="esito" value="ko">Simula pagamento rifiutato</button></form></div>`);
+  });
+  router.post('/paga/:token/simulazione', async (ctx) => {
+    if (!config.payments.simulation) throw new HttpError(404, 'Pagina non disponibile.');
+    if (!ctx.user) return loginFirst(ctx);
+    const o = await orderByToken(ctx);
+    if (!o.simulated) throw new HttpError(400, 'Questo ordine non è in modalità simulazione.');
+    if (ctx.body.esito !== 'ok') return resultPage(ctx, false, o, 'Pagamento rifiutato (simulazione). Nessun addebito.');
+    const amount = Math.max(0, o.agreed_price_cents - o.received);
+    const r = await recordOnlinePayment(db, { orderId: o.id, provider: 'simulazione', providerRef: `sim-${o.id}-${Date.now()}`, amountCents: amount });
+    await afterPaid(ctx, o, amount, r);
+    return resultPage(ctx, true, o, 'Il corso è attivo nella tua area allieve (accesso di prova da simulazione).');
+  });
+
+  // ---- Webhook Stripe (conferma anche se l'allieva chiude il browser prima del ritorno) ----
+  router.post('/pagamenti/webhook/stripe', async (ctx) => {
+    const cfg = config.payments.stripe;
+    if (!cfg || !cfg.webhookSecret) return ctx.send('disattivato', { 'Content-Type': 'text/plain' }, 404);
+    if (!stripeVerifySignature(cfg.webhookSecret, ctx.rawBody || '', ctx.req.headers['stripe-signature'])) return ctx.send('firma non valida', { 'Content-Type': 'text/plain' }, 400);
+    let ev; try { ev = JSON.parse(ctx.rawBody); } catch { return ctx.send('json non valido', { 'Content-Type': 'text/plain' }, 400); }
+    if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(ev.type)) {
+      const s = ev.data?.object || {};
+      const o = (await db.query(`SELECT o.*, c.title FROM orders o JOIN courses c ON c.id = o.course_id WHERE o.id = $1 AND o.provider_session = $2`, [Number(s.metadata?.order_id) || 0, String(s.id || '')])).rows[0];
+      if (o && s.payment_status === 'paid' && s.currency === 'eur') {
+        const r = await recordOnlinePayment(db, { orderId: o.id, provider: 'stripe', providerRef: s.payment_intent || s.id, amountCents: s.amount_total });
+        await afterPaid(ctx, o, s.amount_total, r);
+      }
+    }
+    ctx.json({ received: true });
+  });
+}

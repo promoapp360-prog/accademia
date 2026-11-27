@@ -74,8 +74,10 @@ Su Replit, per i test crea un secondo database (o un database separato in locale
 | `NODE_ENV`, `PORT`, `COOKIE_SECURE`, `MAX_UPLOAD_MB`, `TRUST_PROXY` | no | default sensati |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME` | no | email di servizio (STARTTLS sulla 587, TLS con `SMTP_SECURE=1` sulla 465) |
 | `EMAIL_SENDING_ENABLED` | no | **`1` = approvazione all'invio reale**. Senza, nessuna email parte anche con i dati SMTP presenti |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | **pagamento online non ancora implementato** |
-| `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | no | **non ancora implementato** |
+| `PAYMENTS_ENABLED` | no | **`1` = approvazione ai pagamenti online** con le chiavi sotto |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | Stripe Checkout; chiave `sk_test_` = modalità test |
+| `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENV` | no | PayPal; `PAYPAL_ENV=sandbox` (default, prova) o `live` |
+| `PAYMENTS_SIMULATION` | no | `1` = simulatore di pagamento per le prove; **ignorato in produzione** |
 
 Regole: inserire solo credenziali degli account **del cliente dedicati a questo progetto**, solo nella schermata Secrets, mai in file del repository. `.env` è escluso da git; `.env.example` contiene solo nomi.
 
@@ -109,11 +111,18 @@ Password con scrypt; sessioni su database (cookie HttpOnly, SameSite=Lax, Secure
 
 **Email di servizio (implementate, spente di default):** conferma indirizzo alla registrazione, recupero password autonomo, conferma/aggiornamento call, link di attivazione per le allieve invitate o importate, attestato disponibile, avviso a Mariangela (all'email pubblica dell'Academy) per nuove richieste prezzo, call e informazioni. Per attivarle: inserire nei Secrets i dati SMTP dell'account email **del cliente** e `EMAIL_SENDING_ENABLED=1`. Finché sono spente i messaggi restano solo nel registro *Gestionale → Email* e il recupero password passa dal link generato dall'admin. I link personali non vengono mai salvati nel registro. L'SMTP rifiuta server senza cifratura o con certificati non validi.
 
+**Acquisto online (implementato, spento di default):** per i corsi in modalità “Acquisto online”, dopo lo sblocco del prezzo compare “Acquista ora”. L'allieva accede (o si registra), può inserire un codice sconto, accetta i termini e paga con Stripe, PayPal o il simulatore. L'importo è sempre calcolato dal server; la conferma è verificata interrogando Stripe/PayPal (e con il webhook firmato di Stripe), registrata una sola volta e **attiva automaticamente il corso**, con email di conferma e avviso a Mariangela. Per le offerte individuali, dall'ordine nel gestionale si genera un **link di pagamento sul sito** (`/paga/...`). Rimborsi: si eseguono dal pannello Stripe/PayPal e si registrano nell'ordine.
+
+Come provarlo:
+1. **Simulatore** (nessun account): `PAYMENTS_SIMULATION=1`, poi imposta un corso su “Acquisto online” con un prezzo. Gli ordini simulati sono marcati “SIMULATO” e non contano negli incassi. Non funziona con `NODE_ENV=production`.
+2. **Stripe in modalità test**: `STRIPE_SECRET_KEY=sk_test_...` + `PAYMENTS_ENABLED=1`; carta di prova 4242 4242 4242 4242, qualsiasi scadenza futura e CVC. Webhook (consigliato): in Stripe → Developers → Webhooks, URL `https://<dominio>/pagamenti/webhook/stripe`, evento `checkout.session.completed`, poi copia il segreto in `STRIPE_WEBHOOK_SECRET`.
+3. **PayPal sandbox**: credenziali dell'app sandbox + `PAYPAL_ENV=sandbox` + `PAYMENTS_ENABLED=1`; paga con un account “personal” sandbox.
+4. **Pagamenti reali**: solo con le chiavi live dell'account del cliente (`sk_live_...`, `PAYPAL_ENV=live`), dopo approvazione.
+
 **Altre funzioni aggiunte:** importazione allieve da CSV con anteprima obbligatoria (per riconoscere gli acquisti Stan Store, origine “migrazione”, senza duplicati); foto della docente, video introduttivo e galleria per homepage e pagina Academy; sitemap (`/sitemap.xml`), URL canonici e anteprima social con la copertina del corso (con `PUBLIC_BASE_URL` impostato).
 
 **Non implementato (punti di integrazione, nessuna simulazione):**
 - **Promemoria automatici delle call** (prima dell'appuntamento): richiedono un processo pianificato, non attivato per contenere i costi.
-- **Pagamento online Stripe/PayPal**: la modalità “Acquisto online” mostra che il pagamento online non è ancora attivo e propone la richiesta di iscrizione. Incassi da registrare manualmente.
 - Uso dei codici sconto da parte delle allieve sul sito (oggi li applica l'Academy agli ordini; servirà con il pagamento online).
 - Migrazione da **Stan Store**: non effettuata; nessun dato di clienti toccato. Gli accessi possono essere inseriti manualmente (origine “migrazione” prevista nel database) dopo verifica.
 - Landing per il centro benessere (non inclusa, da confermare).

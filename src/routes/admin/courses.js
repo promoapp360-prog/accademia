@@ -6,7 +6,7 @@ import { int, str, idParam, input, textarea, select, checkbox, money, postButton
 import { romeLocalToDate } from './crm.js';
 
 const STATUS = [['draft', 'Bozza'], ['published', 'Pubblicato'], ['archived', 'Archiviato']];
-const SALE_MODES = [['contact', 'Contatto personale dopo lo sblocco'], ['offer_link', 'Offerta individuale / link di pagamento'], ['online', 'Acquisto online (richiede pagamenti configurati)']];
+const SALE_MODES = [['contact', 'Contatto personale dopo lo sblocco'], ['offer_link', 'Offerta individuale / link di pagamento'], ['online', 'Acquisto online (Stripe/PayPal o simulatore, se configurati)']];
 const CERT_MODES = [['manual', 'Manuale (approvazione in gestionale)'], ['auto', 'Automatico al completamento'], ['disabled', 'Nessun attestato']];
 
 export function slugify(s) {

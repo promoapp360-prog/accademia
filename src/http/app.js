@@ -10,22 +10,25 @@ import { registerPublicRoutes } from '../routes/public.js';
 import { registerAccountRoutes } from '../routes/account.js';
 import { registerStudentRoutes } from '../routes/student.js';
 import { registerAdminRoutes } from '../routes/admin.js';
+import { registerCheckoutRoutes } from '../routes/checkout.js';
 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const MIME = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 
-function securityHeaders(res, nonce, settings) {
+function securityHeaders(res, nonce, settings, config) {
   const t = settings.tracking || {};
   const tracking = Boolean(t.meta_pixel_id || t.google_tag_id);
   const extScript = tracking ? ' https://www.googletagmanager.com https://connect.facebook.net' : '';
   const extConnect = tracking ? ' https://www.google-analytics.com https://*.google-analytics.com https://www.facebook.com' : '';
   const extImg = tracking ? ' https://www.facebook.com https://www.google-analytics.com' : '';
+  const pay = config.payments || {};
+  const payForms = `${pay.stripe ? ' https://checkout.stripe.com' : ''}${pay.paypal ? ' https://www.paypal.com https://www.sandbox.paypal.com' : ''}`;
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'", `script-src 'self' 'nonce-${nonce}'${extScript}`, "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data:${extImg}`, "font-src 'self'", `connect-src 'self'${extConnect}`,
     'frame-src https://www.youtube-nocookie.com https://player.vimeo.com', "frame-ancestors 'none'",
-    "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; '));
+    "base-uri 'self'", `form-action 'self'${payForms}`, "object-src 'none'"].join('; '));
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -40,6 +43,7 @@ export function createApp({ db, config, log = console }) {
   registerAccountRoutes(router, deps);
   registerStudentRoutes(router, deps);
   registerAdminRoutes(router, deps);
+  registerCheckoutRoutes(router, deps);
 
   return async function handler(req, res) {
     const url = new URL(req.url, 'http://localhost');
@@ -76,7 +80,7 @@ export function createApp({ db, config, log = console }) {
 
       ctx.settings = await getSettings(db);
       ctx.siteBase = config.publicBaseUrl || '';
-      securityHeaders(res, nonce, ctx.settings);
+      securityHeaders(res, nonce, ctx.settings, config);
 
       // Token CSRF (double submit cookie + controllo Origin)
       ctx.csrf = ctx.cookies.mb_csrf && /^[\w-]{20,}$/.test(ctx.cookies.mb_csrf) ? ctx.cookies.mb_csrf : null;
@@ -91,7 +95,10 @@ export function createApp({ db, config, log = console }) {
         ctx.clearCookie('mb_flash');
       }
 
-      if (req.method === 'POST') {
+      if (req.method === 'POST' && url.pathname.startsWith('/pagamenti/webhook/')) {
+        // Webhook dei fornitori: corpo grezzo per la verifica della firma, nessun CSRF (non è un modulo del sito)
+        ctx.rawBody = (await readBody(req, 1024 * 1024)).toString('utf8');
+      } else if (req.method === 'POST') {
         const origin = req.headers.origin;
         if (origin && origin !== 'null') {
           const host = req.headers['x-forwarded-host'] || req.headers.host;

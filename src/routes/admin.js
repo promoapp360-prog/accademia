@@ -24,9 +24,9 @@ export function registerAdminRoutes(router, deps) {
       (SELECT count(*) FROM contacts WHERE next_followup_at IS NOT NULL AND next_followup_at <= now() + interval '1 day')::int AS followups,
       (SELECT count(*) FROM contacts c JOIN crm_statuses st ON st.id = c.status_id WHERE st.label NOT IN ('Nuovo contatto','Vendita conclusa','Non interessato'))::int AS deals,
       (SELECT count(*) FROM courses WHERE status = 'published')::int AS published,
-      (SELECT count(*) FROM orders WHERE status = 'paid')::int AS sold,
-      (SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END),0) FROM payments WHERE recorded_at > date_trunc('month', now()))::int AS revenue_month,
-      (SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END),0) FROM payments)::int AS revenue_total,
+      (SELECT count(*) FROM orders WHERE status = 'paid' AND NOT simulated)::int AS sold,
+      (SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END),0) FROM payments WHERE provider <> 'simulazione' AND recorded_at > date_trunc('month', now()))::int AS revenue_month,
+      (SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END),0) FROM payments WHERE provider <> 'simulazione')::int AS revenue_total,
       (SELECT count(*) FROM certificates WHERE status = 'pending')::int AS certs_pending`);
     const landings = (await db.query(`SELECT l.id, l.title, l.views, (SELECT count(*) FROM contact_events e WHERE e.landing_id = l.id AND e.kind='price_request')::int AS req FROM landings l WHERE l.status = 'published' ORDER BY l.views DESC LIMIT 5`)).rows;
     const byCourse = (await db.query(`SELECT c.title, count(e.id)::int AS n FROM contact_events e JOIN courses c ON c.id = e.course_id WHERE e.kind = 'price_request' AND e.created_at > now() - interval '30 days' GROUP BY c.title ORDER BY n DESC`)).rows;
@@ -38,6 +38,7 @@ export function registerAdminRoutes(router, deps) {
     if (!ctx.settings.legal.privacy_html) todo.push(html`<li>Informativa privacy non inserita: <a href="/admin/impostazioni#legale">aggiungi il testo approvato</a>.</li>`);
     if (!ctx.settings.booking.enabled) todo.push(html`<li>Prenotazione call disattivata: <a href="/admin/call">imposta disponibilità</a>.</li>`);
     if (!ctx.settings.academy.about) todo.push(html`<li>Presentazione Academy e biografia da inserire: <a href="/admin/impostazioni">Impostazioni</a>.</li>`);
+    if (config.payments.simulation) todo.unshift(html`<li><strong>Simulatore di pagamento attivo</strong> (<code>PAYMENTS_SIMULATION=1</code>): usalo solo per prove. In produzione si disattiva da solo.</li>`);
     const tile = (n, label, href) => html`<a class="tile" href="${href}"><span class="tile-n">${n}</span><span>${label}</span></a>`;
     ctx.html(adminLayout(ctx, { title: 'Dashboard', body: html`
       ${todo.length ? html`<div class="todo"><h2>Da completare</h2><ul>${todo}</ul></div>` : ''}
@@ -74,15 +75,15 @@ export function registerAdminRoutes(router, deps) {
       (SELECT count(DISTINCT contact_id) FROM contact_events WHERE kind = 'price_request' AND created_at >= $1 AND created_at < $2)::int AS requesters,
       (SELECT count(*) FROM bookings WHERE created_at >= $1 AND created_at < $2)::int AS bookings,
       (SELECT count(*) FROM orders WHERE created_at >= $1 AND created_at < $2)::int AS orders,
-      (SELECT count(*) FROM orders WHERE status = 'paid' AND created_at >= $1 AND created_at < $2)::int AS paid_orders,
-      (SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END),0) FROM payments WHERE recorded_at >= $1 AND recorded_at < $2)::int AS revenue,
-      (SELECT count(DISTINCT e.contact_id) FROM contact_events e JOIN orders o ON o.contact_id = e.contact_id AND o.status = 'paid'
+      (SELECT count(*) FROM orders WHERE status = 'paid' AND NOT simulated AND created_at >= $1 AND created_at < $2)::int AS paid_orders,
+      (SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END),0) FROM payments WHERE provider <> 'simulazione' AND recorded_at >= $1 AND recorded_at < $2)::int AS revenue,
+      (SELECT count(DISTINCT e.contact_id) FROM contact_events e JOIN orders o ON o.contact_id = e.contact_id AND o.status = 'paid' AND NOT o.simulated
         WHERE e.kind = 'price_request' AND e.created_at >= $1 AND e.created_at < $2)::int AS converted`))[0];
     const byCourse = await q(`SELECT c.title,
       (SELECT count(*) FROM contact_events e WHERE e.course_id = c.id AND e.kind = 'price_request' AND e.created_at >= $1 AND e.created_at < $2)::int AS req,
       (SELECT count(*) FROM bookings b WHERE b.course_id = c.id AND b.created_at >= $1 AND b.created_at < $2)::int AS calls,
-      (SELECT count(*) FROM orders o WHERE o.course_id = c.id AND o.status = 'paid' AND o.created_at >= $1 AND o.created_at < $2)::int AS sold,
-      (SELECT COALESCE(sum(o.agreed_price_cents),0) FROM orders o WHERE o.course_id = c.id AND o.status = 'paid' AND o.created_at >= $1 AND o.created_at < $2)::int AS value
+      (SELECT count(*) FROM orders o WHERE o.course_id = c.id AND o.status = 'paid' AND NOT o.simulated AND o.created_at >= $1 AND o.created_at < $2)::int AS sold,
+      (SELECT COALESCE(sum(o.agreed_price_cents),0) FROM orders o WHERE o.course_id = c.id AND o.status = 'paid' AND NOT o.simulated AND o.created_at >= $1 AND o.created_at < $2)::int AS value
       FROM courses c ORDER BY c.position, c.id`);
     const byLanding = await q(`SELECT l.id, l.title, l.views,
       (SELECT count(*) FROM contact_events e WHERE e.landing_id = l.id AND e.kind = 'price_request' AND e.created_at >= $1 AND e.created_at < $2)::int AS req
@@ -159,9 +160,10 @@ export function registerAdminRoutes(router, deps) {
         ${input('new_label', 'Aggiungi stato', '')}<button class="btn btn-small">Salva stati</button></form>
       <h2>Integrazioni</h2><ul class="list plain">
         <li><strong>Email di servizio</strong>: ${config.emailEnabled ? 'attive (invio reale)' : config.smtpConfigured ? html`credenziali presenti ma invio spento (manca <code>EMAIL_SENDING_ENABLED=1</code>)` : html`non configurate (Secrets: <code>SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, EMAIL_SENDING_ENABLED</code>)`}</li>
-        ${integ(config.stripeConfigured, 'Stripe', 'STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET')}
-        ${integ(config.paypalConfigured, 'PayPal', 'PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET')}</ul>
-      <p class="help">I pagamenti online non sono ancora collegati: anche con i Secrets presenti restano disattivati finché l'integrazione non viene completata e approvata (vedi README).</p>` }));
+        <li><strong>Stripe</strong>: ${config.payments.stripe ? `attivo${config.payments.stripe.testMode ? ' in MODALITÀ TEST (chiave sk_test_)' : ' (pagamenti reali)'}${config.payments.stripe.webhookSecret ? '' : ' – webhook non configurato: la conferma avviene al ritorno dal pagamento'}` : config.stripeConfigured ? html`chiave presente ma pagamenti spenti (manca <code>PAYMENTS_ENABLED=1</code>)` : html`non configurato (Secrets: <code>STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET</code>)`}</li>
+        <li><strong>PayPal</strong>: ${config.payments.paypal ? `attivo${config.payments.paypal.testMode ? ' in SANDBOX (prova)' : ' (pagamenti reali)'}` : config.paypalConfigured ? html`credenziali presenti ma pagamenti spenti (manca <code>PAYMENTS_ENABLED=1</code>)` : html`non configurato (Secrets: <code>PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_ENV</code>)`}</li>
+        <li><strong>Simulatore di pagamento</strong>: ${config.payments.simulation ? 'ATTIVO (solo prove)' : html`spento (<code>PAYMENTS_SIMULATION=1</code> per attivarlo; mai in produzione)`}</li></ul>
+      <p class="help">Per vendere online un corso imposta nella sua scheda la modalità “Acquisto online”. I rimborsi si eseguono dal pannello Stripe/PayPal e si registrano qui nell'ordine.</p>` }));
   });
 
   router.post('/admin/impostazioni', A, async (ctx) => {

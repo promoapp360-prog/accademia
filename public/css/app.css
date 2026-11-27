@@ -194,3 +194,4 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 .teacher { display: grid; gap: 1.2rem; align-items: start; }
 .teacher-photo { width: 100%; max-width: 320px; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius); display: block; margin: 0 0 1rem; }
 @media (min-width: 760px) { .teacher { grid-template-columns: 320px 1fr; } }
+.sim-banner { background: #ffd54f; color: #000; font-weight: 700; text-align: center; padding: .6rem; border-radius: 10px; margin-bottom: 1rem; }

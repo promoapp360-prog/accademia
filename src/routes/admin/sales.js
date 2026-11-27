@@ -3,9 +3,10 @@ import { html, raw, euro, dateIt, parseEuroToCents } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
 import { requireAdmin } from '../../services/auth.js';
 import { grantAccess } from '../../services/access.js';
+import { recomputeOrder } from '../../services/orders.js';
 import { availableSlots, romeToUtc } from '../../services/booking.js';
 import { saveSetting } from '../../services/settings.js';
-import { sendTemplate } from '../../services/email.js';
+import { sendTemplate, baseUrl } from '../../services/email.js';
 import { redeemCode, discountedPrice, describeCode, DiscountError } from '../../services/discounts.js';
 import { int, str, idParam, input, textarea, select, checkbox, money, postButton, dateTimeInput, toCsv } from './common.js';
 
@@ -13,19 +14,6 @@ export const ORDER_STATUS = { pending: 'In attesa di pagamento', partial: 'Pagat
 const METHODS = [['bonifico', 'Bonifico'], ['contanti', 'Contanti'], ['pos', 'POS / carta in sede'], ['link', 'Link di pagamento'], ['paypal', 'PayPal (registrato manualmente)'], ['stripe', 'Stripe (registrato manualmente)'], ['altro', 'Altro']];
 const BOOKING_STATUS = { pending: 'Da confermare', confirmed: 'Confermata', cancelled: 'Annullata', done: 'Effettuata' };
 const WEEKDAYS = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
-
-async function recomputeOrder(db, orderId) {
-  const o = (await db.query(`SELECT o.agreed_price_cents, o.status,
-      COALESCE(sum(p.amount_cents) FILTER (WHERE p.kind = 'payment'),0)::int AS paid, COALESCE(sum(p.amount_cents) FILTER (WHERE p.kind = 'refund'),0)::int AS refunded
-    FROM orders o LEFT JOIN payments p ON p.order_id = o.id WHERE o.id = $1 GROUP BY o.id`, [orderId])).rows[0];
-  if (!o || o.status === 'cancelled') return;
-  const net = o.paid - o.refunded;
-  let status = 'pending';
-  if (o.refunded > 0 && net <= 0) status = 'refunded';
-  else if (net >= o.agreed_price_cents) status = 'paid';
-  else if (net > 0) status = 'partial';
-  await db.query('UPDATE orders SET status = $2, updated_at = now() WHERE id = $1', [orderId, status]);
-}
 
 export function registerSalesRoutes(router, { db, config }) {
   const A = requireAdmin;
@@ -43,12 +31,13 @@ export function registerSalesRoutes(router, { db, config }) {
     }
     ctx.html(adminLayout(ctx, { title: 'Vendite', body: html`
       <p class="help">Registro interno di ordini e incassi. Non è un sistema di fatturazione elettronica.
-      ${config.stripeConfigured || config.paypalConfigured ? '' : ' Pagamenti online non attivi: gli incassi si registrano manualmente.'}</p>
+      ${config.payments.stripe || config.payments.paypal ? ' Pagamenti online attivi: gli ordini pagati online attivano il corso in automatico.' : ' Pagamenti online non attivi: gli incassi si registrano manualmente.'}
+      ${config.payments.simulation ? html` <strong>Simulatore di pagamento attivo</strong>: gli ordini simulati sono marcati e non contano negli incassi.` : ''}</p>
       <div class="btn-row"><a class="btn btn-small" href="/admin/vendite/nuovo">+ Nuovo ordine</a><a class="btn btn-small btn-outline" href="?${new URLSearchParams({ ...(st ? { stato: st } : {}), export: '1' })}">Esporta CSV</a></div>
       <form class="filters" method="get"><select name="stato" aria-label="Stato"><option value="">Tutti gli stati</option>${Object.entries(ORDER_STATUS).map(([k, v]) => html`<option value="${k}" ${k === st ? raw('selected') : ''}>${v}</option>`)}</select><button class="btn btn-small">Filtra</button></form>
       ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Data</th><th>Cliente</th><th>Corso</th><th>Concordato</th><th>Incassato</th><th>Residuo</th><th>Stato</th></tr></thead><tbody>
       ${rows.map((o) => html`<tr><td><a href="/admin/vendite/${o.id}">${o.id}</a></td><td>${dateIt(o.created_at)}</td><td>${o.first_name ? `${o.first_name} ${o.last_name}` : o.user_email || '—'}</td><td>${o.title}</td>
-        <td>${euro(o.agreed_price_cents)}</td><td>${euro(o.received)}</td><td>${euro(Math.max(0, o.agreed_price_cents - o.received))}</td><td>${ORDER_STATUS[o.status]}${o.access_granted_at ? ' · accesso attivo' : ''}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun ordine.</p>`}` }));
+        <td>${euro(o.agreed_price_cents)}</td><td>${euro(o.received)}</td><td>${euro(Math.max(0, o.agreed_price_cents - o.received))}</td><td>${ORDER_STATUS[o.status]}${o.access_granted_at ? ' · accesso attivo' : ''}${o.simulated ? html` <span class="badge warn">SIMULATO</span>` : ''}${o.source === 'online' ? html` <span class="badge">online</span>` : ''}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun ordine.</p>`}` }));
   });
 
   router.get('/admin/vendite/nuovo', A, async (ctx) => {
@@ -150,7 +139,13 @@ export function registerSalesRoutes(router, { db, config }) {
       <dt>Listino</dt><dd>${o.list_price_cents !== null ? euro(o.list_price_cents) : '—'}</dd><dt>Concordato</dt><dd>${euro(o.agreed_price_cents)}${o.discount_note ? ` (${o.discount_note})` : ''}</dd>
       <dt>Incassato</dt><dd>${euro(received)}</dd><dt>Residuo</dt><dd>${euro(Math.max(0, o.agreed_price_cents - received))}</dd>
       <dt>Metodo</dt><dd>${o.method}</dd><dt>Stato</dt><dd>${ORDER_STATUS[o.status]}</dd>${o.payment_link ? html`<dt>Link pagamento</dt><dd><input class="copy" readonly value="${o.payment_link}"></dd>` : ''}
-      <dt>Accesso</dt><dd>${o.access_granted_at ? `attivato il ${dateIt(o.access_granted_at, true)}` : 'non attivo'}</dd></dl>
+      <dt>Accesso</dt><dd>${o.access_granted_at ? `attivato il ${dateIt(o.access_granted_at, true)}` : 'non attivo'}</dd>
+      ${o.provider ? html`<dt>Pagamento online</dt><dd>${o.provider}${o.simulated ? html` <span class="badge warn">SIMULATO – nessun incasso reale</span>` : ''}</dd>` : ''}</dl>
+      ${o.status !== 'paid' && o.status !== 'cancelled' ? html`<h2>Link di pagamento sul sito</h2>
+        ${(config.payments.stripe || config.payments.paypal || config.payments.simulation)
+    ? (o.checkout_token ? html`<p><input class="copy" readonly value="${baseUrl(ctx, config)}/paga/${o.checkout_token}" aria-label="Link di pagamento"></p><p class="help">Invia questo link all'allieva: dopo l'accesso al suo account potrà pagare il residuo e il corso si attiverà da solo.</p>`
+      : postButton(ctx, `/admin/vendite/${id}/link-sito`, 'Genera link di pagamento', { cls: 'btn btn-small' }))
+    : html`<p class="help">Disponibile quando i pagamenti online sono configurati (vedi Impostazioni → Integrazioni).</p>`}` : ''}
       ${o.notes ? html`<p>${o.notes}</p>` : ''}
       ${!o.access_granted_at && o.status === 'paid' && o.user_id ? postButton(ctx, `/admin/vendite/${id}/attiva`, 'Attiva accesso al corso', { cls: 'btn', confirm: 'Attivare l\'accesso al corso per questa allieva?' }) : ''}
       ${!o.access_granted_at && o.status !== 'paid' ? html`<p class="help">L'accesso si attiva solo a pagamento confermato (stato “Pagato”). Per un'assegnazione gratuita usa la scheda dell'allieva.</p>` : ''}
@@ -161,6 +156,12 @@ export function registerSalesRoutes(router, { db, config }) {
       ${o.status !== 'cancelled' ? postButton(ctx, `/admin/vendite/${id}/annulla`, 'Annulla ordine', { cls: 'btn btn-small btn-danger', confirm: 'Annullare l\'ordine? Gli accessi già attivati non vengono revocati automaticamente.' }) : ''}` }));
   });
 
+  router.post('/admin/vendite/:id/link-sito', A, async (ctx) => {
+    const id = idParam(ctx);
+    const { randomToken } = await import('../../http/core.js');
+    await db.query(`UPDATE orders SET checkout_token = COALESCE(checkout_token, $2) WHERE id = $1 AND status NOT IN ('paid','cancelled')`, [id, randomToken(32)]);
+    ctx.flashNext('Link di pagamento generato.'); ctx.redirect(`/admin/vendite/${id}`);
+  });
   router.post('/admin/vendite/:id/movimento', A, async (ctx) => {
     const id = idParam(ctx); const amount = parseEuroToCents(ctx.body.amount);
     if (!amount || Number.isNaN(amount)) { ctx.flashNext('Importo non valido.', 'err'); return ctx.redirect(`/admin/vendite/${id}`); }
