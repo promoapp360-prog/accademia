@@ -7,7 +7,7 @@ import { registerStudentAdminRoutes } from './admin/students.js';
 import { registerSalesRoutes } from './admin/sales.js';
 import { registerCourseRoutes } from './admin/courses.js';
 import { registerLandingRoutes } from './admin/landings.js';
-import { int, str, input, textarea, select, checkbox, postButton } from './admin/common.js';
+import { int, str, input, textarea, select, checkbox, postButton, saveUpload } from './admin/common.js';
 
 export function registerAdminRoutes(router, deps) {
   const { db, config } = deps;
@@ -57,6 +57,60 @@ export function registerAdminRoutes(router, deps) {
       </div>` }));
   });
 
+  // ---- Statistiche per periodo ----
+  router.get('/admin/statistiche', A, async (ctx) => {
+    const { romeToUtc } = await import('../services/booking.js');
+    const re = /^(\d{4})-(\d{2})-(\d{2})$/;
+    const iso = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(d);
+    const dal = re.test(ctx.query.dal || '') ? ctx.query.dal : iso(new Date(Date.now() - 29 * 86400000));
+    const al = re.test(ctx.query.al || '') ? ctx.query.al : iso(new Date());
+    const [y1, m1, d1] = dal.split('-').map(Number); const [y2, m2, d2] = al.split('-').map(Number);
+    const from = romeToUtc(y1, m1, d1, 0, 0); const to = new Date(romeToUtc(y2, m2, d2, 0, 0).getTime() + 86400000);
+    const P = [from, to];
+    const q = async (sql) => (await db.query(sql, P)).rows;
+    const tot = (await q(`SELECT
+      (SELECT count(*) FROM contacts WHERE created_at >= $1 AND created_at < $2)::int AS contacts,
+      (SELECT count(*) FROM contact_events WHERE kind = 'price_request' AND created_at >= $1 AND created_at < $2)::int AS price_requests,
+      (SELECT count(DISTINCT contact_id) FROM contact_events WHERE kind = 'price_request' AND created_at >= $1 AND created_at < $2)::int AS requesters,
+      (SELECT count(*) FROM bookings WHERE created_at >= $1 AND created_at < $2)::int AS bookings,
+      (SELECT count(*) FROM orders WHERE created_at >= $1 AND created_at < $2)::int AS orders,
+      (SELECT count(*) FROM orders WHERE status = 'paid' AND created_at >= $1 AND created_at < $2)::int AS paid_orders,
+      (SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END),0) FROM payments WHERE recorded_at >= $1 AND recorded_at < $2)::int AS revenue,
+      (SELECT count(DISTINCT e.contact_id) FROM contact_events e JOIN orders o ON o.contact_id = e.contact_id AND o.status = 'paid'
+        WHERE e.kind = 'price_request' AND e.created_at >= $1 AND e.created_at < $2)::int AS converted`))[0];
+    const byCourse = await q(`SELECT c.title,
+      (SELECT count(*) FROM contact_events e WHERE e.course_id = c.id AND e.kind = 'price_request' AND e.created_at >= $1 AND e.created_at < $2)::int AS req,
+      (SELECT count(*) FROM bookings b WHERE b.course_id = c.id AND b.created_at >= $1 AND b.created_at < $2)::int AS calls,
+      (SELECT count(*) FROM orders o WHERE o.course_id = c.id AND o.status = 'paid' AND o.created_at >= $1 AND o.created_at < $2)::int AS sold,
+      (SELECT COALESCE(sum(o.agreed_price_cents),0) FROM orders o WHERE o.course_id = c.id AND o.status = 'paid' AND o.created_at >= $1 AND o.created_at < $2)::int AS value
+      FROM courses c ORDER BY c.position, c.id`);
+    const byLanding = await q(`SELECT l.id, l.title, l.views,
+      (SELECT count(*) FROM contact_events e WHERE e.landing_id = l.id AND e.kind = 'price_request' AND e.created_at >= $1 AND e.created_at < $2)::int AS req
+      FROM landings l ORDER BY l.created_at DESC`);
+    const byCampaign = await q(`SELECT campaign, count(*)::int AS n FROM contact_events WHERE campaign <> '' AND created_at >= $1 AND created_at < $2 GROUP BY campaign ORDER BY n DESC LIMIT 20`);
+    const byOrigin = await q(`SELECT origin, count(*)::int AS n FROM contacts WHERE created_at >= $1 AND created_at < $2 GROUP BY origin ORDER BY n DESC`);
+    const callStatus = await q(`SELECT status, count(*)::int AS n FROM bookings WHERE starts_at >= $1 AND starts_at < $2 GROUP BY status`);
+    const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
+    const CALL = { pending: 'Da confermare', confirmed: 'Confermate', cancelled: 'Annullate', done: 'Effettuate' };
+    const table = (head, rows) => (rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${r.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div>` : html`<p class="small">Nessun dato nel periodo.</p>`);
+    ctx.html(adminLayout(ctx, { title: 'Statistiche', body: html`
+      <form class="filters" method="get"><label class="inline-check">Dal <input type="date" name="dal" value="${dal}"></label><label class="inline-check">Al <input type="date" name="al" value="${al}"></label><button class="btn btn-small">Aggiorna</button></form>
+      <div class="tiles">
+        <div class="tile"><span class="tile-n">${tot.contacts}</span><span>Nuovi contatti</span></div>
+        <div class="tile"><span class="tile-n">${tot.price_requests}</span><span>Richieste prezzo (${tot.requesters} persone)</span></div>
+        <div class="tile"><span class="tile-n">${tot.bookings}</span><span>Call prenotate</span></div>
+        <div class="tile"><span class="tile-n">${tot.orders}</span><span>Ordini creati (${tot.paid_orders} pagati)</span></div>
+        <div class="tile"><span class="tile-n">${euro(tot.revenue)}</span><span>Incassi netti registrati</span></div>
+        <div class="tile"><span class="tile-n">${pct(tot.converted, tot.requesters)}</span><span>Conversione richiesta prezzo → ordine pagato</span></div>
+      </div>
+      <h2>Per corso</h2>${table(['Corso', 'Richieste prezzo', 'Call', 'Ordini pagati', 'Valore ordini pagati'], byCourse.map((r) => [r.title, r.req, r.calls, r.sold, euro(r.value)]))}
+      <h2>Landing</h2>${table(['Landing', 'Richieste nel periodo', 'Visite totali'], byLanding.map((r) => [r.title, r.req, r.views]))}
+      <p class="help">Le visite delle landing sono un totale complessivo (non suddiviso per periodo). Meta e Google, se attivati, misurano solo chi ha dato il consenso.</p>
+      <h2>Campagne (utm_campaign)</h2>${table(['Campagna', 'Richieste'], byCampaign.map((r) => [r.campaign, r.n]))}
+      <h2>Origine nuovi contatti</h2>${table(['Origine', 'Contatti'], byOrigin.map((r) => [r.origin, r.n]))}
+      <h2>Call nel periodo</h2>${table(['Stato', 'Numero'], callStatus.map((r) => [CALL[r.status] || r.status, r.n]))}` }));
+  });
+
   // ---- Impostazioni ----
   router.get('/admin/impostazioni', A, async (ctx) => {
     const st = ctx.settings; const a = st.academy; const pf = st.price_form; const pu = st.price_unlock;
@@ -86,6 +140,11 @@ export function registerAdminRoutes(router, deps) {
       <fieldset><legend>Tracciamento (facoltativo)</legend><p class="help">Gli strumenti vengono caricati solo se configurati qui e solo dopo il consenso della visitatrice al banner cookie. Aggiorna la cookie policy prima di attivarli.</p>
         <div class="grid2">${input('meta_pixel_id', 'ID Pixel Meta', st.tracking.meta_pixel_id)}${input('google_tag_id', 'ID Google (G-... / AW-...)', st.tracking.google_tag_id)}</div></fieldset>
       <button class="btn">Salva impostazioni</button></form>
+      <h2>Firma sull'attestato</h2>
+      <p class="help">Facoltativa: immagine JPEG della firma su sfondo bianco. Compare sopra il nome della docente negli attestati PDF.</p>
+      ${st.certificate?.signature_file_id ? html`<p><img class="thumb" src="/admin/impostazioni/firma.jpg" alt="Firma attuale"></p>${postButton(ctx, '/admin/impostazioni/firma/rimuovi', 'Rimuovi firma', { confirm: 'Rimuovere la firma dagli attestati?' })}` : html`<p class="small">Nessuna firma caricata.</p>`}
+      <form method="post" action="/admin/impostazioni/firma" enctype="multipart/form-data" class="form inline-form">${csrfField(ctx)}
+        <div class="field"><label for="a-sig">Immagine firma (JPEG)</label><input id="a-sig" type="file" name="signature" accept="image/jpeg" required></div><button class="btn btn-small">Carica</button></form>
       <h2>Stati commerciali CRM</h2>
       <form method="post" action="/admin/impostazioni/stati" class="form">${csrfField(ctx)}
         ${statuses.map((s) => html`<div class="grid3"><input type="number" class="narrow-input" name="pos_${s.id}" value="${s.position}" aria-label="Ordine"><input name="label_${s.id}" value="${s.label}" aria-label="Nome stato">
@@ -123,6 +182,24 @@ export function registerAdminRoutes(router, deps) {
       if (str(b.new_label, 60)) await c.query('INSERT INTO crm_statuses(label, position) VALUES ($1, (SELECT COALESCE(max(position),0)+1 FROM crm_statuses))', [str(b.new_label, 60)]);
     });
     ctx.flashNext('Stati aggiornati.'); ctx.redirect('/admin/impostazioni');
+  });
+
+  router.post('/admin/impostazioni/firma', A, async (ctx) => {
+    const f = ctx.files.signature;
+    if (!f || !(f.data[0] === 0xff && f.data[1] === 0xd8)) { ctx.flashNext('Carica un\'immagine in formato JPEG.', 'err'); return ctx.redirect('/admin/impostazioni'); }
+    const id = await saveUpload(db, f, { isPublic: false, kind: 'image', maxBytes: 2 * 1024 * 1024 });
+    await saveSetting(db, 'certificate', { signature_file_id: id });
+    ctx.flashNext('Firma caricata.'); ctx.redirect('/admin/impostazioni');
+  });
+  router.post('/admin/impostazioni/firma/rimuovi', A, async (ctx) => {
+    await saveSetting(db, 'certificate', { signature_file_id: null });
+    ctx.flashNext('Firma rimossa.'); ctx.redirect('/admin/impostazioni');
+  });
+  router.get('/admin/impostazioni/firma.jpg', A, async (ctx) => {
+    const id = ctx.settings.certificate?.signature_file_id;
+    const f = id ? (await db.query('SELECT data FROM files WHERE id = $1', [id])).rows[0] : null;
+    if (!f) return ctx.send('Non trovato', { 'Content-Type': 'text/plain; charset=utf-8' }, 404);
+    ctx.send(f.data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store' });
   });
 
   router.get('/admin/email', A, async (ctx) => {

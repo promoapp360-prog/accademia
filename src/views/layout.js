@@ -85,7 +85,7 @@ export function adminLayout(ctx, { title, body }) {
   const links = [
     ['/admin', 'Dashboard'], ['/admin/crm', 'Contatti CRM'], ['/admin/call', 'Call'], ['/admin/vendite', 'Vendite'],
     ['/admin/corsi', 'Corsi'], ['/admin/allieve', 'Allieve'], ['/admin/attestati', 'Attestati'], ['/admin/landing', 'Landing'],
-    ['/admin/recensioni', 'Recensioni'], ['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'],
+    ['/admin/recensioni', 'Recensioni'], ['/admin/sconti', 'Codici sconto'], ['/admin/statistiche', 'Statistiche'], ['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'],
   ];
   const p = ctx.url.pathname;
   const nav = links.map(([href, label]) => html`<a href="${href}" ${(href === '/admin' ? p === '/admin' : p.startsWith(href)) ? raw('aria-current="page"') : ''}>${label}</a>`);

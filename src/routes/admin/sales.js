@@ -5,6 +5,7 @@ import { requireAdmin } from '../../services/auth.js';
 import { grantAccess } from '../../services/access.js';
 import { availableSlots, romeToUtc } from '../../services/booking.js';
 import { saveSetting } from '../../services/settings.js';
+import { redeemCode, discountedPrice, describeCode, DiscountError } from '../../services/discounts.js';
 import { int, str, idParam, input, textarea, select, checkbox, money, postButton, dateTimeInput, toCsv } from './common.js';
 
 export const ORDER_STATUS = { pending: 'In attesa di pagamento', partial: 'Pagato in parte', paid: 'Pagato', refunded: 'Rimborsato', cancelled: 'Annullato' };
@@ -57,26 +58,82 @@ export function registerSalesRoutes(router, { db, config }) {
     ctx.html(adminLayout(ctx, { title: 'Nuovo ordine', body: html`<form method="post" action="/admin/vendite/nuovo" class="form">${csrfField(ctx)}
       ${select('contact_id', 'Contatto', contacts.map((c) => [c.id, `${c.first_name} ${c.last_name}${c.email ? ` (${c.email})` : ''}`]), contactId)}
       ${select('course_id', 'Corso', courses.map((c) => [c.id, `${c.title}${c.list_price_cents !== null ? ` – listino ${euro(c.list_price_cents)}` : ''}`]), '')}
-      <div class="grid2">${money('agreed_price', 'Prezzo concordato *', contact?.agreed_price_cents)}${input('discount_note', 'Sconto / offerta applicata', '')}
-      ${select('method', 'Metodo di pagamento', METHODS, 'bonifico')}${input('payment_link', 'Link di pagamento individuale (facoltativo)', '', { type: 'url', help: 'Link generato dal tuo account di pagamento, da inviare all\'allieva.' })}</div>
+      <div class="grid2">${money('agreed_price', 'Prezzo concordato', contact?.agreed_price_cents)}${input('discount_note', 'Sconto / offerta applicata', '')}
+      ${input('discount_code', 'Codice sconto (facoltativo)', '', { help: 'Se lasci vuoto il prezzo concordato, viene calcolato dal listino con lo sconto.' })}${select('method', 'Metodo di pagamento', METHODS, 'bonifico')}${input('payment_link', 'Link di pagamento individuale (facoltativo)', '', { type: 'url', help: 'Link generato dal tuo account di pagamento, da inviare all\'allieva.' })}</div>
       ${textarea('notes', 'Note', '')}<button class="btn">Crea ordine</button></form>` }));
   });
   router.post('/admin/vendite/nuovo', A, async (ctx) => {
     const b = ctx.body; const courseId = int(b.course_id); const contactId = int(b.contact_id);
-    const price = parseEuroToCents(b.agreed_price);
+    const back = '/admin/vendite/nuovo' + (contactId ? `?contatto=${contactId}` : '');
+    let price = parseEuroToCents(b.agreed_price);
+    const codeText = str(b.discount_code, 40);
     const course = (await db.query('SELECT id, list_price_cents FROM courses WHERE id = $1', [courseId])).rows[0];
-    if (!course || price === null || Number.isNaN(price)) { ctx.flashNext('Seleziona il corso e indica un prezzo concordato valido.', 'err'); return ctx.redirect('/admin/vendite/nuovo' + (contactId ? `?contatto=${contactId}` : '')); }
+    if (!course || Number.isNaN(price) || (price === null && !codeText)) { ctx.flashNext('Seleziona il corso e indica un prezzo concordato valido (o un codice sconto da applicare al listino).', 'err'); return ctx.redirect(back); }
     const link = str(b.payment_link, 500);
-    if (link && !/^https:\/\//.test(link)) { ctx.flashNext('Il link di pagamento deve iniziare con https://', 'err'); return ctx.redirect('/admin/vendite/nuovo'); }
+    if (link && !/^https:\/\//.test(link)) { ctx.flashNext('Il link di pagamento deve iniziare con https://', 'err'); return ctx.redirect(back); }
     const contact = contactId ? (await db.query('SELECT id, user_id FROM contacts WHERE id = $1', [contactId])).rows[0] : null;
-    const id = await db.tx(async (c) => {
-      const r = await c.query(`INSERT INTO orders(contact_id, user_id, course_id, list_price_cents, agreed_price_cents, discount_note, method, payment_link, notes)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, [contact?.id || null, contact?.user_id || null, courseId, course.list_price_cents, price, str(b.discount_note, 300),
-        METHODS.some(([v]) => v === b.method) ? b.method : 'altro', link, str(b.notes, 2000)]);
-      if (contact) await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, message) VALUES ($1,'order',$2,$3)`, [contact.id, courseId, `Ordine #${r.rows[0].id} creato`]);
-      return r.rows[0].id;
-    });
+    let id;
+    try {
+      id = await db.tx(async (c) => {
+        let codeId = null; let note = str(b.discount_note, 300);
+        if (codeText) {
+          const code = await redeemCode(c, codeText, courseId);
+          codeId = code.id;
+          if (price === null) {
+            if (course.list_price_cents === null) throw new DiscountError('Il corso non ha un prezzo di listino: indica il prezzo concordato.');
+            price = discountedPrice(code, course.list_price_cents);
+          }
+          note = [`Codice ${code.code.toUpperCase()} (${describeCode(code)})`, note].filter(Boolean).join(' – ');
+        }
+        const r = await c.query(`INSERT INTO orders(contact_id, user_id, course_id, list_price_cents, agreed_price_cents, discount_note, method, payment_link, notes, discount_code_id)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [contact?.id || null, contact?.user_id || null, courseId, course.list_price_cents, price, note,
+          METHODS.some(([v]) => v === b.method) ? b.method : 'altro', link, str(b.notes, 2000), codeId]);
+        if (contact) await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, message) VALUES ($1,'order',$2,$3)`, [contact.id, courseId, `Ordine #${r.rows[0].id} creato`]);
+        return r.rows[0].id;
+      });
+    } catch (e) {
+      if (e instanceof DiscountError) { ctx.flashNext(e.message, 'err'); return ctx.redirect(back); }
+      throw e;
+    }
     ctx.redirect(`/admin/vendite/${id}`);
+  });
+
+  // ---- Codici sconto ----
+  router.get('/admin/sconti', A, async (ctx) => {
+    const rows = (await db.query(`SELECT d.*, c.title FROM discount_codes d LEFT JOIN courses c ON c.id = d.course_id ORDER BY d.created_at DESC`)).rows;
+    const courses = (await db.query('SELECT id, title FROM courses ORDER BY position')).rows;
+    ctx.html(adminLayout(ctx, { title: 'Codici sconto', body: html`
+      <p class="help">I codici si applicano agli ordini registrati in “Vendite” (il pagamento online non è ancora attivo). Lo sconto si calcola sul prezzo di listino del corso.</p>
+      <form method="post" action="/admin/sconti" class="form">${csrfField(ctx)}<div class="grid2">
+        ${input('code', 'Codice (lettere e numeri)', '', { required: true })}${select('kind', 'Tipo', [['percent', 'Percentuale'], ['fixed', 'Importo fisso in euro']], 'percent')}
+        ${input('value', 'Valore (es. 10 per 10%, oppure 50,00 €)', '', { required: true })}${select('course_id', 'Valido per', [['', 'Tutti i corsi'], ...courses.map((c) => [c.id, c.title])], '')}
+        ${input('valid_from', 'Valido dal', '', { type: 'date' })}${input('valid_until', 'Valido fino al', '', { type: 'date' })}
+        ${input('max_uses', 'Utilizzi massimi (vuoto = illimitati)', '', { type: 'number', attrs: 'min="1"' })}${input('note', 'Nota interna', '')}</div>
+        <button class="btn btn-small">Crea codice</button></form>
+      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Codice</th><th>Sconto</th><th>Corso</th><th>Validità</th><th>Utilizzi</th><th>Stato</th></tr></thead><tbody>
+      ${rows.map((d) => html`<tr><td><strong>${d.code.toUpperCase()}</strong>${d.note ? html`<br><span class="small">${d.note}</span>` : ''}</td><td>${describeCode(d)}</td><td>${d.title || 'tutti'}</td>
+        <td>${d.valid_from ? dateIt(d.valid_from) : '—'} → ${d.valid_until ? dateIt(d.valid_until) : '—'}</td><td>${d.uses}${d.max_uses ? ` / ${d.max_uses}` : ''}</td>
+        <td>${d.active ? 'attivo' : 'disattivato'} ${postButton(ctx, `/admin/sconti/${d.id}/stato`, d.active ? 'Disattiva' : 'Riattiva')}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun codice sconto.</p>`}` }));
+  });
+  router.post('/admin/sconti', A, async (ctx) => {
+    const b = ctx.body; const code = str(b.code, 40).toUpperCase();
+    const kind = b.kind === 'fixed' ? 'fixed' : 'percent';
+    const value = kind === 'percent' ? int(b.value) : parseEuroToCents(b.value);
+    const dateOf = (v, end) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? romeToUtc(+m[1], +m[2], +m[3], end ? 23 : 0, end ? 59 : 0) : null; };
+    if (!/^[A-Z0-9_-]{3,40}$/.test(code)) { ctx.flashNext('Codice non valido: usa da 3 a 40 lettere, numeri, - o _.', 'err'); return ctx.redirect('/admin/sconti'); }
+    if (!value || Number.isNaN(value) || (kind === 'percent' && value > 100)) { ctx.flashNext('Valore dello sconto non valido.', 'err'); return ctx.redirect('/admin/sconti'); }
+    try {
+      await db.query(`INSERT INTO discount_codes(code, kind, value, course_id, valid_from, valid_until, max_uses, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [code, kind, value, int(b.course_id), dateOf(b.valid_from, false), dateOf(b.valid_until, true), int(b.max_uses) || null, str(b.note, 200)]);
+    } catch (e) {
+      if (e.code === '23505') { ctx.flashNext('Esiste già un codice con questo nome.', 'err'); return ctx.redirect('/admin/sconti'); }
+      throw e;
+    }
+    ctx.flashNext('Codice sconto creato.'); ctx.redirect('/admin/sconti');
+  });
+  router.post('/admin/sconti/:id/stato', A, async (ctx) => {
+    await db.query('UPDATE discount_codes SET active = NOT active WHERE id = $1', [idParam(ctx)]);
+    ctx.redirect('/admin/sconti');
   });
 
   router.get('/admin/vendite/:id', A, async (ctx) => {

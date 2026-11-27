@@ -190,3 +190,4 @@ body.admin { background: #f8f5f6; }
 .copy { width: 100%; max-width: 520px; font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 8px; }
 .pager { display: flex; gap: 1rem; align-items: center; margin: 1rem 0; }
 code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
+.locked { color: var(--muted); }

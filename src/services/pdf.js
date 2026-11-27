@@ -29,16 +29,16 @@ function jpegSize(buf) {
   while (i < buf.length) {
     if (buf[i] !== 0xff) { i++; continue; }
     const marker = buf[i + 1];
-    if (marker >= 0xc0 && marker <= 0xc3) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+    if (marker >= 0xc0 && marker <= 0xc3) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7), cs: { 1: '/DeviceGray', 4: '/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]' }[buf[i + 9]] || '/DeviceRGB' };
     i += 2 + buf.readUInt16BE(i + 2);
   }
   throw new Error('JPEG non valido');
 }
 
-export function certificatePdf({ studentName, courseTitle, dateText, code, academyName, teacherName }) {
+export function certificatePdf({ studentName, courseTitle, dateText, code, academyName, teacherName, signatureJpeg = null }) {
   const PW = 842; const PH = 595;
   const logo = fs.readFileSync(LOGO);
-  const { w, h } = jpegSize(logo);
+  const { w, h, cs } = jpegSize(logo);
   const ops = [];
   const center = (text, y, size, bold = false, rgb = '0.1 0.1 0.1') => {
     const x = (PW - textWidth(text, size, bold)) / 2;
@@ -53,6 +53,15 @@ export function certificatePdf({ studentName, courseTitle, dateText, code, acade
   center('ha completato il percorso formativo', 255, 14);
   center(courseTitle, 220, 20, true);
   center(`in data ${dateText}`, 188, 13);
+  let sig = null;
+  if (signatureJpeg) {
+    try {
+      const d = jpegSize(signatureJpeg);
+      const scale = Math.min(170 / d.w, 60 / d.h);
+      sig = { ...d, dw: d.w * scale, dh: d.h * scale };
+      ops.push(`q ${sig.dw.toFixed(1)} 0 0 ${sig.dh.toFixed(1)} ${(631 - sig.dw / 2).toFixed(1)} 123 cm /Im2 Do Q`);
+    } catch { sig = null; }
+  }
   ops.push(`0.3 0.3 0.3 RG 1 w 541 120 m 721 120 l S`);
   ops.push(`BT 0.2 0.2 0.2 rg /F1 11 Tf ${(631 - textWidth(teacherName, 11) / 2).toFixed(1)} 104 Td ${pdfString(teacherName)} Tj ET`);
   ops.push(`BT 0.35 0.35 0.35 rg /F1 9 Tf 90 104 Td ${pdfString('Codice attestato: ' + code)} Tj ET`);
@@ -63,11 +72,12 @@ export function certificatePdf({ studentName, courseTitle, dateText, code, acade
   const objs = [];
   objs.push('<< /Type /Catalog /Pages 2 0 R >>');
   objs.push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /XObject << /Im1 6 0 R >> >> /Contents 7 0 R >>`);
+  objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /XObject << /Im1 6 0 R${sig ? ' /Im2 8 0 R' : ''} >> >> /Contents 7 0 R >>`);
   objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-  objs.push({ dict: `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logo.length} >>`, stream: logo });
+  objs.push({ dict: `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace ${cs} /BitsPerComponent 8 /Filter /DCTDecode /Length ${logo.length} >>`, stream: logo });
   objs.push({ dict: `<< /Length ${content.length} >>`, stream: content });
+  if (sig) objs.push({ dict: `<< /Type /XObject /Subtype /Image /Width ${sig.w} /Height ${sig.h} /ColorSpace ${sig.cs} /BitsPerComponent 8 /Filter /DCTDecode /Length ${signatureJpeg.length} >>`, stream: signatureJpeg });
   objs.push(`<< /Title ${pdfString('Attestato - ' + courseTitle)} /Producer (Mary Beauty Expert Academy) >>`);
 
   const chunks = [Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n', 'latin1')];

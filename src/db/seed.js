@@ -50,6 +50,9 @@ export const DEFAULT_SETTINGS = {
   accounts: {
     registration_open: true,
   },
+  certificate: {
+    signature_file_id: null, // immagine JPEG della firma, se fornita
+  },
 };
 
 export const DEFAULT_STATUSES = [

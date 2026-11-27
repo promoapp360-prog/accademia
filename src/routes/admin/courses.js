@@ -97,7 +97,8 @@ export function registerCourseRoutes(router, { db, config }) {
         ${input('offer_ends_at', 'Fine offerta', dateTimeInput(c.offer_ends_at), { type: 'datetime-local' })}${input('price_note', 'Nota al prezzo (es. rateizzazione)', c.price_note)}
         ${select('sale_mode', 'Modalità dopo lo sblocco', SALE_MODES, c.sale_mode)}
         ${input('access_days', 'Durata accesso in giorni (vuoto = senza scadenza)', c.access_days ?? '', { type: 'number', attrs: 'min="1"' })}
-        ${select('certificate_mode', 'Rilascio attestato', CERT_MODES, c.certificate_mode)}</div></fieldset>
+        ${select('certificate_mode', 'Rilascio attestato', CERT_MODES, c.certificate_mode)}</div>
+        ${checkbox('sequential', 'Lezioni in ordine progressivo (ogni lezione si apre dopo aver completato la precedente)', c.sequential)}</fieldset>
       <button class="btn">Salva corso</button></form>
       <p class="small">Ultima modifica: ${dateIt(c.updated_at, true)}</p>` }));
   });
@@ -131,6 +132,7 @@ export function registerCourseRoutes(router, { db, config }) {
       str(b.requirements, 10000), str(b.materials, 10000), str(b.certificate_info, 5000), faq, gallery, ba, list, offer,
       b.offer_ends_at ? await romeLocalToDate(b.offer_ends_at) : null, str(b.price_note, 300), SALE_MODES.some(([v]) => v === b.sale_mode) ? b.sale_mode : 'contact',
       accessDays && accessDays > 0 ? accessDays : null, CERT_MODES.some(([v]) => v === b.certificate_mode) ? b.certificate_mode : 'manual']);
+    await db.query('UPDATE courses SET sequential = $2 WHERE id = $1', [id, b.sequential === '1']);
     if (c.is_bundle) {
       await db.tx(async (t) => {
         await t.query('DELETE FROM bundle_items WHERE bundle_id = $1', [id]);
@@ -146,9 +148,9 @@ export function registerCourseRoutes(router, { db, config }) {
     if (!c) throw new HttpError(404, 'Corso non trovato.');
     const newId = await db.tx(async (t) => {
       const r = await t.query(`INSERT INTO courses(slug, title, subtitle, category_id, is_bundle, status, sales_open, position, cover_file_id, video_url, description, program, duration,
-        objectives, audience, requirements, materials, certificate_info, faq, gallery, before_after, list_price_cents, offer_price_cents, offer_ends_at, price_note, sale_mode, access_days, certificate_mode)
+        objectives, audience, requirements, materials, certificate_info, faq, gallery, before_after, list_price_cents, offer_price_cents, offer_ends_at, price_note, sale_mode, access_days, certificate_mode, sequential)
         SELECT $2, title || ' (copia)', subtitle, category_id, is_bundle, 'draft', sales_open, position + 1, cover_file_id, video_url, description, program, duration,
-        objectives, audience, requirements, materials, certificate_info, faq, gallery, before_after, list_price_cents, offer_price_cents, offer_ends_at, price_note, sale_mode, access_days, certificate_mode
+        objectives, audience, requirements, materials, certificate_info, faq, gallery, before_after, list_price_cents, offer_price_cents, offer_ends_at, price_note, sale_mode, access_days, certificate_mode, sequential
         FROM courses WHERE id = $1 RETURNING id`, [id, await uniqueSlug(c.slug + '-copia')]);
       const nid = r.rows[0].id;
       await t.query('INSERT INTO bundle_items(bundle_id, course_id) SELECT $2, course_id FROM bundle_items WHERE bundle_id = $1', [id, nid]);

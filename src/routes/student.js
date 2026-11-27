@@ -3,7 +3,7 @@ import { html, raw, paragraphs, videoBlock, dateIt, euro } from '../views/html.j
 import { layout, csrfField } from '../views/layout.js';
 import { requireStudent } from '../services/auth.js';
 import { accessibleCourses, hasCourseAccess, courseProgress, courseOutline, afterLessonCompleted } from '../services/access.js';
-import { certificatePdf } from '../services/pdf.js';
+import { buildCertificate } from '../services/certificates.js';
 
 const STATUS_LABEL = { pending: 'In attesa', partial: 'Parzialmente pagato', paid: 'Pagato', refunded: 'Rimborsato', cancelled: 'Annullato' };
 
@@ -41,13 +41,14 @@ export function registerStudentRoutes(router, { db }) {
     await requireAccess(ctx, id);
     const c = (await db.query('SELECT id, title, subtitle FROM courses WHERE id = $1', [id])).rows[0];
     const outline = await courseOutline(db, id, ctx.user.id);
+    const { locked } = await lockState(id, ctx.user.id);
     const prog = await courseProgress(db, ctx.user.id, id);
     const first = outline.flatMap((m) => m.lessons)[0];
     const resume = prog.lastLessonId || first?.id;
     page(ctx, c.title, html`<p><a href="/area">← I miei corsi</a></p><h1>${c.title}</h1>
       <div class="progress"><span style="width:${prog.percent}%"></span></div><p class="small">${prog.state} · ${prog.percent}%</p>
       ${resume ? html`<p><a class="btn" href="/area/lezioni/${resume}">${prog.lastLessonId ? 'Riprendi da dove eri rimasta' : 'Inizia il corso'}</a></p>` : html`<p class="empty">I contenuti di questo corso saranno disponibili a breve.</p>`}
-      ${outline.map((m) => html`<section class="module"><h2>${m.title}</h2><ol class="lessons">${m.lessons.map((l) => html`<li class="${l.completed_at ? 'done' : ''}"><a href="/area/lezioni/${l.id}">${l.title}</a>${l.completed_at ? html` <span class="badge">completata</span>` : ''}</li>`)}</ol></section>`)}`);
+      ${outline.map((m) => html`<section class="module"><h2>${m.title}</h2><ol class="lessons">${m.lessons.map((l) => html`<li class="${l.completed_at ? 'done' : ''}">${locked.has(l.id) ? html`<span class="locked">${l.title}</span> <span class="badge">si sblocca completando le lezioni precedenti</span>` : html`<a href="/area/lezioni/${l.id}">${l.title}</a>`}${l.completed_at ? html` <span class="badge">completata</span>` : ''}</li>`)}</ol></section>`)}`);
   });
 
   async function lessonWithCourse(id) {
@@ -56,14 +57,24 @@ export function registerStudentRoutes(router, { db }) {
     return l;
   }
 
+  // Corsi "in ordine progressivo": una lezione si apre solo quando le precedenti sono completate
+  async function lockState(courseId, userId) {
+    const seq = (await db.query('SELECT sequential FROM courses WHERE id = $1', [courseId])).rows[0]?.sequential;
+    const flat = (await courseOutline(db, courseId, userId)).flatMap((m) => m.lessons);
+    const locked = new Set();
+    if (seq) { let open = true; for (const l of flat) { if (!open) locked.add(l.id); if (!l.completed_at) open = false; } }
+    return { flat, locked };
+  }
+
   router.get('/area/lezioni/:id', requireStudent, async (ctx) => {
     const id = Number(ctx.params.id); if (!Number.isInteger(id)) throw new HttpError(404, 'Lezione non trovata.');
     const l = await lessonWithCourse(id);
     await requireAccess(ctx, l.course_id);
+    const { flat, locked } = await lockState(l.course_id, ctx.user.id);
+    if (locked.has(id)) throw new HttpError(403, 'Questa lezione si sblocca dopo aver completato le lezioni precedenti.');
     await db.query(`INSERT INTO lesson_progress(user_id, lesson_id, last_viewed_at) VALUES ($1,$2,now())
       ON CONFLICT (user_id, lesson_id) DO UPDATE SET last_viewed_at = now()`, [ctx.user.id, id]);
     const files = (await db.query('SELECT lf.title, lf.file_id, f.name FROM lesson_files lf JOIN files f ON f.id = lf.file_id WHERE lf.lesson_id = $1 ORDER BY lf.position, lf.id', [id])).rows;
-    const flat = (await courseOutline(db, l.course_id, ctx.user.id)).flatMap((m) => m.lessons);
     const idx = flat.findIndex((x) => x.id === id);
     const done = flat[idx]?.completed_at;
     page(ctx, l.title, html`<p><a href="/area/corsi/${l.course_id}">← Indice del corso</a></p><h1>${l.title}</h1>
@@ -73,7 +84,7 @@ export function registerStudentRoutes(router, { db }) {
       <div class="btn-row">
         ${done ? html`<span class="badge">Lezione completata</span>` : html`<form method="post" action="/area/lezioni/${id}/completa">${csrfField(ctx)}<button class="btn">Segna come completata</button></form>`}
         ${idx > 0 ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx - 1].id}">← Precedente</a>` : ''}
-        ${idx >= 0 && idx < flat.length - 1 ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx + 1].id}">Successiva →</a>` : ''}
+        ${idx >= 0 && idx < flat.length - 1 && !locked.has(flat[idx + 1].id) ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx + 1].id}">Successiva →</a>` : ''}
       </div>`);
   });
 
@@ -81,6 +92,7 @@ export function registerStudentRoutes(router, { db }) {
     const id = Number(ctx.params.id); if (!Number.isInteger(id)) throw new HttpError(404, 'Lezione non trovata.');
     const l = await lessonWithCourse(id);
     await requireAccess(ctx, l.course_id);
+    if ((await lockState(l.course_id, ctx.user.id)).locked.has(id)) throw new HttpError(403, 'Questa lezione si sblocca dopo aver completato le lezioni precedenti.');
     await db.query(`INSERT INTO lesson_progress(user_id, lesson_id, completed_at, last_viewed_at) VALUES ($1,$2,now(),now())
       ON CONFLICT (user_id, lesson_id) DO UPDATE SET completed_at = COALESCE(lesson_progress.completed_at, now()), last_viewed_at = now()`, [ctx.user.id, id]);
     const p = await afterLessonCompleted(db, ctx.user.id, l.course_id);
@@ -93,9 +105,11 @@ export function registerStudentRoutes(router, { db }) {
   // Materiali riservati: autorizzazione verificata sul server a ogni download
   router.get('/area/file/:id', requireStudent, async (ctx) => {
     const fid = Number(ctx.params.id); if (!Number.isInteger(fid)) throw new HttpError(404, 'File non trovato.');
-    const links = (await db.query(`SELECT m.course_id FROM lesson_files lf JOIN lessons l ON l.id = lf.lesson_id AND l.published JOIN modules m ON m.id = l.module_id WHERE lf.file_id = $1`, [fid])).rows;
+    const links = (await db.query(`SELECT m.course_id, l.id AS lesson_id FROM lesson_files lf JOIN lessons l ON l.id = lf.lesson_id AND l.published JOIN modules m ON m.id = l.module_id WHERE lf.file_id = $1`, [fid])).rows;
     let allowed = false;
-    for (const x of links) if (await hasCourseAccess(db, ctx.user.id, x.course_id)) { allowed = true; break; }
+    for (const x of links) {
+      if (await hasCourseAccess(db, ctx.user.id, x.course_id) && !(await lockState(x.course_id, ctx.user.id)).locked.has(x.lesson_id)) { allowed = true; break; }
+    }
     if (!allowed) throw new HttpError(403, 'Non hai accesso a questo materiale.');
     const f = (await db.query('SELECT name, mime, data FROM files WHERE id = $1', [fid])).rows[0];
     ctx.res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; plugin-types application/pdf");
@@ -105,12 +119,9 @@ export function registerStudentRoutes(router, { db }) {
 
   router.get('/area/attestati/:id', requireStudent, async (ctx) => {
     const id = Number(ctx.params.id); if (!Number.isInteger(id)) throw new HttpError(404, 'Attestato non trovato.');
-    const c = (await db.query(`SELECT ce.code, ce.issued_at, c.title, u.first_name, u.last_name FROM certificates ce JOIN courses c ON c.id = ce.course_id JOIN users u ON u.id = ce.user_id
-      WHERE ce.id = $1 AND ce.user_id = $2 AND ce.status = 'issued'`, [id, ctx.user.id])).rows[0];
-    if (!c) throw new HttpError(404, 'Attestato non disponibile.');
-    const pdf = certificatePdf({ studentName: `${c.first_name} ${c.last_name}`.trim(), courseTitle: c.title, dateText: dateIt(c.issued_at), code: c.code,
-      academyName: ctx.settings.academy.name, teacherName: ctx.settings.academy.teacher_name || '' });
-    ctx.send(pdf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="attestato-${c.code}.pdf"` });
+    const r = await buildCertificate(db, ctx.settings, id, ctx.user.id);
+    if (!r) throw new HttpError(404, 'Attestato non disponibile.');
+    ctx.send(r.pdf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="attestato-${r.code}.pdf"` });
   });
   void raw;
 }

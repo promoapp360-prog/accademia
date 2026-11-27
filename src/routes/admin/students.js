@@ -163,10 +163,16 @@ export function registerStudentAdminRoutes(router, { db, config }) {
       <p class="help">L'attestato documenta la formazione svolta e non è presentato come certificazione ufficiale. La modalità di rilascio (manuale/automatica) si imposta in ogni corso.</p>
       ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Allieva</th><th>Corso</th><th>Stato</th><th>Codice</th><th></th></tr></thead><tbody>
       ${rows.map((r) => html`<tr><td>${r.first_name} ${r.last_name}</td><td>${r.title}</td><td>${r.status === 'issued' ? `rilasciato ${dateIt(r.issued_at)}` : r.status === 'pending' ? 'da approvare' : 'revocato'}</td><td>${r.code}</td>
-        <td>${r.status !== 'issued' ? postButton(ctx, `/admin/attestati/${r.id}/rilascia`, 'Rilascia', { cls: 'btn btn-small' }) : postButton(ctx, `/admin/attestati/${r.id}/revoca`, 'Revoca', { confirm: 'Revocare l\'attestato?' })}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun attestato.</p>`}
+        <td>${r.status !== 'issued' ? postButton(ctx, `/admin/attestati/${r.id}/rilascia`, 'Rilascia', { cls: 'btn btn-small' }) : html`<a class="btn btn-small btn-outline" href="/admin/attestati/${r.id}/pdf" target="_blank">PDF</a> ${postButton(ctx, `/admin/attestati/${r.id}/revoca`, 'Revoca', { confirm: 'Revocare l\'attestato?' })}`}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun attestato.</p>`}
       <h2>Rilascia manualmente</h2><form method="post" action="/admin/attestati/nuovo" class="form inline-form">${csrfField(ctx)}
         ${select('user_id', 'Allieva', students.map((s) => [s.id, `${s.last_name} ${s.first_name} (${s.email})`]), '')}
         ${select('course_id', 'Corso', courses.map((c) => [c.id, c.title]), '')}<button class="btn btn-small">Rilascia</button></form>` }));
+  });
+  router.get('/admin/attestati/:id/pdf', A, async (ctx) => {
+    const { buildCertificate } = await import('../../services/certificates.js');
+    const r = await buildCertificate(db, ctx.settings, idParam(ctx));
+    if (!r) throw new HttpError(404, 'Attestato non rilasciato.');
+    ctx.send(r.pdf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="attestato-${r.code}.pdf"` });
   });
   router.post('/admin/attestati/:id/rilascia', A, async (ctx) => {
     await db.query(`UPDATE certificates SET status = 'issued', issued_at = now() WHERE id = $1`, [idParam(ctx)]);
