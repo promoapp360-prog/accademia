@@ -4,7 +4,7 @@ import { adminLayout, csrfField } from '../../views/layout.js';
 import { requireAdmin } from '../../services/auth.js';
 import { grantAccess } from '../../services/access.js';
 import { recomputeOrder } from '../../services/orders.js';
-import { availableSlots, romeToUtc } from '../../services/booking.js';
+import { availableSlots, romeToUtc, isSlotConflict } from '../../services/booking.js';
 import { saveSetting } from '../../services/settings.js';
 import { sendTemplate, baseUrl } from '../../services/email.js';
 import { redeemCode, discountedPrice, describeCode, DiscountError } from '../../services/discounts.js';
@@ -363,7 +363,7 @@ export function registerSalesRoutes(router, { db, config }) {
       id = (await db.query(`INSERT INTO bookings(contact_id, course_id, starts_at, ends_at, status, mode, notes) VALUES ($1,$2,$3,$4,'confirmed',$5,$6) RETURNING id`,
         [cid, int(b.course_id), start, end, str(b.mode, 300) || 'telefono', str(b.notes, 3000)])).rows[0].id;
     } catch (e) {
-      if (e.code === '23P01') { ctx.flashNext('In quell\'orario c\'è già un\'altra call.', 'err'); return ctx.redirect(`/admin/call/nuova?contatto=${cid}`); }
+      if (isSlotConflict(e)) { ctx.flashNext('In quell\'orario c\'è già un\'altra call.', 'err'); return ctx.redirect(`/admin/call/nuova?contatto=${cid}`); }
       throw e;
     }
     await db.query(`INSERT INTO contact_events(contact_id, kind, course_id, message, data) VALUES ($1,'call_booked',$2,'Call fissata dal gestionale',$3)`, [cid, int(b.course_id), { booking_id: id }]);
@@ -452,7 +452,7 @@ export function registerSalesRoutes(router, { db, config }) {
     try {
       await db.query('UPDATE bookings SET status=$2, starts_at=$3, ends_at=$4, mode=$5, notes=$6, outcome=$7 WHERE id=$1', [id, status, start, end, str(b.mode, 300), str(b.notes, 3000), str(b.outcome, 3000)]);
     } catch (e) {
-      if (e.code === '23P01') { ctx.flashNext('L\'orario scelto si sovrappone a un\'altra call.', 'err'); return ctx.redirect(`/admin/call/${id}`); }
+      if (isSlotConflict(e)) { ctx.flashNext('L\'orario scelto si sovrappone a un\'altra call.', 'err'); return ctx.redirect(`/admin/call/${id}`); }
       throw e;
     }
     const moved = start.getTime() !== new Date(cur.starts_at).getTime();

@@ -91,6 +91,12 @@ export async function daySchedule(db, booking, iso, { now = new Date() } = {}) {
 
 export class SlotTakenError extends Error {}
 
+// Due inserimenti contemporanei sullo stesso orario: PostgreSQL ne accetta uno e all'altro
+// risponde con violazione del vincolo di esclusione (23P01) oppure, se entrambi hanno già
+// scritto la riga, interrompe uno dei due con un deadlock (40P01). In entrambi i casi
+// l'orario è stato preso da un'altra persona.
+export const isSlotConflict = (e) => e?.code === '23P01' || e?.code === '40P01';
+
 // Prenota uno slot: deve essere tra quelli disponibili; la sovrapposizione è comunque impedita dal database.
 export async function bookSlot(db, booking, { contactId, courseId, startIso, mode, notes = '' }) {
   const start = new Date(startIso);
@@ -104,7 +110,7 @@ export async function bookSlot(db, booking, { contactId, courseId, startIso, mod
       [contactId, courseId, match.start, match.end, status, mode, notes]);
     return r.rows[0];
   } catch (e) {
-    if (e.code === '23P01') throw new SlotTakenError('L\'orario scelto è appena stato prenotato. Scegline un altro.');
+    if (isSlotConflict(e)) throw new SlotTakenError('L\'orario scelto è appena stato prenotato. Scegline un altro.');
     throw e;
   }
 }
