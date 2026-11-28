@@ -671,20 +671,23 @@ body:not(.admin) .lp-teacher { display: block; }
 .home-poster-link { position: absolute; border-radius: 999px; }
 .home-poster-courses { left: 3.87%; top: 69.06%; width: 18.09%; height: 5.89%; }
 .home-poster-call { left: 23.2%; top: 69.06%; width: 22.58%; height: 5.89%; }
-@media (max-width: 699px) {
-  .home-poster-courses { left: 0.81%; top: 91.86%; width: 42.6%; height: 5.21%; }
-  .home-poster-call { left: 46.34%; top: 91.86%; width: 53.17%; height: 5.21%; }
-}
-/* Telefono: l'immagine di apertura sta tutta nello schermo, pulsanti compresi (stessa grafica, solo più piccola) */
-@media (max-width: 699px) {
-  .home-hero .home-poster-art { width: min(100%, calc((100svh - 140px) * 615 / 1228)); margin: 0 auto; }
-}
 
-/* Telefono: immagine di apertura a tutta larghezza, senza bordi */
+
+/* ===== Apertura home: orizzontale da computer, verticale da telefono ===== */
+.home-poster-frame { position: relative; }
+.home-poster-frame picture, .home-poster-frame img { display: block; width: 100%; height: auto; }
 @media (max-width: 699px) {
-  .home-hero { padding-top: 0; }
-  .home-hero .home-hero-grid > .home-poster-art { width: auto; max-width: none; margin: 0 calc(-1 * var(--gutter, 1rem)); }
-  .home-hero .home-poster-art picture img, .home-hero .home-poster-art > img { border-radius: 0; box-shadow: none; }
-  .home-poster-courses { left: 0.81%; top: 91.55%; width: 42.6%; height: 6.55%; }
-  .home-poster-call { left: 46.34%; top: 91.55%; width: 53.17%; height: 6.55%; }
+  .home-hero { padding: 0 0 1.25rem; }
+  .home-hero-grid { gap: 1rem; }
+  /* fascia scura a tutta larghezza, nei colori della grafica: niente bande bianche ai lati */
+  .home-hero .home-hero-grid > .home-poster-art {
+    width: auto; max-width: none; margin: 0 -1rem;
+    padding: .75rem 0;
+    background: radial-gradient(120% 90% at 50% 30%, #4a2f36 0%, #33212a 55%, #22161a 100%);
+  }
+  /* l'immagine non supera il 65% dello schermo e mantiene le proporzioni */
+  .home-poster-frame { width: min(100%, calc(65vh * 1122 / 1402)); width: min(100%, calc(65svh * 1122 / 1402)); margin: 0 auto; }
+  .home-hero .home-poster-art .home-poster-frame img { max-height: 65vh; max-height: 65svh; object-fit: contain; border-radius: 0; box-shadow: none; }
+  .home-poster-courses { left: 10.25%; top: 90.3%; width: 36.19%; height: 6.56%; }
+  .home-poster-call { left: 48.31%; top: 90.3%; width: 41.35%; height: 6.56%; }
 }

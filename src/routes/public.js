@@ -62,16 +62,16 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       <section class="home-hero" aria-labelledby="home-title">
         <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy — Formazione professionale per Lash &amp; Brow Expert</h1>
         <div class="wrap home-hero-grid${a.teacher_bio ? '' : ' is-single'}">
-        <div class="home-poster-art">
+        <div class="home-poster-art"><div class="home-poster-frame">
           ${ctx.settings.home?.poster_file_id
     ? html`<img src="/file/${ctx.settings.home.poster_file_id}" alt="${ctx.settings.home.poster_alt || 'Mary Beauty Expert Academy'}" fetchpriority="high">`
     : html`<picture>
-            <source media="(max-width: 699px)" srcset="/static/img/home-academy-online-mobile.webp?v=7" width="615" height="947">
+            <source media="(max-width: 699px)" srcset="/static/img/home-academy-mobile-verticale-561.webp 561w, /static/img/home-academy-mobile-verticale.webp 1122w" sizes="(max-width: 699px) 100vw" width="1122" height="1402">
             <img src="/static/img/home-academy-online.webp" alt="Formazione professionale in Ciglia e Sopracciglia: corsi online completi, pratici e sempre disponibili per trasformare la tua passione in una vera professione nel settore beauty. Corsi online on demand, formazione certificata, competenze professionali." width="1448" height="1086" fetchpriority="high">
           </picture>`}
           ${ctx.settings.home?.poster_file_id ? '' : html`<a class="home-poster-link home-poster-courses" href="/corsi" aria-label="Scopri i corsi"></a>
           <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota la chiamata: call gratuita con Mariangela"></a>`}
-        </div>
+        </div></div>
           ${a.teacher_bio ? html`<div class="home-intro">
             <h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
             <div class="teacher-article">
