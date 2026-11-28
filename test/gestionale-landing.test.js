@@ -42,7 +42,7 @@ test('copertina homepage sostituibile dal gestionale, con pulsanti visibili', as
   assert.equal((await fetch(ctx.base + '/admin/impostazioni/copertina', { method: 'POST', body: fd, redirect: 'manual', headers: { cookie: admin.cookieHeader() } })).status, 303);
   invalidateSettings();
   const home = (await new Client(ctx.base).get('/')).text;
-  assert.match(home, /alt="Nuova copertina"/); assert.match(home, /home-poster-ctas/); assert.doesNotMatch(home, /home-poster-link/);
+  assert.match(home, /alt="Nuova copertina"/); assert.match(home, /class="btn" href="\/corsi"/); assert.doesNotMatch(home, /home-poster-link/);
   await admin.post('/admin/impostazioni/copertina', { remove_poster: '1', poster_alt: '' }); invalidateSettings();
   assert.match((await new Client(ctx.base).get('/')).text, /home-academy-formazione\.webp/);
 });

@@ -95,7 +95,7 @@ test('foto docente, video e galleria in homepage; sitemap e canonical senza prez
   const a = (await ctx.db.query(`SELECT value FROM settings WHERE key = 'academy'`)).rows[0].value;
   assert.ok(a.teacher_photo_file_id, 'salvare le impostazioni non cancella la foto'); assert.equal(a.home_gallery.length, 1);
   const home = await new Client(ctx.base).get('/');
-  assert.match(home.text, /youtube-nocookie\.com\/embed\/abcdefghijk/); assert.match(home.text, /teacher-photo/);
+  assert.match(home.text, /youtube-nocookie\.com\/embed\/abcdefghijk/); assert.match(home.text, /home-intro-photo/);
   assert.match(home.text, /<link rel="canonical" href="https:\/\/academy\.example\.test\/">/);
   await ctx.db.query(`UPDATE courses SET list_price_cents = 77777`);
   const sm = await new Client(ctx.base).get('/sitemap.xml');

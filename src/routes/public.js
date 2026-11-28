@@ -55,8 +55,9 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const results = courses.flatMap((c) => (Array.isArray(c.before_after) ? c.before_after : [])).slice(0, 6);
     ctx.html(layout(ctx, { overlayHeader: false, description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
       body: html`
-      <section class="home-poster" aria-labelledby="home-title">
+      <section class="home-hero" aria-labelledby="home-title">
         <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy — Formazione professionale per Lash &amp; Brow Expert</h1>
+        <div class="wrap home-hero-grid${a.teacher_bio ? '' : ' is-single'}">
         <div class="home-poster-art">
           ${ctx.settings.home?.poster_file_id
     ? html`<img src="/file/${ctx.settings.home.poster_file_id}" alt="${ctx.settings.home.poster_alt || 'Mary Beauty Expert Academy'}" fetchpriority="high">`
@@ -64,11 +65,17 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
           ${ctx.settings.home?.poster_file_id ? '' : html`<a class="home-poster-link home-poster-courses" href="/corsi" aria-label="Scopri i corsi"></a>
           <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una call gratuita"></a>`}
         </div>
-        ${ctx.settings.home?.poster_file_id ? html`<div class="btn-row center home-poster-ctas"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>` : ''}
+          ${a.teacher_bio ? html`<div class="home-intro">
+            ${a.teacher_photo_file_id ? html`<img class="home-intro-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'La docente'}">` : ''}
+            <h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
+            ${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}
+            <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>
+            <p class="home-intro-more"><a href="/academy">Leggi la sua storia</a></p>
+          </div>` : html`<div class="btn-row center home-poster-ctas"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>`}
+        </div>
       </section>
       ${a.banner ? html`<div class="banner"><div class="wrap">${a.banner}</div></div>` : ''}
       ${a.about || a.intro_video_url ? html`<section class="wrap block"><h2>L'Academy</h2>${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}${paragraphs(a.about)}<p><a href="/academy">Scopri di più</a></p></section>` : ''}
-      ${a.teacher_bio ? html`<section class="wrap block teacher">${a.teacher_photo_file_id ? html`<img class="teacher-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'La docente'}">` : ''}<div><h2>La docente${a.teacher_name ? `: ${a.teacher_name}` : ''}</h2>${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}<p><a href="/academy">Leggi di più</a></p></div></section>` : ''}
       ${imageGrid(a.home_gallery) ? html`<section class="wrap block"><h2>Dall'Academy</h2>${imageGrid(a.home_gallery)}</section>` : ''}
       <section class="wrap block"><h2>Corsi in evidenza</h2>
         ${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">I corsi saranno pubblicati a breve.</p>`}
