@@ -56,8 +56,8 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
   };
   const teacherText = k.teacher_text || a.teacher_bio;
   const teacher = k.show_teacher && teacherText ? html`<section class="lp-section lp-teacher">
-      <img class="lp-teacher-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" loading="lazy">
-      <div><h2 class="lp-h2">${T('teacher_title')}</h2>${a.teacher_name ? html`<p class="lp-teacher-name">${a.teacher_name}</p>` : ''}${paragraphs(teacherText)}</div></section>` : '';
+      <h2 class="lp-h2">${T('teacher_title')}</h2>${a.teacher_name ? html`<p class="lp-teacher-name">${a.teacher_name}</p>` : ''}
+      <div class="teacher-article"><img class="lp-teacher-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" loading="lazy" width="720" height="720">${paragraphs(teacherText)}</div></section>` : '';
 
   // Sezioni personalizzate create da Mariangela (titolo, testo, immagine, video, pulsante con destinazione scelta)
   const blocks = (Array.isArray(k.blocks) ? k.blocks : []).map((b, i) => ({ ...b, i })).filter((b) => b.title || b.text || b.image_id || b.video_url);

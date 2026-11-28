@@ -652,3 +652,13 @@ body:not(.admin) .academy-teacher h2 { margin-top: 0; }
 .call-host-photo { width: 100%; max-width: 260px; margin-bottom: 1.2rem; }
 @media (min-width: 900px) { .call-host-photo { width: 100%; height: auto; max-width: 300px; } }
 .lp-teacher-photo { width: 100%; }
+
+/* Foto della docente inserita nel testo, come in un articolo */
+.teacher-article { display: flow-root; }
+.teacher-article > img { float: left; width: 44%; max-width: 300px; height: auto; margin: .35rem 1.2rem .8rem 0; shape-outside: inset(0 round 16px); }
+.teacher-article > p:first-of-type { margin-top: 0; }
+@media (min-width: 900px) { .home-intro .teacher-article > img { width: 46%; } }
+body:not(.admin) .academy-teacher { display: block; }
+.academy-teacher .teacher-article > img { position: static; max-width: 300px; width: 38%; margin-right: 1.8rem; }
+body:not(.admin) .lp-teacher { display: block; }
+.lp-teacher .teacher-article > img { width: 42%; max-width: 320px; }

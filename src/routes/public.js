@@ -70,10 +70,10 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
           <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una call gratuita"></a>`}
         </div>
           ${a.teacher_bio ? html`<div class="home-intro">
-            <div class="home-intro-top">
+            <h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
+            <div class="teacher-article">
               <img class="home-intro-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" width="720" height="720">
-              <div><h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
-              ${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}</div>
+              ${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}
             </div>
             <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>
             <p class="home-intro-more"><a href="/academy">Leggi la sua storia</a></p>
@@ -98,8 +98,11 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       ${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}
       ${a.about ? paragraphs(a.about) : a.teacher_bio ? '' : html`<p class="empty">La presentazione dell'Academy sarà pubblicata a breve.</p>`}
       ${a.teacher_bio ? html`<div class="academy-teacher">
-        <img class="teacher-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" width="720" height="720">
-        <div><h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>${paragraphs(a.teacher_bio)}</div>
+        <h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
+        <div class="teacher-article">
+          <img class="teacher-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" width="720" height="720">
+          ${paragraphs(a.teacher_bio)}
+        </div>
       </div>` : ''}
       ${imageGrid(a.home_gallery) ? html`<h2>Galleria</h2>${imageGrid(a.home_gallery)}` : ''}
       <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>
