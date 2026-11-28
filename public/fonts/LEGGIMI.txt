@@ -1,3 +1,6 @@
-Poppins – Indian Type Foundry, distribuito con licenza SIL Open Font License 1.1.
-Testo della licenza: https://openfontlicense.org (consigliato aggiungere qui il file OFL.txt da Google Fonts).
-I font sono serviti dal sito stesso: nessuna richiesta a server esterni.
+Font del sito, serviti dal sito stesso (nessuna richiesta a server esterni). Solo caratteri latini (italiano compreso).
+
+- Jost (testi, pulsanti, gestionale) – The Jost Project Authors, SIL Open Font License 1.1 – licenza in Jost-OFL.txt
+  File: Jost-400/500/600/700.woff2
+- Cormorant Garamond SemiBold (titoli e nome del marchio) – The Cormorant Project Authors, SIL Open Font License 1.1 – licenza in CormorantGaramond-OFL.txt
+  File: CormorantGaramond-SemiBold.woff2

@@ -1,8 +1,9 @@
 /* Mary Beauty Expert Academy – stile mobile-first, nero e rosa del logo */
-@font-face { font-family: 'Poppins'; src: url('/static/fonts/Poppins-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Poppins'; src: url('/static/fonts/Poppins-Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Poppins'; src: url('/static/fonts/Poppins-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'Cormorant Garamond'; src: url('/static/fonts/CormorantGaramond-Medium.ttf') format('truetype'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Jost'; src: url('/static/fonts/Jost-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Jost'; src: url('/static/fonts/Jost-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Jost'; src: url('/static/fonts/Jost-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Jost'; src: url('/static/fonts/Jost-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('/static/fonts/CormorantGaramond-SemiBold.woff2') format('woff2'); font-weight: 500 700; font-style: normal; font-display: swap; }
 
 :root {
   --black: #0d0d0d; --ink: #1d1d1f; --muted: #66616a; --pink: #f2aab8; --pink-dark: #a04a60; --pink-soft: #fbe9ed;
@@ -10,7 +11,7 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; font-size: 16px; }
+body { margin: 0; font-family: 'Jost', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; font-size: 16px; }
 button, input, select, textarea { font-family: inherit; }
 img { max-width: 100%; height: auto; }
 a { color: var(--pink-dark); }
@@ -18,7 +19,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 h1, h2, h3 { line-height: 1.25; font-weight: 700; }
 h1 { font-size: 1.8rem; margin: .2em 0 .5em; }
 h2 { font-size: 1.3rem; margin: 1.6em 0 .6em; }
-body:not(.admin) :is(h1, h2, h3) { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; letter-spacing: .005em; }
+body:not(.admin) :is(h1, h2, h3) { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 600; letter-spacing: .005em; }
 body:not(.admin) h1 { font-size: clamp(2.2rem, 4vw, 3.2rem); }
 body:not(.admin) h2 { font-size: 2rem; }
 body:not(.admin) .card h3 { font-size: 1.6rem; line-height: 1.15; }
@@ -696,7 +697,7 @@ body:not(.admin) .lp-teacher { display: block; }
 .site-header .brand { display: inline-flex; align-items: center; gap: .7rem; color: #fff; text-decoration: none; min-width: 0; }
 .brand-name { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
 .brand-name-main { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: 1.55rem; color: #fff; letter-spacing: .01em; white-space: nowrap; }
-.brand-name-sub { font-family: 'Poppins', system-ui, sans-serif; font-size: .62rem; font-weight: 500; letter-spacing: .32em; text-transform: uppercase; color: var(--pink); margin-top: .3rem; white-space: nowrap; }
+.brand-name-sub { font-family: 'Jost', system-ui, sans-serif; font-size: .62rem; font-weight: 500; letter-spacing: .32em; text-transform: uppercase; color: var(--pink); margin-top: .3rem; white-space: nowrap; }
 .site-header .brand:hover .brand-name-main { color: var(--pink); }
 @media (max-width: 380px) { .brand-name-main { font-size: 1.3rem; } .brand-name-sub { font-size: .55rem; letter-spacing: .24em; } .site-header .brand { gap: .5rem; } }
 /* tra tablet e computer piccolo il menu ha bisogno di spazio: il nome si riduce */

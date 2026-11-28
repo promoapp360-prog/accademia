@@ -13,7 +13,7 @@ Piattaforma italiana, mobile-first, per la formazione online di estetiste: sito 
 | Runtime | **Node.js 22** (modulo `nodejs-22` di Replit) |
 | Dipendenze npm | **nessuna**: solo moduli integrati di Node (`http`, `crypto`, `tls`, `node:test`) |
 | Database | **PostgreSQL 16** tramite `DATABASE_URL` (database integrato di Replit) |
-| Pagine | HTML generato dal server, CSS proprio, font Poppins serviti in locale |
+| Pagine | HTML generato dal server, CSS proprio, font Jost (testi) e Cormorant Garamond (titoli) serviti in locale |
 | Password | `scrypt` di `node:crypto` (sale casuale per utente, confronto a tempo costante) |
 | Test | `node:test` contro un PostgreSQL reale |
 
@@ -146,7 +146,7 @@ src/services/            auth, contatti/prezzi, accessi, call, PDF, impostazioni
 src/routes/              sito pubblico, account, area allieve, gestionale (admin/)
 src/views/               template HTML con escaping automatico
 migrations/              SQL versionato
-public/                  CSS, font Poppins, logo, piccolo JS del gestionale
+public/                  CSS, font Jost e Cormorant Garamond, logo, piccolo JS del gestionale
 assets/                  logo originale fornito
 test/                    test automatici
 ```
