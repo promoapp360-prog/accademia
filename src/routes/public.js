@@ -53,7 +53,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC LIMIT 6`)).rows;
     // risultati: foto prima/dopo (autorizzate) dei corsi in evidenza
     const results = courses.flatMap((c) => (Array.isArray(c.before_after) ? c.before_after : [])).slice(0, 6);
-    ctx.html(layout(ctx, { overlayHeader: true, description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
+    ctx.html(layout(ctx, { overlayHeader: false, description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
       body: html`
       <section class="home-poster" aria-labelledby="home-title">
         <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy — Formazione professionale per Lash &amp; Brow Expert</h1>
