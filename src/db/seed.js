@@ -6,8 +6,8 @@ export const DEFAULT_SETTINGS = {
     name: 'Mary Beauty Expert Academy',
     tagline: '[Testo da fornire] Frase di presentazione dell\'Academy',
     about: '',
-    teacher_name: 'Mariangela',
-    teacher_bio: '',
+    teacher_name: 'Mariangela Nevola',
+    teacher_bio: "Mariangela lavora nell'estetica da oltre quindici anni. Nel 2018 ha aperto a Barletta L'Angolo del Benessere insieme alla sorella Antonella; otto anni dopo ha rinnovato completamente il centro con un concept \"Luxury Relax\", e oggi le clienti soddisfatte sono più di mille.\n\nNel 2020 ha partecipato ai campionati internazionali online di estetica, classificandosi ai primi posti, e nello stesso anno ha iniziato a lavorare come Master, formando altre professioniste del settore. Da qui, nel 2025, è nata la sua Accademia online: accompagnare le nuove estetiste con lo stesso metodo costruito nel suo centro, fatto di formazione continua, innovazione e servizi sempre più qualificati.\n\n«Ponetevi un obiettivo, impegnatevi ogni giorno e non smettete mai di formarvi.»",
     email: '',
     phone: '',
     whatsapp: '', // numero in formato internazionale, es. 39333...
