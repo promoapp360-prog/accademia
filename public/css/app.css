@@ -685,6 +685,6 @@ body:not(.admin) .lp-teacher { display: block; }
   .home-hero { padding-top: 0; }
   .home-hero .home-hero-grid > .home-poster-art { width: auto; max-width: none; margin: 0 calc(-1 * var(--gutter, 1rem)); }
   .home-hero .home-poster-art picture img, .home-hero .home-poster-art > img { border-radius: 0; box-shadow: none; }
-  .home-poster-courses { left: 0.81%; top: 90.67%; width: 42.6%; height: 7.05%; }
-  .home-poster-call { left: 46.34%; top: 90.67%; width: 53.17%; height: 7.05%; }
+  .home-poster-courses { left: 0.81%; top: 91.55%; width: 42.6%; height: 6.55%; }
+  .home-poster-call { left: 46.34%; top: 91.55%; width: 53.17%; height: 6.55%; }
 }

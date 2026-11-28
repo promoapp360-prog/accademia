@@ -66,7 +66,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
           ${ctx.settings.home?.poster_file_id
     ? html`<img src="/file/${ctx.settings.home.poster_file_id}" alt="${ctx.settings.home.poster_alt || 'Mary Beauty Expert Academy'}" fetchpriority="high">`
     : html`<picture>
-            <source media="(max-width: 699px)" srcset="/static/img/home-academy-online-mobile.webp?v=4" width="615" height="879">
+            <source media="(max-width: 699px)" srcset="/static/img/home-academy-online-mobile.webp?v=5" width="615" height="947">
             <img src="/static/img/home-academy-online.webp" alt="Formazione professionale in Ciglia e Sopracciglia: corsi online completi, pratici e sempre disponibili per trasformare la tua passione in una vera professione nel settore beauty. Corsi online on demand, formazione certificata, competenze professionali." width="1448" height="1086" fetchpriority="high">
           </picture>`}
           ${ctx.settings.home?.poster_file_id ? '' : html`<a class="home-poster-link home-poster-courses" href="/corsi" aria-label="Scopri i corsi"></a>
