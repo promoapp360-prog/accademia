@@ -32,11 +32,19 @@ function courseCover(c) {
   return '';
 }
 
+// Dimensioni delle copertine predefinite: evitano che la pagina "salti" mentre l'immagine si carica
+const COVER_DIMS = { 'corso-base-laminazione-ciglia.webp': [813, 722], 'corso-laminazione-avanzato.webp': [1200, 900], 'corso-lami-advance.webp': [720, 720],
+  'corso-laminazione-sopracciglia.webp': [900, 1200], 'corso-completo-ciglia-sopracciglia.webp': [720, 720] };
+function coverDims(src) {
+  const d = COVER_DIMS[String(src || '').split('/').pop()];
+  return d ? raw(`width="${d[0]}" height="${d[1]}"`) : '';
+}
+
 function courseCard(c) {
   const cover = courseCover(c);
   return html`<article class="card${c.badge ? ' card-featured' : ''}">
     ${c.badge ? html`<span class="card-badge">${c.badge}</span>` : ''}
-    ${cover ? html`<img class="card-img" src="${cover}" alt="${c.title}" loading="lazy">` : html`<div class="card-img card-img-placeholder" aria-hidden="true"><img src="/static/img/logo-192.jpg" alt=""></div>`}
+    ${cover ? html`<img class="card-img" src="${cover}" alt="${c.title}" loading="lazy" ${coverDims(cover)}>` : html`<div class="card-img card-img-placeholder" aria-hidden="true"><img src="/static/img/logo-192.jpg" alt=""></div>`}
     <div class="card-body"><h3><a class="card-title-link" href="/corsi/${c.slug}">${c.title}</a></h3>${c.subtitle ? html`<p>${c.subtitle}</p>` : ''}
     <div class="card-actions"><a class="btn btn-small" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a><a class="card-more" href="/corsi/${c.slug}">Dettagli del corso</a></div></div>
   </article>`;
@@ -170,7 +178,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         <div class="btn-row"><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a><a class="btn btn-light" href="/call?corso=${c.id}">Prenota la call gratuita</a></div>
       </div></section>
       <div class="wrap narrow">
-        ${courseCover(c) ? html`<img class="cover" src="${courseCover(c)}" alt="${c.title}">` : ''}
+        ${courseCover(c) ? html`<img class="cover" src="${courseCover(c)}" alt="${c.title}" ${coverDims(courseCover(c))}>` : ''}
         ${c.video_url ? html`<section class="block">${videoBlock(c.video_url, 'Presentazione del corso')}</section>` : ''}
         ${section('Descrizione', paragraphs(c.description))}
         ${included.length ? html`<section class="block"><h2>Corsi inclusi</h2><ul class="list">${included.map((i) => html`<li><a href="/corsi/${i.slug}">${i.title}</a></li>`)}</ul></section>` : ''}
@@ -240,7 +248,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const keys = PROFILE_KEYS.filter((k) => fs[k] !== 'off' && fs[k] !== 'required' && !(k !== 'message' && ct[k]));
     if (!keys.length) return '';
     const labels = { city: 'Città', experience: 'Esperienza nel settore beauty', business: 'Attività / centro (se presente)', message: 'Cosa vorresti imparare?' };
-    return html`<details class="profile-form"><summary>Aiutaci a consigliarti meglio <span class="small">(facoltativo)</span></summary>
+    return html`<details class="profile-form"><summary><span>Aiutaci a consigliarti meglio <span class="profile-opt">· facoltativo</span></span></summary>
       <form method="post" action="/corsi/${c.slug}/profilo" class="form">${csrfField(ctx)}${landing ? html`<input type="hidden" name="landing" value="${landing.slug}">` : ''}
         ${keys.map((k) => html`<div class="field"><label for="p-${k}">${labels[k]}</label>${k === 'message' ? html`<textarea id="p-${k}" name="${k}" rows="3" maxlength="2000"></textarea>` : html`<input id="p-${k}" name="${k}" maxlength="200">`}</div>`)}
         <button class="btn btn-outline">Invia</button></form></details>`;

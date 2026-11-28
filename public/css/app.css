@@ -751,3 +751,18 @@ body:not(.admin) .cards > .card-featured .card-actions { justify-content: flex-s
 .course-sticky { transition: transform .25s cubic-bezier(.2, .8, .2, 1), opacity .25s; }
 .course-sticky.is-hidden { transform: translateY(110%); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .course-sticky { transition: none; } }
+
+/* ===== Rifinitura: aree da toccare e menu ===== */
+.menu summary { min-height: 44px; display: inline-flex; align-items: center; }
+.nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .15rem; }
+.f-links a { padding: .6rem 0; }
+.f-legal-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }
+.f-withdraw { min-height: 40px; }
+.check input, .f-check input { width: 22px; height: 22px; }
+.cal-nav { grid-template-columns: 2.75rem 1fr 2.75rem; }
+.cal-nav a { width: 2.75rem; height: 2.75rem; }
+/* i pulsanti disegnati nell'immagine di apertura hanno un'area di tocco più ampia del disegno */
+.home-poster-link::after { content: ''; position: absolute; inset: -8px -3px; border-radius: inherit; }
+.error-page { padding-top: clamp(2rem, 6vw, 3.5rem); }
+.profile-form summary { display: block; padding: .6rem 0; }
+.profile-opt { font-weight: 400; color: var(--muted); }

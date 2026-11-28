@@ -64,7 +64,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=34">
+<link rel="stylesheet" href="/static/css/app.css?v=36">
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
 </head><body>
@@ -194,7 +194,7 @@ export function adminLayout(ctx, { title, body }) {
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=34">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=36">
 </head><body class="admin">
 <header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo" width="40" height="40"> Gestionale</a>
 <details class="menu"><summary>Menu</summary><nav class="admin-nav-mobile">${nav}</nav></details>
@@ -209,5 +209,6 @@ export function csrfField(ctx) { return html`<input type="hidden" name="_csrf" v
 
 export function errorPage(ctx, status, message) {
   return layout(ctx, { title: status === 404 ? 'Pagina non trovata' : 'Errore', noindex: true,
-    body: html`<section class="wrap narrow"><h1>${status === 404 ? 'Pagina non trovata' : 'Si è verificato un problema'}</h1><p>${message}</p><p><a class="btn" href="/">Torna alla home</a></p></section>` });
+    body: html`<section class="wrap narrow block error-page"><h1>${status === 404 ? 'Pagina non trovata' : 'Si è verificato un problema'}</h1><p>${message}</p>
+      <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/">Torna alla home</a></div></section>` });
 }
