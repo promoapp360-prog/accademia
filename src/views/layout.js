@@ -64,7 +64,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || '') + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=12">
+<link rel="stylesheet" href="/static/css/app.css?v=13">
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
 </head><body>
@@ -80,7 +80,7 @@ ${consentBanner(ctx)}
 </body></html>`);
 }
 
-// Icone generiche (nessun logo di marchi terzi)
+// Icone generiche; i loghi dei marchi sono asset locali separati.
 const ICON = {
   phone: '<path d="M6.6 3h2.6l1.3 4.2-1.9 1.3a12 12 0 0 0 6.9 6.9l1.3-1.9 4.2 1.3v2.6a2 2 0 0 1-2.2 2A17.5 17.5 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z"/>',
   chat: '<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
@@ -95,9 +95,16 @@ const icon = (k) => raw(`<svg class="f-icon" viewBox="0 0 24 24" width="24" heig
 function siteFooter(ctx, site, wa) {
   const a = ctx.settings.academy || {};
   const groups = ctx.footer || [];
-  const pm = ctx.settings.payment_methods || {}; const pay = ctx.appConfig?.payments || {};
-  const methods = [pay.stripe && pm.stripe !== false && 'Carta di credito e debito', pay.paypal && pm.paypal !== false && 'PayPal', pm.bank && ctx.settings.bank?.iban && 'Bonifico bancario'].filter(Boolean);
-  const socials = [['Instagram', a.instagram], ['Facebook', a.facebook], ['TikTok', a.tiktok]].filter(([, u]) => u);
+  const paymentBadges = [
+    ['Visa', 'payment-visa.svg'], ['Mastercard', 'payment-mastercard.svg'],
+    ['American Express', 'payment-amex.svg'], ['Maestro', 'payment-maestro.svg'],
+    ['PayPal', 'payment-paypal.svg'], ['Klarna', 'brand-klarna.svg'],
+    ['Apple Pay', 'brand-applepay.svg'], ['Google Pay', 'brand-googlepay.svg'],
+  ];
+  const socialBadge = (name, url, image) => {
+    const content = html`<img src="/static/img/${image}" alt="" width="20" height="20"><span>${name}</span>`;
+    return url ? html`<a class="f-social-brand" href="${url}" target="_blank" rel="noopener">${content}</a>` : html`<span class="f-social-brand f-social-pending" aria-label="${name}: link in arrivo">${content}</span>`;
+  };
   const tracking = Boolean(ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id);
   const withdrawal = ctx.settings.legal?.withdrawal_button !== false;
   const year = new Date().getFullYear();
@@ -113,7 +120,7 @@ function siteFooter(ctx, site, wa) {
   <div class="site-footer site-footer-beauty"><div class="wrap"><div class="footer-beauty-copy">
     <p class="f-invite">Hai domande sul percorso giusto per te?</p>
     <p>Prenota una call conoscitiva gratuita: ne parliamo insieme, senza impegno.</p>
-    <p><a class="btn" href="/call">Prenota una call gratuita</a></p>
+    <p><a class="btn" href="/call">${icon('phone')}Prenota una call gratuita</a></p>
   </div></div></div>
   <div class="f-main"><div class="wrap f-grid">
     <div class="f-brand">
@@ -138,12 +145,19 @@ function siteFooter(ctx, site, wa) {
     </div>
     <div class="f-right">
       <div class="f-boxes">
-        <div class="f-box">${icon('calendar')}<h2 class="f-title">Call gratuita</h2><a class="btn btn-outline btn-small" href="/call">Prenota ora</a></div>
+        <div class="f-box">${icon('phone')}<h2 class="f-title">Call gratuita</h2><a class="btn btn-outline btn-small" href="/call">Prenota ora</a></div>
         <div class="f-box">${icon('book')}<h2 class="f-title">Come funziona</h2><a class="btn btn-outline btn-small" href="/formazione">Scopri la formazione</a></div>
         <div class="f-box">${icon('heart')}<h2 class="f-title">Seguici sui social</h2>
-          ${socials.length || wa ? html`<div class="f-social">${socials.map(([n, u]) => html`<a href="${u}" target="_blank" rel="noopener">${n}</a>`)}${wa ? html`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>` : html`<p class="f-small">Presto online</p>`}</div>
+          <div class="f-social">
+            ${socialBadge('Facebook', a.facebook, 'brand-facebook.svg')}
+            ${socialBadge('Instagram', a.instagram, 'brand-instagram.svg')}
+            ${a.tiktok ? html`<a href="${a.tiktok}" target="_blank" rel="noopener">TikTok</a>` : ''}
+            ${wa ? html`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+          </div>${!a.facebook || !a.instagram ? html`<p class="f-small">Link in arrivo</p>` : ''}</div>
         <div class="f-box">${icon('card')}<h2 class="f-title">Metodi di pagamento</h2>
-          ${methods.length ? html`<ul class="f-pay">${methods.map((m) => html`<li>${m}</li>`)}</ul>` : html`<p class="f-small">Iscrizione con consulenza personale</p>`}</div>
+          <ul class="f-pay f-pay-logos" aria-label="Circuiti e servizi di pagamento">
+            ${paymentBadges.map(([name, image]) => html`<li class="${name === 'Klarna' ? 'f-pay-klarna' : ''}"><img src="/static/img/${image}" alt="${name}" title="${name}" width="64" height="40"></li>`)}
+          </ul><p class="f-pay-note">Disponibilità da confermare in fase di iscrizione.</p></div>
       </div>
       <nav class="f-links" aria-label="Corsi e Academy">
         ${groups.map((g) => html`<div><h2 class="f-title">${g.name}</h2><ul>${g.items.map((i) => html`<li><a href="${i.href}">${i.label}</a></li>`)}<li><a href="/corsi">Tutti i corsi</a></li></ul></div>`)}
@@ -176,7 +190,7 @@ export function adminLayout(ctx, { title, body }) {
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=12">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=13">
 </head><body class="admin">
 <header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo" width="40" height="40"> Gestionale</a>
 <details class="menu"><summary>Menu</summary><nav class="admin-nav-mobile">${nav}</nav></details>
