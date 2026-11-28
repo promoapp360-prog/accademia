@@ -64,14 +64,14 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=31">
+<link rel="stylesheet" href="/static/css/app.css?v=32">
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
 </head><body>
 <a class="skip" href="#main">Vai al contenuto</a>
 ${bare ? '' : minimal ? html`<header class="site-header site-header-minimal"><div class="wrap header-inner">
-  <a class="brand" href="/" aria-label="${site} – Home"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert" width="56" height="56"></a></div></header>` : html`<header class="site-header ${overlayHeader ? 'site-header-overlay' : ''}"><div class="wrap header-inner">
-  <a class="brand" href="/" aria-label="${site} – Home"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert" width="56" height="56"></a>
+  <a class="brand" href="/" aria-label="${site} – Home"><img src="/static/img/logo-192.jpg" alt="" width="56" height="56"><span class="brand-name" aria-hidden="true"><span class="brand-name-main">Mary Beauty</span><span class="brand-name-sub">Expert Academy</span></span></a></div></header>` : html`<header class="site-header ${overlayHeader ? 'site-header-overlay' : ''}"><div class="wrap header-inner">
+  <a class="brand" href="/" aria-label="${site} – Home"><img src="/static/img/logo-192.jpg" alt="" width="56" height="56"><span class="brand-name" aria-hidden="true"><span class="brand-name-main">Mary Beauty</span><span class="brand-name-sub">Expert Academy</span></span></a>
   <details class="menu"><summary aria-label="Apri il menu">Menu</summary><nav class="nav-mobile">${nav}</nav></details>
   <nav class="nav" aria-label="Navigazione principale">${nav}</nav>
 </div></header>`}
@@ -193,7 +193,7 @@ export function adminLayout(ctx, { title, body }) {
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=31">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=32">
 </head><body class="admin">
 <header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo" width="40" height="40"> Gestionale</a>
 <details class="menu"><summary>Menu</summary><nav class="admin-nav-mobile">${nav}</nav></details>

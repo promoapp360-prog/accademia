@@ -691,3 +691,13 @@ body:not(.admin) .lp-teacher { display: block; }
   .home-poster-courses { left: 10.25%; top: 90.3%; width: 36.19%; height: 6.56%; }
   .home-poster-call { left: 48.31%; top: 90.3%; width: 41.35%; height: 6.56%; }
 }
+
+/* Nome dell'Academy accanto al logo nella barra nera (coordinato con il logo) */
+.site-header .brand { display: inline-flex; align-items: center; gap: .7rem; color: #fff; text-decoration: none; min-width: 0; }
+.brand-name { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
+.brand-name-main { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: 1.55rem; color: #fff; letter-spacing: .01em; white-space: nowrap; }
+.brand-name-sub { font-family: 'Poppins', system-ui, sans-serif; font-size: .62rem; font-weight: 500; letter-spacing: .32em; text-transform: uppercase; color: var(--pink); margin-top: .3rem; white-space: nowrap; }
+.site-header .brand:hover .brand-name-main { color: var(--pink); }
+@media (max-width: 380px) { .brand-name-main { font-size: 1.3rem; } .brand-name-sub { font-size: .55rem; letter-spacing: .24em; } .site-header .brand { gap: .5rem; } }
+/* tra tablet e computer piccolo il menu ha bisogno di spazio: il nome si riduce */
+@media (min-width: 860px) and (max-width: 1120px) { .brand-name-main { font-size: 1.3rem; } .brand-name-sub { font-size: .55rem; letter-spacing: .24em; } }
