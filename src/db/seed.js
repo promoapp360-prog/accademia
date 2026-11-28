@@ -95,9 +95,10 @@ export const DEFAULT_STATUSES = [
 ];
 
 const COURSES = [
-  { slug: 'corso-base-laminazione-ciglia', title: 'Corso base laminazione ciglia', subtitle: 'Percorso di livello base.' },
-  { slug: 'corso-laminazione-avanzato', title: 'Corso laminazione avanzato', subtitle: 'Studio di cinque tecniche di laminazione.' },
-  { slug: 'corso-laminazione-sopracciglia-tinta-grafica', title: 'Corso laminazione sopracciglia e tinta grafica', subtitle: 'Percorso dedicato alle sopracciglia e alla tinta grafica.' },
+  { slug: 'corso-base-laminazione-ciglia', title: 'Laminazione ciglia BASE', subtitle: 'Corso completo dalla teoria alla pratica. Punto di partenza per imparare la laminazione delle ciglia.' },
+  { slug: 'laminazione-ciglia-no-colla-coreana', title: 'Laminazione ciglia NO COLLA e COREANA', subtitle: 'Approfondisci la tecnica coreana e la variante senza colla, con un focus su come lavorare anche le ciglia più difficili da trattare.' },
+  { slug: 'corso-laminazione-avanzato', title: 'Lami Advance', subtitle: 'Impara a gestire le difficoltà della laminazione base, prevenire gli errori e ottenere risultati ottimali.' },
+  { slug: 'corso-laminazione-sopracciglia-tinta-grafica', title: 'Laminazione SOPRACCIGLIA', subtitle: 'Impara la laminazione sopracciglia e la tinta grafica, dalla preparazione alla pratica.' },
 ];
 
 export async function seed(db, { log = () => {} } = {}) {
@@ -122,9 +123,10 @@ export async function seed(db, { log = () => {} } = {}) {
       ids.push(r.rows[0].id);
     }
     const b = await db.query(
-      `INSERT INTO courses(slug, title, subtitle, status, position, featured, is_bundle) VALUES ($1,$2,$3,'published',3,true,true) RETURNING id`,
-      ['percorso-completo', 'Percorso completo', 'Comprende tutti e tre i corsi precedenti, presentati come un unico percorso.']);
+      `INSERT INTO courses(slug, title, subtitle, status, position, featured, is_bundle) VALUES ($1,$2,$3,'published',$4,true,true) RETURNING id`,
+      ['percorso-completo', 'Corso completo CIGLIA + SOPRACCIGLIA', 'Tutti i corsi in un unico percorso: laminazione ciglia, Lami Advance e laminazione sopracciglia con tinta grafica.', COURSES.length]);
+    await db.query(`UPDATE courses SET badge = 'Più completo' WHERE id = $1`, [b.rows[0].id]);
     for (const id of ids) await db.query('INSERT INTO bundle_items(bundle_id, course_id) VALUES ($1,$2)', [b.rows[0].id, id]);
-    log('Catalogo iniziale creato (4 corsi, contenuti e prezzi da completare in admin)');
+    log('Catalogo iniziale creato (5 corsi, contenuti e prezzi da completare in admin)');
   }
 }

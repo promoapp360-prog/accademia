@@ -557,3 +557,18 @@ body:not(.admin) .site-footer-full .f-links .f-title { overflow-wrap: anywhere; 
 body:not(.admin) .call-host h1 { font-size: clamp(1.9rem, 3vw, 2.4rem); }
 @media (min-width: 900px) { .call-page { grid-template-columns: 340px 1fr; } }
 @media (max-width: 559px) { body:not(.admin) .card-img-placeholder { aspect-ratio: 16 / 9; } }
+/* Etichetta sulla card (es. "Più completo") */
+body:not(.admin) .card { position: relative; }
+body:not(.admin) .card-featured { border: 2px solid var(--pink-dark); }
+.card-badge { position: absolute; top: .8rem; left: .8rem; z-index: 1; background: var(--pink-dark); color: #fff; font-size: .78rem; font-weight: 600; padding: .3rem .8rem; border-radius: 999px; box-shadow: 0 4px 14px -6px rgba(0,0,0,.5); }
+/* Corso con etichetta (es. corso completo): card larga in evidenza */
+body:not(.admin) .cards > .card-featured { grid-column: 1 / -1; }
+@media (min-width: 760px) {
+  body:not(.admin) .cards > .card-featured { display: grid; grid-template-columns: minmax(0, 340px) 1fr; }
+  body:not(.admin) .cards > .card-featured .card-img { height: 100%; }
+  body:not(.admin) .cards > .card-featured .card-body { justify-content: center; padding: 2rem 2.4rem; }
+  body:not(.admin) .cards > .card-featured .card-body h3 { font-size: clamp(1.8rem, 2.6vw, 2.3rem); }
+  body:not(.admin) .cards > .card-featured .card-body > p { font-size: 1.05rem; max-width: 52ch; }
+  body:not(.admin) .cards > .card-featured .btn-row { margin-top: .6rem; flex: none; }
+  body:not(.admin) .cards > .card-featured .btn-row .btn { flex: none; padding-left: 1.3rem; padding-right: 1.3rem; }
+}

@@ -70,7 +70,7 @@ test('invito allieva con invio del link via email', async () => {
 });
 
 test('importazione CSV: anteprima senza modifiche, poi conferma', async () => {
-  const csv = 'email;nome;cognome;corso;scadenza\nstan1@example.test;Anna;Uno;Corso base laminazione ciglia;2027-12-31\nstan2@example.test;Bea;Due;percorso-completo;\nnon-valida;X;Y;Corso base laminazione ciglia;\nstan3@example.test;C;Tre;Corso inesistente;\n';
+  const csv = 'email;nome;cognome;corso;scadenza\nstan1@example.test;Anna;Uno;Laminazione ciglia BASE;2027-12-31\nstan2@example.test;Bea;Due;percorso-completo;\nnon-valida;X;Y;Laminazione ciglia BASE;\nstan3@example.test;C;Tre;Corso inesistente;\n';
   const fd = new FormData(); fd.set('_csrf', await admin.csrf('/admin/accedi')); fd.set('csv_text', csv); fd.set('step', 'preview');
   const prev = await fetch(ctx.base + '/admin/allieve/importa', { method: 'POST', body: fd, headers: { cookie: admin.cookieHeader() } });
   const text = await prev.text();

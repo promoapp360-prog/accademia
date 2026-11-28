@@ -96,6 +96,7 @@ export function registerCourseRoutes(router, { db, config }) {
       <fieldset><legend>Scheda pubblica</legend>
         ${input('title', 'Titolo', c.title, { required: true })}${input('slug', 'Indirizzo pagina (slug)', c.slug, { help: `/corsi/${c.slug}` })}
         ${input('subtitle', 'Sottotitolo', c.subtitle)}
+        ${input('badge', 'Etichetta sulla card (facoltativa, es. “Più completo”, “Novità”)', c.badge)}
         <div class="field"><label for="a-cover">Copertina</label>${c.cover_file_id ? html`<img class="thumb" src="/file/${c.cover_file_id}" alt="Copertina attuale"> ${checkbox('remove_cover', 'Rimuovi copertina', false)}` : ''}<input id="a-cover" type="file" name="cover" accept="image/*"></div>
         ${input('video_url', 'Video di presentazione (link YouTube o Vimeo)', c.video_url, { type: 'url' })}
         ${textarea('description', 'Descrizione', c.description, { rows: 6 })}
@@ -153,12 +154,12 @@ export function registerCourseRoutes(router, { db, config }) {
     const accessDays = int(b.access_days);
     await db.query(`UPDATE courses SET title=$2, slug=$3, subtitle=$4, status=$5, category_id=$6, sales_open=$7, featured=$8, cover_file_id=$9, video_url=$10,
       description=$11, program=$12, duration=$13, objectives=$14, audience=$15, requirements=$16, materials=$17, certificate_info=$18, faq=$19, gallery=$20, before_after=$21,
-      list_price_cents=$22, offer_price_cents=$23, offer_ends_at=$24, price_note=$25, sale_mode=$26, access_days=$27, certificate_mode=$28, updated_at=now() WHERE id=$1`,
+      list_price_cents=$22, offer_price_cents=$23, offer_ends_at=$24, price_note=$25, sale_mode=$26, access_days=$27, certificate_mode=$28, badge=$29, updated_at=now() WHERE id=$1`,
     [id, str(b.title, 150) || c.title, slug, str(b.subtitle, 300), STATUS.some(([v]) => v === b.status) ? b.status : 'draft', int(b.category_id), b.sales_open === '1', b.featured === '1',
       cover, str(b.video_url, 500), str(b.description, 20000), str(b.program, 20000), str(b.duration, 2000), str(b.objectives, 10000), str(b.audience, 10000),
       str(b.requirements, 10000), str(b.materials, 10000), str(b.certificate_info, 5000), faq, gallery, ba, list, offer,
       b.offer_ends_at ? await romeLocalToDate(b.offer_ends_at) : null, str(b.price_note, 300), SALE_MODES.some(([v]) => v === b.sale_mode) ? b.sale_mode : 'contact',
-      accessDays && accessDays > 0 ? accessDays : null, CERT_MODES.some(([v]) => v === b.certificate_mode) ? b.certificate_mode : 'manual']);
+      accessDays && accessDays > 0 ? accessDays : null, CERT_MODES.some(([v]) => v === b.certificate_mode) ? b.certificate_mode : 'manual', str(b.badge, 40)]);
     await db.query('UPDATE courses SET sequential = $2 WHERE id = $1', [id, b.sequential === '1']);
     if (c.is_bundle) {
       await db.tx(async (t) => {

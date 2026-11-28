@@ -9,7 +9,7 @@ import { sendTemplate, notifyAdmin, baseUrl, queueEmail } from '../services/emai
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
 export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, video_url, description,
-  program, duration, objectives, audience, requirements, materials, certificate_info, faq, gallery, before_after, sale_mode`;
+  program, duration, objectives, audience, requirements, materials, certificate_info, faq, gallery, before_after, sale_mode, badge`;
 
 async function publishedCourses(db) {
   return (await db.query(`SELECT ${PUBLIC_COURSE_COLS} FROM courses WHERE status = 'published' ORDER BY position, id`)).rows;
@@ -24,14 +24,17 @@ async function courseBySlug(db, slug) {
 function courseCover(c) {
   if (c.cover_file_id) return `/file/${c.cover_file_id}`;
   if (c.slug === 'corso-base-laminazione-ciglia') return '/static/img/corso-base-laminazione-ciglia.webp';
-  if (c.slug === 'corso-laminazione-avanzato') return '/static/img/corso-laminazione-avanzato.webp';
+  if (c.slug === 'laminazione-ciglia-no-colla-coreana') return '/static/img/corso-laminazione-avanzato.webp';
+  if (c.slug === 'corso-laminazione-avanzato') return '/static/img/corso-lami-advance.webp';
+  if (c.slug === 'percorso-completo') return '/static/img/corso-completo-ciglia-sopracciglia.webp';
   if (c.slug === 'corso-laminazione-sopracciglia-tinta-grafica') return '/static/img/corso-laminazione-sopracciglia.webp';
   return '';
 }
 
 function courseCard(c) {
   const cover = courseCover(c);
-  return html`<article class="card">
+  return html`<article class="card${c.badge ? ' card-featured' : ''}">
+    ${c.badge ? html`<span class="card-badge">${c.badge}</span>` : ''}
     ${cover ? html`<img class="card-img" src="${cover}" alt="${c.title}" loading="lazy">` : html`<div class="card-img card-img-placeholder" aria-hidden="true"><img src="/static/img/logo-192.jpg" alt=""></div>`}
     <div class="card-body"><h3>${c.title}</h3>${c.subtitle ? html`<p>${c.subtitle}</p>` : ''}
     <div class="btn-row"><a class="btn btn-small" href="/corsi/${c.slug}">Dettagli</a><a class="btn btn-small btn-outline" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a></div></div>
@@ -102,7 +105,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       FROM courses c LEFT JOIN categories cat ON cat.id = c.category_id WHERE c.status = 'published' ORDER BY cat.position NULLS LAST, cat.id NULLS LAST, c.position, c.id`)).rows;
     const groups = [];
     for (const c of courses) {
-      const key = c.category || '';
+      const key = c.category || (c.is_bundle ? 'Percorso completo' : '');
       let g = groups.find((x) => x.name === key);
       if (!g) { g = { name: key, courses: [] }; groups.push(g); }
       g.courses.push(c);

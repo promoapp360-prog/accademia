@@ -80,10 +80,10 @@ test('l\'allieva vede solo i corsi assegnati e solo i propri acquisti', async ()
   const a = new Client(ctx.base); await a.login(anna.email, anna.password);
   const b = new Client(ctx.base); await b.login(bea.email, bea.password);
   const pa = await a.get('/area');
-  assert.match(pa.text, /Corso base laminazione ciglia/);
+  assert.match(pa.text, /Laminazione ciglia BASE/);
   assert.match(pa.text, /123,45/);
   const pb = await b.get('/area');
-  assert.doesNotMatch(pb.text, /Corso base laminazione ciglia/);
+  assert.doesNotMatch(pb.text, /Laminazione ciglia BASE/);
   assert.doesNotMatch(pb.text, /123,45/);
   assert.equal((await b.get(`/area/corsi/${base}`)).status, 403);
   assert.equal((await b.get(`/area/lezioni/${lessonIds[0]}`)).status, 403);
@@ -104,7 +104,7 @@ test('percorso completo abilita i tre corsi inclusi; scadenza e revoca tolgono l
   const b = new Client(ctx.base); await b.login(bea.email, bea.password);
   const e = (await ctx.db.query(`INSERT INTO enrollments(user_id, course_id) VALUES ($1,$2) RETURNING id`, [bea.id, bundle])).rows[0].id;
   const area = await b.get('/area');
-  for (const t of ['Corso base laminazione ciglia', 'Corso laminazione avanzato', 'Corso laminazione sopracciglia e tinta grafica']) assert.match(area.text, new RegExp(t));
+  for (const t of ['Laminazione ciglia BASE', 'Lami Advance', 'Laminazione SOPRACCIGLIA', 'Laminazione ciglia NO COLLA e COREANA']) assert.match(area.text, new RegExp(t));
   assert.equal((await b.get(`/area/corsi/${other}`)).status, 200);
   await ctx.db.query(`UPDATE courses SET sales_open = false WHERE id = $1`, [bundle]);
   assert.equal((await b.get(`/area/corsi/${other}`)).status, 200, 'sospendere le vendite non revoca gli accessi');
