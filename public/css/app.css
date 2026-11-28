@@ -122,7 +122,7 @@ form.inline { display: inline; }
 /* Cards */
 .cards { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .card { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
-.card-img { width: min(calc(100% - 2rem), 180px); height: 180px; aspect-ratio: 1; object-fit: cover; display: block; margin: 1rem auto 0; border-radius: 10px; }
+.card-img { width: 100%; height: 180px; object-fit: cover; display: block; margin: 0; border-radius: 0; }
 .card-img[src*="corso-laminazione-sopracciglia"] { object-position: center 65%; }
 .card-img-placeholder { background: var(--bg); display: grid; place-items: center; }
 .card-img-placeholder img { width: 68px; border-radius: 50%; }
