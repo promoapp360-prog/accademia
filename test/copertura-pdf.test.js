@@ -24,7 +24,7 @@ test('menu con Formazione e link Admin nel footer; pagina Formazione; catalogo p
   const home = await new Client(ctx.base).get('/');
   assert.match(home.text, /href="\/formazione"/); assert.match(home.text, /href="\/admin\/accedi"[^>]*>Admin</);
   const f = await new Client(ctx.base).get('/formazione');
-  assert.equal(f.status, 200); assert.match(f.text, /Percorsi formativi/); assert.match(f.text, /Corso completo CIGLIA \+ SOPRACCIGLIA/);
+  assert.equal(f.status, 200); assert.match(f.text, /Percorsi formativi/); assert.match(f.text, /Corso completo ciglia \+ sopracciglia/);
   const cat = (await ctx.db.query(`INSERT INTO categories(name) VALUES ('Ciglia') RETURNING id`)).rows[0].id;
   await ctx.db.query('UPDATE courses SET category_id = $1 WHERE id = $2', [cat, courseId]);
   const list = (await new Client(ctx.base).get('/corsi')).text;
