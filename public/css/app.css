@@ -675,3 +675,7 @@ body:not(.admin) .lp-teacher { display: block; }
   .home-poster-courses { left: 0.81%; top: 91.86%; width: 42.6%; height: 5.21%; }
   .home-poster-call { left: 46.34%; top: 91.86%; width: 53.17%; height: 5.21%; }
 }
+/* Telefono: l'immagine di apertura sta tutta nello schermo, pulsanti compresi (stessa grafica, solo più piccola) */
+@media (max-width: 699px) {
+  .home-hero .home-poster-art { width: min(100%, calc((100svh - 140px) * 615 / 1228)); margin: 0 auto; }
+}
