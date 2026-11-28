@@ -44,7 +44,7 @@ test('copertina homepage sostituibile dal gestionale, con pulsanti visibili', as
   const home = (await new Client(ctx.base).get('/')).text;
   assert.match(home, /alt="Nuova copertina"/); assert.match(home, /class="btn" href="\/corsi"/); assert.doesNotMatch(home, /home-poster-link/);
   await admin.post('/admin/impostazioni/copertina', { remove_poster: '1', poster_alt: '' }); invalidateSettings();
-  assert.match((await new Client(ctx.base).get('/')).text, /home-academy-formazione\.webp/);
+  assert.match((await new Client(ctx.base).get('/')).text, /home-academy-online\.webp/);
 });
 
 test('allieve: modifica anagrafica, note interne, ricerca e filtro per note', async () => {
