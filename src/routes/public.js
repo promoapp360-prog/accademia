@@ -2,6 +2,7 @@ import { HttpError } from '../http/core.js';
 import { html, raw, paragraphs, bulletList, videoBlock, dateIt, esc } from '../views/html.js';
 import { layout, csrfField } from '../views/layout.js';
 import { field, contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, beforeAfter, reviewsBlock, teacherPhoto } from '../views/components.js';
+import { landingState, OFFLINE_MODES } from '../services/landings.js';
 import { validateContactForm, recordPriceRequest, isPriceUnlocked, priceInfo, upsertContact } from '../services/contacts.js';
 import { availableSlots, bookSlot, SlotTakenError, romeToUtc, romeParts } from '../services/booking.js';
 import { renderLanding } from '../views/landing.js';
@@ -247,13 +248,34 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   });
 
   // ---- Landing page ----
+  async function findLanding(slug) {
+    return (await db.query(`SELECT id, slug, template, status, course_id, title, content, cover_file_id, promo_ends_at, online_from, online_until FROM landings WHERE slug = $1`, [slug])).rows[0];
+  }
   async function publishedLanding(slug) {
-    const l = (await db.query(`SELECT id, slug, template, status, course_id, title, content, cover_file_id, promo_ends_at FROM landings WHERE slug = $1 AND status = 'published'`, [slug])).rows[0];
-    if (!l) throw new HttpError(404, 'Questa pagina non è disponibile.');
+    const l = await findLanding(slug);
+    if (!l || !landingState(l).online) throw new HttpError(404, 'Questa pagina non è disponibile.');
     return l;
   }
+  // Landing offline (spenta, scaduta o non ancora iniziata): messaggio o reindirizzamento scelto da Mariangela
+  async function offlineLanding(ctx, l) {
+    const k = l.content || {};
+    const mode = OFFLINE_MODES[k.offline_mode] ? k.offline_mode : 'messaggio';
+    if (mode === 'corso' && l.course_id) {
+      const c = (await db.query(`SELECT slug FROM courses WHERE id = $1 AND status = 'published'`, [l.course_id])).rows[0];
+      if (c) return ctx.redirect(`/corsi/${c.slug}`, 302);
+    }
+    if (mode === 'catalogo') return ctx.redirect('/corsi', 302);
+    if (mode === 'call') return ctx.redirect('/call', 302);
+    if (mode === 'home') return ctx.redirect('/', 302);
+    const text = String(k.offline_text || '').trim() || 'Questa pagina non è al momento disponibile. Scopri i corsi dell\'Academy oppure prenota una call gratuita: ti aiuteremo a scegliere il percorso più adatto a te.';
+    ctx.html(layout(ctx, { title: 'Pagina non disponibile', noindex: true, body: html`<section class="wrap narrow block lp-offline">
+      <h1>${k.offline_title || 'Questa offerta non è più attiva'}</h1>${paragraphs(text)}
+      <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div></section>` }), 410);
+  }
   router.get('/l/:slug', async (ctx) => {
-    const l = await publishedLanding(ctx.params.slug);
+    const l = await findLanding(ctx.params.slug);
+    if (!l || l.status === 'draft') throw new HttpError(404, 'Questa pagina non è disponibile.');
+    if (!landingState(l).online) return offlineLanding(ctx, l);
     // visite totali + visitatrici uniche (cookie tecnico di 24 ore con gli id delle landing viste)
     const seen = String(ctx.cookies.mb_lv || '').split('.').filter((x) => /^\d+$/.test(x));
     const isNew = !seen.includes(String(l.id));

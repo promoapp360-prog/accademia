@@ -40,7 +40,7 @@ function consentBanner(ctx) {
   </form>`;
 }
 
-export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '', overlayHeader = false }) {
+export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '', ogTitle = '', overlayHeader = false, minimal = false }) {
   const a = ctx.settings.academy || {};
   const site = a.name || 'Mary Beauty Expert Academy';
   const fullTitle = title ? `${title} | ${site}` : site;
@@ -58,24 +58,25 @@ export function layout(ctx, { title, description = '', body, noindex = false, ba
 <title>${fullTitle}</title>
 ${description ? html`<meta name="description" content="${description}">` : ''}
 ${noindex ? raw('<meta name="robots" content="noindex">') : ''}
-<meta property="og:title" content="${fullTitle}">
+<meta property="og:title" content="${ogTitle || fullTitle}">
 ${description ? html`<meta property="og:description" content="${description}">` : ''}
 ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.pathname)}">` : '')}
 <meta property="og:type" content="website">
-<meta property="og:image" content="${(ctx.siteBase || '') + (ogImage || '/static/img/logo-512.jpg')}">
+<meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=21">
+<link rel="stylesheet" href="/static/css/app.css?v=22">
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
 </head><body>
 <a class="skip" href="#main">Vai al contenuto</a>
-${bare ? '' : html`<header class="site-header ${overlayHeader ? 'site-header-overlay' : ''}"><div class="wrap header-inner">
+${bare ? '' : minimal ? html`<header class="site-header site-header-minimal"><div class="wrap header-inner">
+  <a class="brand" href="/" aria-label="${site} – Home"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert" width="56" height="56"></a></div></header>` : html`<header class="site-header ${overlayHeader ? 'site-header-overlay' : ''}"><div class="wrap header-inner">
   <a class="brand" href="/" aria-label="${site} – Home"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert" width="56" height="56"></a>
   <details class="menu"><summary aria-label="Apri il menu">Menu</summary><nav class="nav-mobile">${nav}</nav></details>
   <nav class="nav" aria-label="Navigazione principale">${nav}</nav>
 </div></header>`}
 <main id="main">${flashBlock(ctx.flash)}${body}</main>
-${bare ? '' : siteFooter(ctx, site, wa)}
+${bare ? '' : siteFooter(ctx, site, wa, minimal)}
 ${consentBanner(ctx)}
 </body></html>`);
 }
@@ -92,7 +93,7 @@ const ICON = {
 };
 const icon = (k) => raw(`<svg class="f-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`);
 
-function siteFooter(ctx, site, wa) {
+function siteFooter(ctx, site, wa, minimal = false) {
   const a = ctx.settings.academy || {};
   const groups = ctx.footer || [];
   const paymentBadges = [
@@ -115,7 +116,7 @@ function siteFooter(ctx, site, wa) {
       ${withdrawal ? html`<a class="f-withdraw" href="/recesso">Recedi dal contratto</a>` : ''}</p>
   </div></div>`;
   // Aree riservate (allieve e gestionale): solo la barra legale
-  if (/^\/(area|admin)(\/|$)/.test(ctx.url.pathname)) return html`<footer class="site-footer-full site-footer-compact">${legalBar}</footer>`;
+  if (minimal || /^\/(area|admin)(\/|$)/.test(ctx.url.pathname)) return html`<footer class="site-footer-full site-footer-compact">${legalBar}</footer>`;
   // La fascia d'invito non si ripete dove la pagina ha già il suo invito alla call
   const invite = !/^\/(call(\/|$)|$)/.test(ctx.url.pathname);
   return html`<footer class="site-footer-full">
@@ -192,7 +193,7 @@ export function adminLayout(ctx, { title, body }) {
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=21">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=22">
 </head><body class="admin">
 <header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo" width="40" height="40"> Gestionale</a>
 <details class="menu"><summary>Menu</summary><nav class="admin-nav-mobile">${nav}</nav></details>

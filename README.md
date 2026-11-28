@@ -176,3 +176,28 @@ Il footer del sito pubblico è costruito in automatico, senza interventi manuali
 - termini e condizioni del recesso vanno verificati con il consulente.
 
 **Dati strutturati (schema.org)**: con `PUBLIC_BASE_URL` impostato, ogni pagina include l'organizzazione (EducationalOrganization) e ogni pagina corso il relativo `Course`. **Non contengono mai i prezzi**, che restano riservati.
+
+## Landing: online/offline, condivisione e opzioni
+
+- **Interruttore Online/Offline**: si trova nella lista delle landing e in cima a ogni landing. Il colore indica lo stato:
+  - verde: online;
+  - grigio: offline;
+  - giallo: programmata o scaduta.
+- **Date facoltative** "Online dal / fino al": fuori da queste date la pagina si spegne da sola, anche se l'interruttore è su Online.
+- **Quando è offline**, chi apre il link vede una di queste cose, a scelta:
+  - un messaggio personalizzabile con i pulsanti Corsi e Call (risposta 410, non indicizzata);
+  - la pagina del corso collegato;
+  - il catalogo;
+  - la call;
+  - la home.
+
+  Una bozza non è mai raggiungibile.
+- **Condividi il link**: link da copiare e pulsanti WhatsApp, Facebook, Telegram, Email e "Condividi…" da telefono. Ogni canale aggiunge `utm_campaign`, così il CRM registra da dove arriva la richiesta. Restano anche i link separati per campagna.
+- **Anteprima social**: titolo, testo e immagine che compaiono su WhatsApp e sui social (meta og:). Se non vengono impostati, si usano titolo, sottotitolo e copertina.
+- **Aspetto**:
+  - colore principale: rosa, oro, cipria o fucsia;
+  - apertura della pagina: centrata, copertina a destra, copertina a tutto schermo;
+  - pagina senza menu del sito, con il footer ridotto alla sola barra legale;
+  - pulsante fisso da telefono attivabile o no;
+  - esclusione da Google.
+- **Struttura della pagina**: per ogni sezione si sceglie se mostrarla e in che ordine.

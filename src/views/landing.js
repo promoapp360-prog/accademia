@@ -3,6 +3,7 @@
 import { html, raw, paragraphs, videoBlock, dateIt } from './html.js';
 import { layout } from './layout.js';
 import { imageGrid, beforeAfter, contactFields, teacherPhoto } from './components.js';
+import { LANDING_ACCENTS, LANDING_HEROES, sectionOrder, sectionVisible } from '../services/landings.js';
 
 export const LANDING_TEMPLATES = {
   elegante: 'Elegante – copertina nera con logo e titoli in rosa, atmosfera esclusiva',
@@ -80,13 +81,20 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
   const benefits = String(k.benefits || '').split('\n').map((x) => x.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
   const benefitsHtml = benefits.length ? html`<section class="lp-section"><h2 class="lp-h2">${T('benefits_title')}</h2><ul class="lp-benefits">${benefits.map((b) => html`<li>${b}</li>`)}</ul></section>` : '';
   const deadline = k.show_deadline && l.promo_ends_at && new Date(l.promo_ends_at) > new Date();
-  const hero = html`<section class="lp-hero lp-${l.template}"><div class="wrap lp-hero-inner">
-    ${l.template === 'elegante' ? html`<img class="lp-hero-logo" src="/static/img/logo-512.jpg" alt="Mary Beauty Expert" width="120" height="120">` : ''}
+  const heroMode = l.cover_file_id && LANDING_HEROES[k.hero] ? k.hero : 'centrato';
+  const coverInHero = heroMode !== 'centrato';
+  const hero = html`<section class="lp-hero lp-${l.template} lp-hero-${heroMode}">
+    ${heroMode === 'sfondo' ? html`<img class="lp-hero-bg" src="/file/${l.cover_file_id}" alt="" aria-hidden="true">` : ''}
+    <div class="wrap lp-hero-inner">
+    <div class="lp-hero-text">
+    ${l.template === 'elegante' && heroMode === 'centrato' ? html`<img class="lp-hero-logo" src="/static/img/logo-512.jpg" alt="Mary Beauty Expert" width="120" height="120">` : ''}
     <p class="lp-eyebrow">${T('eyebrow')}</p>
     <h1>${l.title}</h1>
     ${k.subtitle ? html`<p class="lp-lead">${k.subtitle}</p>` : ''}
     ${deadline ? html`<p class="lp-deadline">Condizioni riservate valide fino al ${dateIt(l.promo_ends_at, true)}</p>` : ''}
-    ${ctas(l.template !== 'essenziale')}</div></section>`;
+    ${ctas(l.template !== 'essenziale' || heroMode === 'sfondo')}</div>
+    ${heroMode === 'diviso' ? html`<img class="lp-hero-cover" src="/file/${l.cover_file_id}" alt="${l.title}">` : ''}
+    </div></section>`;
   const form = k.show_form ? (course
     ? html`<section class="lp-section lp-form" id="modulo"><p class="lp-eyebrow">Quota riservata</p><h2 class="lp-h2">${k.form_title && k.form_title !== 'Scopri il prezzo' ? k.form_title : LANDING_HEADINGS.form_title}</h2>
         <p class="lp-form-intro">${T('form_text')}</p>
@@ -99,25 +107,33 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
         <form method="post" action="${preview ? '#' : `/l/${l.slug}/info`}" class="form" novalidate>${contactFields(ctx, { values: formValues, errors: formErrors })}
           <input type="hidden" name="utm_campaign" value="${String(formValues.utm_campaign || ctx.query.utm_campaign || '').slice(0, 120)}">
           <button class="btn btn-block" ${preview ? raw('disabled') : ''}>Invia la richiesta</button></form></section>`) : '';
-  const stickyCta = course && !preview ? html`<div class="lp-sticky" aria-hidden="false"><a class="btn btn-block" href="${k.show_form ? '#modulo' : priceHref}">${ctaLabel}</a></div>` : '';
-  const body = html`${preview ? html`<div class="preview-bar">Anteprima – pagina non pubblica</div>` : ''}<div class="lp-page lp-tpl-${l.template}">${hero}
+  const stickyCta = course && !preview && k.sticky_cta !== false ? html`<div class="lp-sticky" aria-hidden="false"><a class="btn btn-block" href="${k.show_form ? '#modulo' : priceHref}">${ctaLabel}</a></div>` : '';
+  const faqItems = (Array.isArray(k.faq) ? k.faq : []).filter((f) => f && f.q && f.a);
+  const parts = {
+    description: sec(T('description_title'), paragraphs(k.description), 'lp-intro'),
+    benefits: benefitsHtml,
+    form,
+    videos: videosHtml,
+    blocks: blocksHtml,
+    program: sec(T('program_title'), list(k.program, 'lp-program')),
+    results: sec(T('results_title'), list(k.results, 'lp-results')),
+    teacher,
+    showcase: showcaseHtml,
+    gallery: imageGrid(k.gallery) ? html`<section class="lp-section"><h2 class="lp-h2">${T('gallery_title')}</h2>${imageGrid(k.gallery)}</section>` : '',
+    reviews: reviews.length ? html`<section class="lp-section"><h2 class="lp-h2">${T('reviews_title')}</h2><div class="lp-reviews">${reviews.map((r) => html`<blockquote class="lp-review"><p>${r.body}</p><cite>${r.author}</cite></blockquote>`)}</div></section>` : '',
+    ba: beforeAfter(k.before_after) ? html`<div class="lp-ba">${beforeAfter(k.before_after)}</div>` : '',
+    faq: faqItems.length ? html`<section class="lp-section lp-faq"><h2 class="lp-h2">${T('faq_title')}</h2>${faqItems.map((f) => html`<details class="faq"><summary>${f.q}</summary><p>${f.a}</p></details>`)}</section>` : '',
+  };
+  // L'ordine e la visibilità delle sezioni li sceglie Mariangela nel gestionale
+  const ordered = sectionOrder(k).filter((key) => key === 'form' || key === 'teacher' || key === 'reviews' || sectionVisible(k, key)).map((key) => parts[key]);
+  const accent = LANDING_ACCENTS[k.accent] ? k.accent : 'rosa';
+  const body = html`${preview ? html`<div class="preview-bar">Anteprima – pagina non pubblica</div>` : ''}<div class="lp-page lp-tpl-${l.template} lp-accent-${accent}">${hero}
     <div class="wrap lp-body">
-      ${l.cover_file_id ? html`<img class="lp-cover" src="/file/${l.cover_file_id}" alt="${l.title}">` : ''}
-      ${sec(T('description_title'), paragraphs(k.description), 'lp-intro')}
-      ${benefitsHtml}
-      ${form}
-      ${videosHtml}
-      ${blocksHtml}
-      ${sec(T('program_title'), list(k.program, 'lp-program'))}
-      ${sec(T('results_title'), list(k.results, 'lp-results'))}
-      ${teacher}
-      ${showcaseHtml}
-      ${imageGrid(k.gallery) ? html`<section class="lp-section"><h2 class="lp-h2">${T('gallery_title')}</h2>${imageGrid(k.gallery)}</section>` : ''}
-      ${reviews.length ? html`<section class="lp-section"><h2 class="lp-h2">${T('reviews_title')}</h2><div class="lp-reviews">${reviews.map((r) => html`<blockquote class="lp-review"><p>${r.body}</p><cite>${r.author}</cite></blockquote>`)}</div></section>` : ''}
-      ${beforeAfter(k.before_after) ? html`<div class="lp-ba">${beforeAfter(k.before_after)}</div>` : ''}
-      ${(Array.isArray(k.faq) ? k.faq : []).filter((f) => f && f.q && f.a).length ? html`<section class="lp-section lp-faq"><h2 class="lp-h2">${T('faq_title')}</h2>${k.faq.filter((f) => f && f.q && f.a).map((f) => html`<details class="faq"><summary>${f.q}</summary><p>${f.a}</p></details>`)}</section>` : ''}
+      ${l.cover_file_id && !coverInHero ? html`<img class="lp-cover" src="/file/${l.cover_file_id}" alt="${l.title}">` : ''}
+      ${ordered}
     </div>
     <section class="lp-final"><div class="wrap"><p class="lp-eyebrow">${T('eyebrow')}</p><h2>${T('final_title')}</h2><p>${T('final_text')}</p>${ctas(true)}</div></section>
     ${stickyCta}</div>`;
-  return layout(ctx, { title: l.title, description: k.subtitle || '', body, noindex: preview });
+  const shareImage = k.share_image_id ? `/file/${k.share_image_id}` : l.cover_file_id ? `/file/${l.cover_file_id}` : '';
+  return layout(ctx, { title: l.title, ogTitle: k.share_title || l.title, description: k.share_text || k.subtitle || '', ogImage: shareImage, body, noindex: preview || k.noindex === true, minimal: k.minimal === true });
 }

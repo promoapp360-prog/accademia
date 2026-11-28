@@ -7,12 +7,26 @@ import { PUBLIC_COURSE_COLS } from '../public.js';
 import { int, str, idParam, input, textarea, select, checkbox, money, postButton, saveUpload, dateTimeInput } from './common.js';
 import { slugify } from './courses.js';
 import { romeLocalToDate } from './crm.js';
+import { landingState, OFFLINE_MODES, LANDING_ACCENTS, LANDING_HEROES, LANDING_SECTIONS, SECTION_FLAGS, sectionOrder, sectionVisible } from '../../services/landings.js';
+import { dateIt } from '../../views/html.js';
 
-const STATUS = { draft: 'Bozza', published: 'Pubblicata', disabled: 'Disattivata' };
+const STATUS = { draft: 'Bozza', published: 'Online', disabled: 'Offline' };
 const HEADING_FIELDS = [['eyebrow', 'Riga sopra il titolo'], ['description_title', 'Titolo descrizione'], ['benefits_title', 'Titolo benefici'], ['program_title', 'Titolo programma'],
   ['results_title', 'Titolo risultati'], ['teacher_title', 'Titolo docente'], ['gallery_title', 'Titolo galleria'], ['reviews_title', 'Titolo recensioni'], ['faq_title', 'Titolo FAQ'],
   ['form_text', 'Testo sopra il modulo prezzo', true], ['info_title', 'Titolo modulo informazioni (landing senza corso)'], ['info_text', 'Testo sopra il modulo informazioni', true],
   ['final_text', 'Testo della fascia finale', true]];
+
+// Interruttore online/offline (anche dalla lista): con le date programmate mostra lo stato reale
+function onlineSwitch(ctx, l, back) {
+  const st = landingState(l);
+  const on = l.status === 'published';
+  const note = st.reason === 'scheduled' ? `Online dal ${dateIt(l.online_from, true)}` : st.reason === 'expired' ? `Scaduta il ${dateIt(l.online_until, true)}` : on && l.online_until ? `Fino al ${dateIt(l.online_until, true)}` : '';
+  return html`<form method="post" action="/admin/landing/${l.id}/stato" class="switch-form">${csrfField(ctx)}
+    <input type="hidden" name="status" value="${on ? 'disabled' : 'published'}"><input type="hidden" name="back" value="${back}">
+    <button class="lp-switch ${st.online ? 'is-on' : on ? 'is-wait' : 'is-off'}" aria-pressed="${on ? 'true' : 'false'}" title="${on ? 'Clicca per mettere offline' : 'Clicca per mettere online'}">
+      <span class="lp-switch-dot" aria-hidden="true"></span>${st.online ? 'Online' : on ? st.label : l.status === 'draft' ? 'Bozza · offline' : 'Offline'}</button>
+    ${note ? html`<span class="small">${note}</span>` : ''}</form>`;
+}
 
 export function registerLandingRoutes(router, { db, config }) {
   const A = requireAdmin;
@@ -24,7 +38,7 @@ export function registerLandingRoutes(router, { db, config }) {
   }
 
   router.get('/admin/landing', A, async (ctx) => {
-    const rows = (await db.query(`SELECT l.id, l.slug, l.title, l.template, l.status, l.views, l.unique_views, l.clicks, c.title AS course,
+    const rows = (await db.query(`SELECT l.id, l.slug, l.title, l.template, l.status, l.online_from, l.online_until, l.views, l.unique_views, l.clicks, c.title AS course,
       (SELECT count(*) FROM contact_events e WHERE e.landing_id = l.id AND e.kind = 'price_request')::int AS requests,
       (SELECT count(DISTINCT o.id) FROM orders o JOIN contact_events e ON e.contact_id = o.contact_id AND e.landing_id = l.id AND e.kind = 'price_request'
         WHERE o.status = 'paid' AND NOT o.simulated AND o.course_id = l.course_id)::int AS sales
@@ -38,7 +52,7 @@ export function registerLandingRoutes(router, { db, config }) {
         <button class="btn btn-small">Crea bozza</button></form>
       <h2>Le tue landing</h2>
       ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Titolo</th><th>Corso</th><th>Stato</th><th>Visite</th><th>Clic</th><th>Richieste prezzo</th><th>Vendite</th><th>Conversione</th></tr></thead><tbody>
-      ${rows.map((l) => html`<tr><td><a href="/admin/landing/${l.id}">${l.title}</a><br><span class="small">/l/${l.slug}</span></td><td>${l.course || '—'}</td><td>${STATUS[l.status]}</td>
+      ${rows.map((l) => html`<tr><td><a href="/admin/landing/${l.id}">${l.title}</a><br><span class="small">/l/${l.slug}</span></td><td>${l.course || '—'}</td><td>${onlineSwitch(ctx, l, '/admin/landing')}</td>
         <td>${l.views}<br><span class="small">${l.unique_views} uniche</span></td><td class="small">${Object.values(l.clicks || {}).reduce((a, b) => a + b, 0)}${Object.keys(l.clicks || {}).length ? html`<br>${Object.entries(l.clicks).map(([k, v]) => `${k} ${v}`).join(' · ')}` : ''}</td><td>${l.requests}</td><td>${l.sales}</td><td>${l.unique_views ? `${((l.requests / l.unique_views) * 100).toFixed(1)}%` : '—'}</td></tr>`)}</tbody></table></div>
         <p class="help">Le visite contano tutte le aperture; le uniche contano una persona al giorno per landing. La conversione è calcolata sulle visitatrici uniche. Le richieste prezzo sono i moduli inviati dalla landing; le vendite sono ordini pagati (non simulati) del corso collegato da persone che hanno chiesto il prezzo dalla landing.</p>` : html`<p class="empty">Nessuna landing.</p>`}` }));
   });
@@ -47,7 +61,7 @@ export function registerLandingRoutes(router, { db, config }) {
     const title = str(ctx.body.title, 150); if (!title) return ctx.redirect('/admin/landing');
     const tpl = LANDING_TEMPLATES[ctx.body.template] ? ctx.body.template : 'elegante';
     const r = await db.query(`INSERT INTO landings(slug, template, course_id, title, content) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [await uniqueSlug(title), tpl, int(ctx.body.course_id), title, { show_call: true, show_whatsapp: true, show_reviews: true, show_teacher: true, show_form: true }]);
+      [await uniqueSlug(title), tpl, int(ctx.body.course_id), title, { show_call: true, show_whatsapp: true, show_reviews: true, show_teacher: true, show_form: true, sticky_cta: true, offline_mode: 'messaggio' }]);
     ctx.redirect(`/admin/landing/${r.rows[0].id}`);
   });
 
@@ -71,22 +85,65 @@ export function registerLandingRoutes(router, { db, config }) {
     const camp = String(ctx.query.campagna || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 60);
     const link = `${base}/l/${l.slug}`;
     ctx.html(adminLayout(ctx, { title: l.title, body: html`<p><a href="/admin/landing">← Landing</a></p>
-      <p>Stato: <strong>${STATUS[l.status]}</strong> · <a href="/admin/landing/${id}/anteprima" target="_blank">Anteprima ↗</a></p>
-      <p class="copy-row"><input class="copy" id="lp-link" readonly value="${link}" aria-label="Link della landing"><button type="button" class="btn btn-small btn-outline" data-copy="lp-link">Copia link</button></p>
-      <p class="small">${l.views} visite · ${l.unique_views} visitatrici uniche · clic: ${Object.entries(l.clicks || {}).map(([k, v]) => `${k} ${v}`).join(', ') || 'nessuno'}</p>
-      <details class="edit-box" ${camp ? raw('open') : ''}><summary>Link per campagne (social, Google, messaggi, email)</summary>
+      ${(() => { const st = landingState(l); return html`<section class="lp-admin-status ${st.online ? 'is-on' : 'is-off'}">
+        <div><p class="lp-admin-state">${onlineSwitch(ctx, l, `/admin/landing/${id}`)}</p>
+          <p class="small">${st.online ? 'Chi apre il link vede la landing.' : l.status === 'draft' ? 'Bozza: il link non è ancora attivo. Prepara la pagina, guarda l’anteprima e poi mettila online.' : `Chi apre il link adesso: ${OFFLINE_MODES[k.offline_mode] ? OFFLINE_MODES[k.offline_mode].toLowerCase() : OFFLINE_MODES.messaggio.toLowerCase()}.`}</p></div>
+        <div class="btn-row"><a class="btn btn-small btn-outline" href="/admin/landing/${id}/anteprima" target="_blank">Anteprima</a>${st.online ? html`<a class="btn btn-small btn-outline" href="${link}" target="_blank">Apri la pagina</a>` : ''}</div>
+      </section>`; })()}
+      <p class="small">${l.views} visite · ${l.unique_views} visitatrici uniche · clic: ${Object.entries(l.clicks || {}).map(([a, v]) => `${a} ${v}`).join(', ') || 'nessuno'}</p>
+      <section class="lp-share" aria-labelledby="share-h"><h2 id="share-h">Condividi il link</h2>
+        <p class="copy-row"><input class="copy" id="lp-link" readonly value="${link}" aria-label="Link della landing"><button type="button" class="btn btn-small" data-copy="lp-link">Copia link</button></p>
+        <div class="lp-share-btns">
+          <a class="btn btn-small btn-outline" href="https://wa.me/?text=${encodeURIComponent(`${k.share_title || l.title}\n${link}?utm_campaign=whatsapp`)}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="btn btn-small btn-outline" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link + '?utm_campaign=facebook')}" target="_blank" rel="noopener">Facebook</a>
+          <a class="btn btn-small btn-outline" href="https://t.me/share/url?url=${encodeURIComponent(link + '?utm_campaign=telegram')}&text=${encodeURIComponent(k.share_title || l.title)}" target="_blank" rel="noopener">Telegram</a>
+          <a class="btn btn-small btn-outline" href="mailto:?subject=${encodeURIComponent(k.share_title || l.title)}&body=${encodeURIComponent(`${k.share_text || k.subtitle || ''}\n\n${link}?utm_campaign=email`)}">Email</a>
+          <button type="button" class="btn btn-small btn-outline" data-share-url="${link}?utm_campaign=condivisione" data-share-title="${k.share_title || l.title}" hidden>Condividi…</button>
+        </div>
+        ${landingState(l).online ? '' : html`<p class="help warn-text">Attenzione: la landing ora è offline. Puoi già condividere il link, ma la pagina si vedrà solo quando sarà online.</p>`}
+        <div class="lp-share-preview" aria-label="Anteprima del link su WhatsApp e social">
+          ${k.share_image_id || l.cover_file_id ? html`<img src="/file/${k.share_image_id || l.cover_file_id}" alt="">` : html`<img src="/static/img/logo-512.jpg" alt="">`}
+          <div><strong>${k.share_title || l.title}</strong><span>${k.share_text || k.subtitle || ''}</span><span class="small">${link.replace(/^https?:\/\//, '').split('/')[0]}</span></div>
+        </div>
+        <p class="help">Così appare il link quando lo invii su WhatsApp o lo pubblichi sui social. Titolo, testo e immagine si cambiano più sotto, in “Anteprima quando condividi il link”. Ogni pulsante aggiunge al link il nome del canale, così nel CRM vedi da dove arrivano le richieste.</p>
+      <details class="edit-box" ${camp ? raw('open') : ''}><summary>Link separati per campagna (es. una promo su più canali)</summary>
         <form method="get" class="form inline-form"><div class="field"><label for="a-camp">Nome campagna</label><input id="a-camp" name="campagna" value="${camp}" placeholder="es. instagram-dicembre"></div><button class="btn btn-small">Crea link</button></form>
         ${camp ? html`${[['', 'Generico'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['google', 'Google Ads'], ['whatsapp', 'WhatsApp'], ['email', 'Email']].map(([src, label], i) => html`
           <p class="copy-row"><span class="small">${label}</span> <input class="copy" id="camp-${i}" readonly value="${link}?utm_campaign=${encodeURIComponent(camp + (src ? '-' + src : ''))}"><button type="button" class="btn btn-small btn-outline" data-copy="camp-${i}">Copia</button></p>`)}
           <p class="help">Ogni richiesta arrivata da questi link viene registrata nel CRM con il nome della campagna.</p>` : html`<p class="help">Scrivi un nome (es. “promo-natale”) per ottenere un link diverso per ogni canale e vedere quale porta più richieste.</p>`}</details>
       ${byCampaign.length ? html`<h2>Risultati per campagna</h2><div class="table-wrap"><table class="table"><thead><tr><th>Campagna</th><th>Richieste prezzo</th><th>Richieste informazioni</th><th>Vendite</th></tr></thead><tbody>
         ${byCampaign.map((r) => html`<tr><td>${r.campaign}</td><td>${r.req}</td><td>${r.info}</td><td>${r.sales}</td></tr>`)}</tbody></table></div>` : ''}
-      <div class="btn-row">${l.status !== 'published' ? postButton(ctx, `/admin/landing/${id}/stato`, 'Pubblica', { cls: 'btn btn-small', hidden: { status: 'published' } }) : postButton(ctx, `/admin/landing/${id}/stato`, 'Disattiva', { hidden: { status: 'disabled' } })}
-        ${postButton(ctx, `/admin/landing/${id}/duplica`, 'Duplica')}${postButton(ctx, `/admin/landing/${id}/elimina`, 'Elimina', { cls: 'btn btn-small btn-danger', confirm: 'Eliminare la landing?' })}</div>
+      </section>
+      <div class="btn-row">${postButton(ctx, `/admin/landing/${id}/duplica`, 'Duplica')}${postButton(ctx, `/admin/landing/${id}/elimina`, 'Elimina', { cls: 'btn btn-small btn-danger', confirm: 'Eliminare la landing?' })}</div>
       <form method="post" action="/admin/landing/${id}" enctype="multipart/form-data" class="form">${csrfField(ctx)}
         <div class="grid2">${input('title', 'Titolo', l.title, { required: true })}${input('slug', 'Indirizzo (slug)', l.slug)}
         ${select('template', 'Modello', Object.entries(LANDING_TEMPLATES), l.template)}${select('course_id', 'Corso collegato', [['', 'Nessuno'], ...courses.map((c) => [c.id, c.title])], l.course_id)}</div>
         ${input('subtitle', 'Sottotitolo', k.subtitle)}
+        <fieldset class="lp-opts"><legend>Pubblicazione</legend>
+          <p class="help">L'interruttore in alto mette la landing online o offline subito. Se vuoi, imposta anche le date: fuori da queste date la pagina si spegne da sola, anche se l'interruttore è su “Online”.</p>
+          <div class="grid2">${input('online_from', 'Online dal (facoltativo)', dateTimeInput(l.online_from), { type: 'datetime-local' })}${input('online_until', 'Online fino al (facoltativo)', dateTimeInput(l.online_until), { type: 'datetime-local' })}</div>
+          ${select('offline_mode', 'Quando è offline, chi apre il link…', Object.entries(OFFLINE_MODES), k.offline_mode || 'messaggio')}
+          <div class="grid2">${input('offline_title', 'Titolo del messaggio offline', k.offline_title, { attrs: 'placeholder="Questa offerta non è più attiva"' })}${input('offline_text', 'Testo del messaggio offline', k.offline_text, { attrs: 'placeholder="Scopri i corsi dell’Academy oppure prenota una call gratuita…"' })}</div>
+          ${checkbox('noindex', 'Non mostrare questa landing su Google (consigliato per offerte riservate e pubblicità)', k.noindex === true)}
+        </fieldset>
+        <fieldset class="lp-opts"><legend>Aspetto</legend>
+          <div class="grid2">${select('accent', 'Colore principale', Object.entries(LANDING_ACCENTS), k.accent || 'rosa')}${select('hero', 'Apertura della pagina (serve una copertina)', Object.entries(LANDING_HEROES), k.hero || 'centrato')}</div>
+          ${checkbox('minimal', 'Pagina senza menu del sito (consigliata per le pubblicità: la visitatrice resta concentrata sull’offerta)', k.minimal === true)}
+          ${checkbox('sticky_cta', 'Pulsante principale sempre visibile in basso da telefono', k.sticky_cta !== false)}
+        </fieldset>
+        <fieldset class="lp-opts"><legend>Struttura della pagina</legend>
+          <p class="help">Scegli quali sezioni mostrare e in che ordine (numero più basso = più in alto). Una sezione compare solo se ha contenuto.</p>
+          <div class="table-wrap"><table class="table lp-struct"><thead><tr><th>Sezione</th><th>Mostra</th><th>Ordine</th></tr></thead><tbody>
+          ${sectionOrder(k).map((key, i) => { const label = LANDING_SECTIONS.find(([x]) => x === key)[1]; const name = SECTION_FLAGS[key] || `show_sec_${key}`; return html`<tr><td>${label}</td>
+            <td><input type="checkbox" name="${name}" value="1" aria-label="Mostra ${label}" ${sectionVisible(k, key) ? raw('checked') : ''}></td>
+            <td><input type="number" name="ord_${key}" value="${i + 1}" min="1" max="99" class="input-narrow" aria-label="Ordine di ${label}"></td></tr>`; })}
+          </tbody></table></div>
+        </fieldset>
+        <fieldset class="lp-opts"><legend>Anteprima quando condividi il link</legend>
+          <p class="help">È quello che si vede su WhatsApp, Facebook e Telegram quando invii il link. Se lasci vuoto si usano titolo, sottotitolo e copertina.</p>
+          ${input('share_title', 'Titolo dell’anteprima', k.share_title, { attrs: `placeholder="${l.title}"` })}${input('share_text', 'Testo dell’anteprima', k.share_text, { attrs: 'placeholder="Una frase che invogli ad aprire"' })}
+          <div class="field"><label for="a-shimg">Immagine dell’anteprima (consigliata orizzontale, 1200×630)</label>${k.share_image_id ? html`<img class="thumb" src="/file/${k.share_image_id}" alt=""> ${checkbox('remove_share_image', 'Rimuovi', false)}` : ''}<input id="a-shimg" type="file" name="share_image" accept="image/*"></div>
+        </fieldset>
         <div class="field"><label for="a-cover">Copertina</label>${l.cover_file_id ? html`<img class="thumb" src="/file/${l.cover_file_id}" alt=""> ${checkbox('remove_cover', 'Rimuovi', false)}` : ''}<input id="a-cover" type="file" name="cover" accept="image/*"></div>
         <fieldset><legend>Video</legend><p class="help">Link YouTube (anche non in elenco) o Vimeo. Lascia vuoto per non mostrare.</p>
           ${input('videos_title', 'Titolo della sezione video', k.videos_title, { attrs: `placeholder="${LANDING_HEADINGS.videos_title}"` })}
@@ -94,7 +151,7 @@ export function registerLandingRoutes(router, { db, config }) {
           <input type="hidden" name="videos_count" value="${videos.length}"></fieldset>
         ${textarea('description', 'Descrizione', k.description, { rows: 5 })}${textarea('benefits', 'Benefici (uno per riga)', k.benefits)}
         ${textarea('program', 'Programma (una voce per riga)', k.program)}${textarea('results', 'Risultati attesi (uno per riga)', k.results)}
-        ${checkbox('show_teacher', 'Mostra presentazione docente', k.show_teacher)}${textarea('teacher_text', 'Testo docente (vuoto = biografia dalle impostazioni)', k.teacher_text)}
+        ${textarea('teacher_text', 'Testo docente (vuoto = biografia dalle impostazioni)', k.teacher_text)}
         <h3>Galleria</h3><div class="thumbs">${(k.gallery || []).map((g) => html`<label class="thumb-item"><img class="thumb" src="/file/${g.id}" alt=""><span><input type="checkbox" name="remove_gallery[]" value="${g.id}"> rimuovi</span></label>`)}</div>
         <div class="field"><label for="a-g">Aggiungi immagine</label><input id="a-g" type="file" name="gallery_new" accept="image/*"></div>
         <div class="grid2"><div class="field"><label for="a-b1">Foto prima (autorizzata)</label><input id="a-b1" type="file" name="ba_before" accept="image/*"></div><div class="field"><label for="a-b2">Foto dopo</label><input id="a-b2" type="file" name="ba_after" accept="image/*"></div></div>
@@ -123,10 +180,10 @@ export function registerLandingRoutes(router, { db, config }) {
         </details>
         <h3>Pulsanti e contatti</h3>
         ${select('cta_target', 'Il pulsante principale porta a', [['prezzo', 'Sblocco del prezzo del corso collegato (consigliato)'], ['corso', 'Pagina del corso collegato']], k.cta_target || 'prezzo')}<div class="grid2">${input('cta_label', 'Testo del pulsante principale', k.cta_label, { attrs: 'placeholder="Scopri il prezzo"' })}${input('final_title', 'Titolo della fascia finale', k.final_title, { attrs: `placeholder="${LANDING_HEADINGS.final_title}"` })}</div>
-        ${checkbox('show_form', 'Mostra il modulo “Scopri il prezzo” direttamente nella pagina', k.show_form)}${input('form_title', 'Titolo del modulo', k.form_title, { attrs: `placeholder="${LANDING_HEADINGS.form_title}"` })}
+        ${input('form_title', 'Titolo del modulo', k.form_title, { attrs: `placeholder="${LANDING_HEADINGS.form_title}"` })}
         <div class="grid2">${input('call_label', 'Testo pulsante call', k.call_label, { attrs: 'placeholder="Prenota una call gratuita"' })}${input('whatsapp_label', 'Testo pulsante WhatsApp', k.whatsapp_label, { attrs: 'placeholder="Scrivici su WhatsApp"' })}</div>
         <p class="help">Senza corso collegato (es. trattamenti del centro benessere) il modulo diventa “Richiedi informazioni” e le richieste arrivano nel CRM con questa landing come provenienza.</p>
-        ${checkbox('show_call', 'Pulsante “Prenota una call gratuita”', k.show_call !== false)}${checkbox('show_whatsapp', 'Pulsante WhatsApp (numero da Impostazioni)', k.show_whatsapp)}${checkbox('show_reviews', 'Mostra recensioni autorizzate del corso', k.show_reviews)}
+        ${checkbox('show_call', 'Pulsante “Prenota una call gratuita”', k.show_call !== false)}${checkbox('show_whatsapp', 'Pulsante WhatsApp (numero da Impostazioni)', k.show_whatsapp)}
         <fieldset><legend>Prezzo promozionale riservato</legend><p class="help">Visibile solo dopo l'invio del modulo dalla landing. Se vuoto vale il prezzo del corso.</p>
           <div class="grid2">${money('promo_price', 'Prezzo promozionale', l.promo_price_cents)}${input('promo_ends_at', 'Scadenza offerta', dateTimeInput(l.promo_ends_at), { type: 'datetime-local' })}</div>
           ${checkbox('show_deadline', 'Mostra nella pagina la data di scadenza dell\'offerta (solo la data, mai il prezzo)', k.show_deadline)}</fieldset>
@@ -166,12 +223,24 @@ export function registerLandingRoutes(router, { db, config }) {
       if (blk.title || blk.text || blk.image_id || blk.video_url) blocks.push(blk);
     }
     blocks.sort((x, y) => x.pos - y.pos).forEach((x, i) => { x.pos = i + 1; });
+    let shareImg = b.remove_share_image === '1' ? null : (k.share_image_id || null);
+    if (ctx.files.share_image) shareImg = await saveUpload(db, ctx.files.share_image, { isPublic: true, kind: 'image', maxBytes });
+    const defaultOrder = LANDING_SECTIONS.map(([x]) => x);
+    const hasStruct = b.ord_description !== undefined; // il modulo completo invia sempre la tabella della struttura
+    const order = !hasStruct ? sectionOrder(k) : [...defaultOrder].sort((x, y) => ((int(b[`ord_${x}`]) ?? 99) - (int(b[`ord_${y}`]) ?? 99)) || (defaultOrder.indexOf(x) - defaultOrder.indexOf(y)));
+    const hidden = !hasStruct ? (k.hidden || []) : defaultOrder.filter((x) => !SECTION_FLAGS[x] && b[`show_sec_${x}`] !== '1');
+    const options = { order, hidden, accent: LANDING_ACCENTS[b.accent] ? b.accent : (k.accent || 'rosa'), hero: LANDING_HEROES[b.hero] ? b.hero : (k.hero || 'centrato'), minimal: b.minimal === '1', sticky_cta: hasStruct ? b.sticky_cta === '1' : k.sticky_cta !== false,
+      noindex: b.noindex === '1', offline_mode: OFFLINE_MODES[b.offline_mode] ? b.offline_mode : (k.offline_mode || 'messaggio'), offline_title: str(b.offline_title, 150), offline_text: str(b.offline_text, 1000),
+      share_title: str(b.share_title, 150), share_text: str(b.share_text, 300), share_image_id: shareImg };
     const showcase = Object.keys(b).map((x) => /^sc_(\d+)$/.exec(x)).filter(Boolean).map((m) => Number(m[1]));
-    const content = { subtitle: str(b.subtitle, 300), video_url: '', videos, videos_title: str(b.videos_title, 150), blocks, courses: showcase, courses_title: str(b.courses_title, 150),
+    const content = { ...options, subtitle: str(b.subtitle, 300), video_url: '', videos, videos_title: str(b.videos_title, 150), blocks, courses: showcase, courses_title: str(b.courses_title, 150),
       cta_target: b.cta_target === 'corso' ? 'corso' : 'prezzo',
       ...Object.fromEntries(HEADING_FIELDS.map(([key, , long]) => [key, str(b[key], long ? 600 : 120)])), description: str(b.description, 20000), benefits: str(b.benefits, 5000), program: str(b.program, 10000),
       results: str(b.results, 5000), show_teacher: b.show_teacher === '1', teacher_text: str(b.teacher_text, 5000), gallery, before_after: ba, faq,
       show_form: b.show_form === '1', form_title: str(b.form_title, 80), call_label: str(b.call_label, 60), whatsapp_label: str(b.whatsapp_label, 60), show_deadline: b.show_deadline === '1', cta_label: str(b.cta_label, 60), final_title: str(b.final_title, 150), show_call: b.show_call === '1', show_whatsapp: b.show_whatsapp === '1', show_reviews: b.show_reviews === '1' };
+    const from = b.online_from ? await romeLocalToDate(b.online_from) : null; const until = b.online_until ? await romeLocalToDate(b.online_until) : null;
+    if (from && until && until <= from) { ctx.flashNext('La data di fine deve essere successiva a quella di inizio.', 'err'); return ctx.redirect(`/admin/landing/${id}`); }
+    await db.query('UPDATE landings SET online_from = $2, online_until = $3 WHERE id = $1', [id, from, until]);
     await db.query(`UPDATE landings SET title=$2, slug=$3, template=$4, course_id=$5, content=$6, cover_file_id=$7, promo_price_cents=$8, promo_ends_at=$9, updated_at=now() WHERE id=$1`,
       [id, str(b.title, 150) || l.title, await uniqueSlug(str(b.slug, 80) || b.title, id), LANDING_TEMPLATES[b.template] ? b.template : l.template, int(b.course_id), content, cover, promo,
         b.promo_ends_at ? await romeLocalToDate(b.promo_ends_at) : null]);
@@ -187,7 +256,8 @@ export function registerLandingRoutes(router, { db, config }) {
   router.post('/admin/landing/:id/stato', A, async (ctx) => {
     const s = STATUS[ctx.body.status] ? ctx.body.status : 'draft';
     await db.query('UPDATE landings SET status = $2, updated_at = now() WHERE id = $1', [idParam(ctx), s]);
-    ctx.flashNext(s === 'published' ? 'Landing pubblicata.' : 'Landing disattivata.'); ctx.redirect(`/admin/landing/${idParam(ctx)}`);
+    const back = String(ctx.body.back || '') === '/admin/landing' ? '/admin/landing' : `/admin/landing/${idParam(ctx)}`;
+    ctx.flashNext(s === 'published' ? 'Landing online: il link è attivo.' : 'Landing offline: chi apre il link vede il messaggio o la pagina che hai scelto.'); ctx.redirect(back);
   });
   router.post('/admin/landing/:id/duplica', A, async (ctx) => {
     const l = (await db.query('SELECT * FROM landings WHERE id = $1', [idParam(ctx)])).rows[0];

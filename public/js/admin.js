@@ -16,3 +16,11 @@ document.addEventListener('click', (e) => {
   if (navigator.clipboard) navigator.clipboard.writeText(field.value).then(done, () => { document.execCommand('copy'); done(); });
   else { document.execCommand('copy'); done(); }
 });
+// Condivisione nativa da telefono (menu "Condividi" del sistema), solo dove disponibile
+document.querySelectorAll('[data-share-url]').forEach((btn) => {
+  if (!navigator.share) return;
+  btn.hidden = false;
+  btn.addEventListener('click', () => {
+    navigator.share({ title: btn.getAttribute('data-share-title') || '', url: btn.getAttribute('data-share-url') }).catch(() => {});
+  });
+});

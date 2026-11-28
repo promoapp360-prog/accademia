@@ -104,9 +104,10 @@ test('landing: prezzo promozionale solo dopo l\'invio del modulo dalla landing',
   assert.match(page.text, /765,43/);
   const ev = (await ctx.db.query(`SELECT landing_id FROM contact_events WHERE landing_id IS NOT NULL`)).rows;
   assert.equal(ev.length, 1);
-  // landing disattivata: non raggiungibile
+  // landing offline: pagina di cortesia senza prezzi, prezzo non raggiungibile
   await ctx.db.query(`UPDATE landings SET status = 'disabled'`);
-  assert.equal((await c.get('/l/promo')).status, 404);
+  const off = await c.get('/l/promo');
+  assert.equal(off.status, 410); assert.deepEqual(leaks(off.text), []);
   assert.equal((await c.get('/l/promo/prezzo')).status, 404);
 });
 
