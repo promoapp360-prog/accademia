@@ -65,6 +65,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:image" content="${(ctx.siteBase || '') + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
 <link rel="stylesheet" href="/static/css/app.css?v=12">
+${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
 </head><body>
 <a class="skip" href="#main">Vai al contenuto</a>
@@ -74,22 +75,94 @@ ${bare ? '' : html`<header class="site-header ${overlayHeader ? 'site-header-ove
   <nav class="nav" aria-label="Navigazione principale">${nav}</nav>
 </div></header>`}
 <main id="main">${flashBlock(ctx.flash)}${body}</main>
-${bare ? '' : html`<footer class="site-footer site-footer-beauty"><div class="wrap"><div class="footer-beauty-copy">
-  <img src="/static/img/logo-192.jpg" alt="" width="64" height="64">
-  <p><strong>${site}</strong></p>
-  ${a.email ? html`<p><a href="mailto:${a.email}">${a.email}</a></p>` : ''}
-  ${a.phone ? html`<p><a href="tel:${a.phone}">${a.phone}</a></p>` : ''}
-  <p class="social">
-    ${wa ? html`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
-    ${a.instagram ? html`<a href="${a.instagram}" target="_blank" rel="noopener">Instagram</a>` : ''}
-    ${a.facebook ? html`<a href="${a.facebook}" target="_blank" rel="noopener">Facebook</a>` : ''}
-    ${a.tiktok ? html`<a href="${a.tiktok}" target="_blank" rel="noopener">TikTok</a>` : ''}
-  </p>
-  <p class="small"><a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/cookie">Cookie</a> · <a href="/admin/accedi" rel="nofollow">Admin</a></p>
-  ${a.company_info ? html`<p class="small">${a.company_info}</p>` : ''}
-</div></div></footer>`}
+${bare ? '' : siteFooter(ctx, site, wa)}
 ${consentBanner(ctx)}
 </body></html>`);
+}
+
+// Icone generiche (nessun logo di marchi terzi)
+const ICON = {
+  phone: '<path d="M6.6 3h2.6l1.3 4.2-1.9 1.3a12 12 0 0 0 6.9 6.9l1.3-1.9 4.2 1.3v2.6a2 2 0 0 1-2.2 2A17.5 17.5 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z"/>',
+  chat: '<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+};
+const icon = (k) => raw(`<svg class="f-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`);
+
+function siteFooter(ctx, site, wa) {
+  const a = ctx.settings.academy || {};
+  const groups = ctx.footer || [];
+  const pm = ctx.settings.payment_methods || {}; const pay = ctx.appConfig?.payments || {};
+  const methods = [pay.stripe && pm.stripe !== false && 'Carta di credito e debito', pay.paypal && pm.paypal !== false && 'PayPal', pm.bank && ctx.settings.bank?.iban && 'Bonifico bancario'].filter(Boolean);
+  const socials = [['Instagram', a.instagram], ['Facebook', a.facebook], ['TikTok', a.tiktok]].filter(([, u]) => u);
+  const tracking = Boolean(ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id);
+  const withdrawal = ctx.settings.legal?.withdrawal_button !== false;
+  const year = new Date().getFullYear();
+  const legalBar = html`<div class="f-legal"><div class="wrap">
+    <p>© ${year} ${site}${a.company_info ? html` · ${a.company_info}` : ''}</p>
+    <p class="f-legal-links"><a href="/privacy">Privacy policy</a><a href="/cookie">Cookie policy</a><a href="/termini">Condizioni di vendita</a>
+      ${tracking ? html`<a href="/consenso/modifica">Preferenze cookie</a>` : ''}<a href="/admin/accedi" rel="nofollow">Admin</a>
+      ${withdrawal ? html`<a class="f-withdraw" href="/recesso">Recedi dal contratto</a>` : ''}</p>
+  </div></div>`;
+  // Aree riservate (allieve e gestionale): solo la barra legale
+  if (/^\/(area|admin)(\/|$)/.test(ctx.url.pathname)) return html`<footer class="site-footer-full site-footer-compact">${legalBar}</footer>`;
+  return html`<footer class="site-footer-full">
+  <div class="site-footer site-footer-beauty"><div class="wrap"><div class="footer-beauty-copy">
+    <p class="f-invite">Hai domande sul percorso giusto per te?</p>
+    <p>Prenota una call conoscitiva gratuita: ne parliamo insieme, senza impegno.</p>
+    <p><a class="btn" href="/call">Prenota una call gratuita</a></p>
+  </div></div></div>
+  <div class="f-main"><div class="wrap f-grid">
+    <div class="f-brand">
+      <a href="/" aria-label="${site} – Home"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert" width="84" height="84"></a>
+      <h2 class="f-title">Contattaci</h2>
+      <div class="f-contacts">
+        ${a.phone ? html`<a class="f-round" href="tel:${a.phone.replace(/\s/g, '')}" aria-label="Chiama ${a.phone}">${icon('phone')}</a>` : ''}
+        ${wa ? html`<a class="f-round" href="https://wa.me/${wa}" target="_blank" rel="noopener" aria-label="Scrivici su WhatsApp">${icon('chat')}</a>` : ''}
+        ${a.email ? html`<a class="f-round" href="mailto:${a.email}" aria-label="Scrivi a ${a.email}">${icon('mail')}</a>` : ''}
+        <a class="f-round" href="/call" aria-label="Prenota una call gratuita">${icon('calendar')}</a>
+      </div>
+      ${a.phone || a.email ? html`<p class="f-small">${a.phone ? html`<a href="tel:${a.phone.replace(/\s/g, '')}">${a.phone}</a>` : ''}${a.phone && a.email ? html`<br>` : ''}${a.email ? html`<a href="mailto:${a.email}">${a.email}</a>` : ''}</p>` : ''}
+      <form class="f-news" method="post" action="/newsletter">
+        <h2 class="f-title">Newsletter</h2>
+        <p>Ricevi in anteprima le date dei nuovi corsi e le offerte riservate.</p>
+        <input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="back" value="${ctx.url.pathname}">
+        <label class="sr-only" for="f-news-email">Email</label>
+        <div class="f-news-row"><input id="f-news-email" type="email" name="email" placeholder="La tua email" required autocomplete="email"><button class="btn">Iscriviti</button></div>
+        <label class="f-check"><input type="checkbox" name="marketing" value="1" required><span>Acconsento a ricevere comunicazioni promozionali e dichiaro di aver letto l'<a href="/privacy">informativa privacy</a>.</span></label>
+        <div class="hp" aria-hidden="true"><label>Lascia vuoto<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      </form>
+    </div>
+    <div class="f-right">
+      <div class="f-boxes">
+        <div class="f-box">${icon('calendar')}<h2 class="f-title">Call gratuita</h2><a class="btn btn-outline btn-small" href="/call">Prenota ora</a></div>
+        <div class="f-box">${icon('book')}<h2 class="f-title">Come funziona</h2><a class="btn btn-outline btn-small" href="/formazione">Scopri la formazione</a></div>
+        <div class="f-box">${icon('heart')}<h2 class="f-title">Seguici sui social</h2>
+          ${socials.length || wa ? html`<div class="f-social">${socials.map(([n, u]) => html`<a href="${u}" target="_blank" rel="noopener">${n}</a>`)}${wa ? html`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>` : html`<p class="f-small">Presto online</p>`}</div>
+        <div class="f-box">${icon('card')}<h2 class="f-title">Metodi di pagamento</h2>
+          ${methods.length ? html`<ul class="f-pay">${methods.map((m) => html`<li>${m}</li>`)}</ul>` : html`<p class="f-small">Iscrizione con consulenza personale</p>`}</div>
+      </div>
+      <nav class="f-links" aria-label="Corsi e Academy">
+        ${groups.map((g) => html`<div><h2 class="f-title">${g.name}</h2><ul>${g.items.map((i) => html`<li><a href="${i.href}">${i.label}</a></li>`)}<li><a href="/corsi">Tutti i corsi</a></li></ul></div>`)}
+        <div><h2 class="f-title">L'Academy</h2><ul>
+          <li><a href="/academy">Chi siamo</a></li><li><a href="/formazione">Formazione</a></li><li><a href="/call">Call gratuita</a></li>
+          <li><a href="/contatti">Contatti</a></li><li><a href="/accedi">Area allieve</a></li>${ctx.settings.accounts?.registration_open ? html`<li><a href="/registrati">Crea il tuo account</a></li>` : ''}</ul></div>
+      </nav>
+    </div>
+  </div></div>
+  ${legalBar}
+</footer>`;
+}
+
+function orgJsonLd(ctx, site) {
+  if (!ctx.siteBase) return '';
+  const a = ctx.settings.academy || {};
+  const data = { '@context': 'https://schema.org', '@type': 'EducationalOrganization', name: site, url: ctx.siteBase + '/', logo: ctx.siteBase + '/static/img/logo-512.jpg',
+    ...(a.email ? { email: a.email } : {}), ...(a.phone ? { telephone: a.phone } : {}), sameAs: [a.instagram, a.facebook, a.tiktok].filter(Boolean) };
+  return raw(`<script type="application/ld+json" nonce="${ctx.nonce}">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`);
 }
 
 export function adminLayout(ctx, { title, body }) {

@@ -140,7 +140,8 @@ export function registerAdminRoutes(router, deps) {
         ${textarea('training_text', 'Testo introduttivo della pagina “Formazione” (facoltativo)', a.training_text, { rows: 4 })}
         ${input('company_info', 'Dati aziendali nel piè di pagina (es. ragione sociale, P.IVA)', a.company_info)}</fieldset>
       <fieldset id="legale"><legend>Testi legali</legend><p class="help">Inserisci solo testi approvati dalla titolare o dal suo consulente. Finché sono vuoti, le pagine mostrano “testo in fase di approvazione”.</p>
-        ${textarea('privacy_html', 'Informativa privacy', st.legal.privacy_html, { rows: 8 })}${textarea('terms_html', 'Termini e condizioni di vendita', st.legal.terms_html, { rows: 8 })}${textarea('cookie_html', 'Cookie policy', st.legal.cookie_html, { rows: 6 })}</fieldset>
+        ${textarea('privacy_html', 'Informativa privacy', st.legal.privacy_html, { rows: 8 })}${textarea('terms_html', 'Termini e condizioni di vendita', st.legal.terms_html, { rows: 8 })}${textarea('cookie_html', 'Cookie policy', st.legal.cookie_html, { rows: 6 })}
+        ${checkbox('withdrawal_button', 'Mostra nel piè di pagina il pulsante “Recedi dal contratto” (funzione di recesso online per i corsi venduti a distanza: verificare con il consulente)', st.legal.withdrawal_button !== false)}</fieldset>
       <fieldset><legend>Regole sblocco prezzi</legend><div class="grid2">
         ${select('unlock_scope', 'Lo sblocco vale per', [['course', 'Solo il corso richiesto'], ['all', 'Tutti i corsi']], pu.scope)}
         ${input('unlock_days', 'Durata sblocco in giorni (0 = senza scadenza)', pu.duration_days, { type: 'number', attrs: 'min="0" max="3650"' })}
@@ -211,7 +212,7 @@ export function registerAdminRoutes(router, deps) {
       whatsapp: str(b.whatsapp, 20).replace(/\D/g, ''), instagram: u(b.instagram), facebook: u(b.facebook), tiktok: u(b.tiktok), tagline: str(b.tagline, 300), banner: str(b.banner, 300),
       about: str(b.about, 20000), teacher_bio: str(b.teacher_bio, 20000), training_text: str(b.training_text, 20000), company_info: str(b.company_info, 400) });
     await saveSetting(db, 'notifications', { price_request: b.n_price_request === '1', call: b.n_call === '1', info: b.n_info === '1', sale: b.n_sale === '1' });
-    await saveSetting(db, 'legal', { privacy_html: str(b.privacy_html, 100000), terms_html: str(b.terms_html, 100000), cookie_html: str(b.cookie_html, 50000) });
+    await saveSetting(db, 'legal', { privacy_html: str(b.privacy_html, 100000), terms_html: str(b.terms_html, 100000), cookie_html: str(b.cookie_html, 50000), withdrawal_button: b.withdrawal_button === '1' });
     const days = int(b.unlock_days);
     await saveSetting(db, 'price_unlock', { scope: b.unlock_scope === 'all' ? 'all' : 'course', duration_days: days === null ? 30 : Math.min(3650, days), dedupe: b.unlock_dedupe === 'none' ? 'none' : 'email_or_phone' });
     const fm = (v) => (['off', 'optional', 'required'].includes(v) ? v : 'optional');

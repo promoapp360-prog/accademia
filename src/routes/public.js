@@ -1,11 +1,11 @@
 import { HttpError } from '../http/core.js';
 import { html, raw, paragraphs, bulletList, videoBlock, dateIt, esc } from '../views/html.js';
 import { layout, csrfField } from '../views/layout.js';
-import { contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, beforeAfter, reviewsBlock } from '../views/components.js';
+import { field, contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, beforeAfter, reviewsBlock } from '../views/components.js';
 import { validateContactForm, recordPriceRequest, isPriceUnlocked, priceInfo, upsertContact } from '../services/contacts.js';
 import { availableSlots, bookSlot, SlotTakenError, romeToUtc, romeParts } from '../services/booking.js';
 import { renderLanding } from '../views/landing.js';
-import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
+import { sendTemplate, notifyAdmin, baseUrl, queueEmail } from '../services/email.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
 export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, video_url, description,
@@ -141,6 +141,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const reviews = (await db.query('SELECT author, body FROM reviews WHERE course_id = $1 AND published AND authorized ORDER BY created_at DESC', [c.id])).rows;
     const included = c.is_bundle ? (await db.query(`SELECT c.slug, c.title FROM bundle_items b JOIN courses c ON c.id = b.course_id WHERE b.bundle_id = $1 ORDER BY c.position`, [c.id])).rows : [];
     ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), body: html`
+      ${ctx.siteBase ? raw(`<script type="application/ld+json" nonce="${ctx.nonce}">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Course', name: c.title, description: c.subtitle || c.title,
+    url: `${ctx.siteBase}/corsi/${c.slug}`, inLanguage: 'it', provider: { '@type': 'EducationalOrganization', name: ctx.settings.academy.name, url: ctx.siteBase + '/' } }).replace(/</g, '\\u003c')}</script>`) : ''}
       <section class="course-hero"><div class="wrap">
         <h1>${c.title}</h1>${c.subtitle ? html`<p class="lead">${c.subtitle}</p>` : ''}
         <div class="btn-row"><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a><a class="btn btn-light" href="/call?corso=${c.id}">Prenota una call gratuita</a></div>
@@ -576,6 +578,80 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   router.get('/privacy', legal('privacy_html', 'Informativa privacy'));
   router.get('/termini', legal('terms_html', 'Termini e condizioni'));
   router.get('/cookie', legal('cookie_html', 'Cookie policy'));
+
+  // Riapre il banner dei cookie per modificare il consenso
+  router.get('/consenso/modifica', (ctx) => { ctx.clearCookie('mb_consent'); ctx.redirect('/cookie'); });
+
+  // Newsletter dal footer: solo email + consenso promozionale esplicito
+  router.post('/newsletter', async (ctx) => {
+    if (!rateLimit('news:' + ctx.ip, 5, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
+    const { normalizeEmail, isEmail } = await import('../services/auth.js');
+    const email = normalizeEmail(ctx.body.email);
+    const back = String(ctx.body.back || '/'); const to = back.startsWith('/') && !back.startsWith('//') ? back : '/';
+    if (ctx.body.website || !isEmail(email) || ctx.body.marketing !== '1') { ctx.flashNext('Per iscriverti inserisci un\'email valida e dai il consenso a ricevere le comunicazioni.', 'err'); return ctx.redirect(to); }
+    const cid = await db.tx(async (c) => {
+      const ex = (await c.query('SELECT id FROM contacts WHERE lower(email) = $1 ORDER BY id LIMIT 1', [email])).rows[0];
+      let id = ex?.id;
+      if (id) await c.query(`UPDATE contacts SET marketing_consent = true, marketing_consent_at = now(), privacy_ack_at = COALESCE(privacy_ack_at, now()), updated_at = now() WHERE id = $1`, [id]);
+      else id = (await c.query(`INSERT INTO contacts(email, marketing_consent, marketing_consent_at, privacy_ack_at, first_source, origin, status_id)
+        VALUES ($1, true, now(), now(), 'newsletter', 'web', (SELECT id FROM crm_statuses ORDER BY is_default DESC, position LIMIT 1)) RETURNING id`, [email])).rows[0].id;
+      await c.query(`INSERT INTO contact_events(contact_id, kind, source_page, message) VALUES ($1,'manual',$2,'Iscrizione alla newsletter dal sito')`, [id, to.slice(0, 300)]);
+      return id;
+    });
+    void cid;
+    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    ctx.flashNext('Iscrizione completata. Grazie!');
+    ctx.redirect(to);
+  });
+
+  // Recesso dal contratto (funzione di recesso online): registra la richiesta e invia la conferma di ricezione
+  async function withdrawalPage(ctx, { errors = {}, values = {} } = {}) {
+    if (ctx.settings.legal?.withdrawal_button === false) throw new HttpError(404, 'Pagina non disponibile.');
+    ctx.html(layout(ctx, { title: 'Recedi dal contratto', noindex: true, body: html`<section class="wrap narrow block">
+      <h1>Recedi dal contratto</h1>
+      <p>Con questo modulo puoi comunicare la tua decisione di recedere dal contratto di acquisto di un corso. Riceverai una conferma con data e ora della richiesta. Le condizioni e i termini del recesso sono indicati nelle <a href="/termini">condizioni di vendita</a>.</p>
+      ${errorSummary(errors)}
+      <form method="post" action="/recesso" class="form" novalidate>${csrfField(ctx)}
+        <div class="grid2">
+          ${field('first_name', 'Nome', { value: values.first_name ?? ctx.user?.first_name, error: errors.first_name, required: true, autocomplete: 'given-name' })}
+          ${field('last_name', 'Cognome', { value: values.last_name ?? ctx.user?.last_name, error: errors.last_name, required: true, autocomplete: 'family-name' })}
+          ${field('email', 'Email usata per l\'acquisto', { type: 'email', value: values.email ?? ctx.user?.email, error: errors.email, required: true, autocomplete: 'email' })}
+          ${field('order', 'Numero d\'ordine (se lo conosci)', { value: values.order })}
+        </div>
+        ${field('course', 'Corso a cui si riferisce il recesso', { value: values.course, error: errors.course, required: true })}
+        ${field('message', 'Note (facoltative)', { value: values.message, textarea: true })}
+        <div class="check ${errors.confirm ? 'has-error' : ''}"><input type="checkbox" id="f-confirm" name="confirm" value="1" required><label for="f-confirm">Comunico di voler recedere dal contratto relativo al corso indicato. <span class="req">*</span></label>${errors.confirm ? html`<p class="error">${errors.confirm}</p>` : ''}</div>
+        <button class="btn">Conferma il recesso</button></form></section>` }), Object.keys(errors).length ? 422 : 200);
+  }
+  router.get('/recesso', (ctx) => withdrawalPage(ctx));
+  router.post('/recesso', async (ctx) => {
+    if (ctx.settings.legal?.withdrawal_button === false) throw new HttpError(404, 'Pagina non disponibile.');
+    if (!rateLimit('recesso:' + ctx.ip, 5, 60 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova più tardi.');
+    const { normalizeEmail, isEmail } = await import('../services/auth.js');
+    const b = ctx.body; const errors = {};
+    const v = { first_name: String(b.first_name || '').trim().slice(0, 80), last_name: String(b.last_name || '').trim().slice(0, 80), email: normalizeEmail(b.email),
+      order: String(b.order || '').trim().slice(0, 40), course: String(b.course || '').trim().slice(0, 200), message: String(b.message || '').trim().slice(0, 2000) };
+    if (!v.first_name) errors.first_name = 'Inserisci il nome.';
+    if (!v.last_name) errors.last_name = 'Inserisci il cognome.';
+    if (!isEmail(v.email)) errors.email = 'Inserisci un indirizzo email valido.';
+    if (!v.course) errors.course = 'Indica il corso.';
+    if (b.confirm !== '1') errors.confirm = 'Conferma la richiesta di recesso.';
+    if (Object.keys(errors).length) return withdrawalPage(ctx, { errors, values: v });
+    const now = new Date();
+    const text = `Richiesta di recesso ricevuta il ${dateIt(now, true)} – corso: ${v.course}${v.order ? ` – ordine n. ${v.order}` : ''}${v.message ? ` – note: ${v.message}` : ''}`;
+    const cid = await db.tx(async (c) => {
+      let id = (await c.query('SELECT id FROM contacts WHERE lower(email) = $1 ORDER BY id LIMIT 1', [v.email])).rows[0]?.id;
+      if (!id) id = (await c.query(`INSERT INTO contacts(first_name, last_name, email, origin, first_source) VALUES ($1,$2,$3,'web','recesso') RETURNING id`, [v.first_name, v.last_name, v.email])).rows[0].id;
+      await c.query(`INSERT INTO contact_events(contact_id, kind, message, data) VALUES ($1,'manual',$2,$3)`, [id, text, { type: 'recesso', order: v.order, course: v.course, at: now.toISOString() }]);
+      return id;
+    });
+    await queueEmail(db, config, { to: v.email, subject: 'Conferma di ricezione della richiesta di recesso',
+      body: `Ciao ${v.first_name},\n\nconfermiamo di aver ricevuto la tua richiesta di recesso il ${dateIt(now, true)}.\nCorso: ${v.course}${v.order ? `\nOrdine: ${v.order}` : ''}\n\nTi contatteremo per completare la procedura.\n\n${ctx.settings.academy?.name || ''}` });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'sale', what: 'richiesta di recesso', who: `${v.first_name} ${v.last_name}`, course: v.course, link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
+    ctx.html(layout(ctx, { title: 'Recesso ricevuto', noindex: true, body: html`<section class="wrap narrow block"><h1>Richiesta di recesso ricevuta</h1>
+      <p>Abbiamo registrato la tua richiesta il <strong>${dateIt(now, true)}</strong> per il corso <strong>${v.course}</strong>${v.order ? html` (ordine n. ${v.order})` : ''}.</p>
+      <p>${config.emailEnabled ? html`Ti abbiamo inviato una conferma all'indirizzo ${v.email}.` : 'Conserva questa pagina come conferma.'} Ti contatteremo per completare la procedura.</p></section>` }));
+  });
 
   router.post('/consenso', (ctx) => {
     ctx.setCookie('mb_consent', ctx.body.choice === 'all' ? 'all' : 'necessary', { maxAge: 180 * 86400 });

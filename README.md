@@ -150,3 +150,29 @@ public/                  CSS, font Poppins, logo, piccolo JS del gestionale
 assets/                  logo originale fornito
 test/                    test automatici
 ```
+
+## Piè di pagina (footer) e SEO
+
+Il footer del sito pubblico è costruito in automatico, senza interventi manuali:
+
+- **Fascia invito**: l'immagine del calendario con il pulsante "Prenota una call gratuita".
+- **Contattaci**: logo e icone rotonde per telefono, WhatsApp, email e call. I recapiti si prendono da Impostazioni → Academy.
+- **Newsletter**: email più consenso promozionale obbligatorio. Il contatto finisce nel CRM con la fonte "newsletter".
+- **Riquadri**:
+  - Call gratuita;
+  - Come funziona;
+  - Social (Instagram, Facebook, TikTok, WhatsApp, solo se compilati);
+  - Metodi di pagamento: compaiono solo quelli realmente attivi, cioè carta, PayPal e bonifico.
+- **Colonne di link ai corsi pubblicati**, raggruppati per categoria (massimo 4 gruppi), più i link dell'Academy. Servono ai collegamenti interni per Google e si aggiornano da soli entro un minuto da ogni modifica ai corsi.
+- **Barra legale nera**:
+  - © anno, nome e dati aziendali (`company_info`);
+  - Privacy, Cookie, Condizioni di vendita, "Preferenze cookie" (se il tracciamento è configurato) e Admin;
+  - pulsante **Recedi dal contratto**.
+- Nell'area allieve e nel gestionale compare solo la barra legale.
+
+**Recesso online** (`/recesso`):
+- il modulo registra la richiesta nella scheda CRM con data e ora, invia una conferma di ricezione (se l'email è attiva) e avvisa l'amministrazione;
+- si attiva o disattiva da Impostazioni → Testi legali;
+- termini e condizioni del recesso vanno verificati con il consulente.
+
+**Dati strutturati (schema.org)**: con `PUBLIC_BASE_URL` impostato, ogni pagina include l'organizzazione (EducationalOrganization) e ogni pagina corso il relativo `Course`. **Non contengono mai i prezzi**, che restano riservati.

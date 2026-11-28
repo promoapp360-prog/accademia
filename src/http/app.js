@@ -6,6 +6,7 @@ import { Router, HttpError, parseCookies, serializeCookie, readBody, parseUrlEnc
 import { errorPage } from '../views/layout.js';
 import { loadSession } from '../services/auth.js';
 import { getSettings } from '../services/settings.js';
+import { getFooterData } from '../services/footer.js';
 import { registerPublicRoutes } from '../routes/public.js';
 import { registerAccountRoutes } from '../routes/account.js';
 import { registerStudentRoutes } from '../routes/student.js';
@@ -80,6 +81,7 @@ export function createApp({ db, config, log = console }) {
 
       ctx.settings = await getSettings(db);
       ctx.siteBase = config.publicBaseUrl || '';
+      if (req.method === 'GET' && !url.pathname.startsWith('/admin')) ctx.footer = await getFooterData(db);
       securityHeaders(res, nonce, ctx.settings, config);
 
       // Token CSRF (double submit cookie + controllo Origin)
