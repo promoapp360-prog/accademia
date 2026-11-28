@@ -2,7 +2,7 @@
 // Nessun prezzo viene mai letto qui: il prezzo si vede solo su /l/:slug/prezzo dopo lo sblocco.
 import { html, raw, paragraphs, videoBlock, dateIt } from './html.js';
 import { layout } from './layout.js';
-import { imageGrid, beforeAfter, contactFields } from './components.js';
+import { imageGrid, beforeAfter, contactFields, teacherPhoto } from './components.js';
 
 export const LANDING_TEMPLATES = {
   elegante: 'Elegante – copertina nera con logo e titoli in rosa, atmosfera esclusiva',
@@ -55,7 +55,7 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
   };
   const teacherText = k.teacher_text || a.teacher_bio;
   const teacher = k.show_teacher && teacherText ? html`<section class="lp-section lp-teacher">
-      ${a.teacher_photo_file_id ? html`<img class="lp-teacher-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'La docente'}" loading="lazy">` : ''}
+      <img class="lp-teacher-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" loading="lazy">
       <div><h2 class="lp-h2">${T('teacher_title')}</h2>${a.teacher_name ? html`<p class="lp-teacher-name">${a.teacher_name}</p>` : ''}${paragraphs(teacherText)}</div></section>` : '';
 
   // Sezioni personalizzate create da Mariangela (titolo, testo, immagine, video, pulsante con destinazione scelta)

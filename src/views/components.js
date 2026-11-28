@@ -109,3 +109,9 @@ export function reviewsBlock(reviews) {
   if (!reviews || !reviews.length) return '';
   return html`<section class="block"><h2>Recensioni</h2><div class="reviews">${reviews.map((r) => html`<blockquote class="review"><p>${r.body}</p><cite>${r.author}</cite></blockquote>`)}</div></section>`;
 }
+
+// Foto della docente: quella caricata dal gestionale, altrimenti la foto predefinita del sito
+export function teacherPhoto(a = {}, size = 'large') {
+  if (a.teacher_photo_file_id) return `/file/${a.teacher_photo_file_id}`;
+  return size === 'small' ? '/static/img/mariangela-nevola-360.webp' : '/static/img/mariangela-nevola.webp';
+}

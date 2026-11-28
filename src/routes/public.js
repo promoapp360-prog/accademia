@@ -1,7 +1,7 @@
 import { HttpError } from '../http/core.js';
 import { html, raw, paragraphs, bulletList, videoBlock, dateIt, esc } from '../views/html.js';
 import { layout, csrfField } from '../views/layout.js';
-import { field, contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, beforeAfter, reviewsBlock } from '../views/components.js';
+import { field, contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, beforeAfter, reviewsBlock, teacherPhoto } from '../views/components.js';
 import { validateContactForm, recordPriceRequest, isPriceUnlocked, priceInfo, upsertContact } from '../services/contacts.js';
 import { availableSlots, bookSlot, SlotTakenError, romeToUtc, romeParts } from '../services/booking.js';
 import { renderLanding } from '../views/landing.js';
@@ -69,7 +69,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
           <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una call gratuita"></a>`}
         </div>
           ${a.teacher_bio ? html`<div class="home-intro">
-            ${a.teacher_photo_file_id ? html`<img class="home-intro-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'La docente'}">` : ''}
+            <img class="home-intro-photo" src="${teacherPhoto(a, 'small')}" alt="${a.teacher_name || 'La docente'}" width="140" height="140">
             <h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
             ${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}
             <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>
@@ -90,11 +90,14 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
 
   router.get('/academy', async (ctx) => {
     const a = ctx.settings.academy;
-    ctx.html(layout(ctx, { title: 'L\'Academy', body: html`<section class="wrap narrow block">
+    ctx.html(layout(ctx, { title: 'L\'Academy', body: html`<section class="wrap block academy-page">
       <h1>L'Academy</h1>
       ${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}
-      ${a.about ? paragraphs(a.about) : html`<p class="empty">La presentazione dell'Academy sarà pubblicata a breve.</p>`}
-      ${a.teacher_bio ? html`<h2>La docente${a.teacher_name ? `: ${a.teacher_name}` : ''}</h2>${a.teacher_photo_file_id ? html`<img class="teacher-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'La docente'}">` : ''}${paragraphs(a.teacher_bio)}` : ''}
+      ${a.about ? paragraphs(a.about) : a.teacher_bio ? '' : html`<p class="empty">La presentazione dell'Academy sarà pubblicata a breve.</p>`}
+      ${a.teacher_bio ? html`<div class="academy-teacher">
+        <img class="teacher-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" width="720" height="720">
+        <div><h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>${paragraphs(a.teacher_bio)}</div>
+      </div>` : ''}
       ${imageGrid(a.home_gallery) ? html`<h2>Galleria</h2>${imageGrid(a.home_gallery)}` : ''}
       <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>
     </section>` }));
@@ -374,7 +377,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const modeText = modes.length === 2 ? 'al telefono o in videochiamata' : modes[0] === 'video' ? 'in videochiamata' : 'al telefono';
     const minutes = Number(b.slot_minutes) || 30;
     const intro = html`<aside class="call-host">
-        ${a.teacher_photo_file_id ? html`<img class="call-host-photo" src="/file/${a.teacher_photo_file_id}" alt="${a.teacher_name || 'Mariangela'}">` : html`<img class="call-host-photo" src="/static/img/logo-512.jpg" alt="Mary Beauty Expert">`}
+        <img class="call-host-photo" src="${teacherPhoto(a, 'small')}" alt="${a.teacher_name || 'Mariangela'}">
         <h1>Prenota una call conoscitiva${a.teacher_name ? html` con ${a.teacher_name}` : ''}</h1>
         <p>${minutes} minuti ${modeText}, gratuita e senza impegno. Parliamo della tua esperienza, dei tuoi obiettivi e del percorso più adatto a te.</p>
       </aside>`;
