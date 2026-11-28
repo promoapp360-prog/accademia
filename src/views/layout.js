@@ -64,7 +64,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=32">
+<link rel="stylesheet" href="/static/css/app.css?v=34">
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
 </head><body>
@@ -78,6 +78,7 @@ ${bare ? '' : minimal ? html`<header class="site-header site-header-minimal"><di
 <main id="main">${flashBlock(ctx.flash)}${body}</main>
 ${bare ? '' : siteFooter(ctx, site, wa, minimal)}
 ${consentBanner(ctx)}
+<script src="/static/js/site.js?v=2" defer></script>
 </body></html>`);
 }
 
@@ -123,7 +124,7 @@ function siteFooter(ctx, site, wa, minimal = false) {
   ${invite ? html`<div class="site-footer site-footer-beauty"><div class="wrap"><div class="footer-beauty-copy">
     <p class="f-invite">Hai domande sul percorso giusto per te?</p>
     <p>Prenota una call conoscitiva gratuita: ne parliamo insieme, senza impegno.</p>
-    <p><a class="btn" href="/call">${icon('phone')}Prenota una call gratuita</a></p>
+    <p><a class="btn" href="/call">${icon('phone')}Prenota la call gratuita</a></p>
   </div></div></div>` : ''}
   <div class="f-main"><div class="wrap f-grid">
     <div class="f-brand">
@@ -133,7 +134,7 @@ function siteFooter(ctx, site, wa, minimal = false) {
         ${a.phone ? html`<a class="f-round" href="tel:${a.phone.replace(/\s/g, '')}" aria-label="Chiama ${a.phone}">${icon('phone')}</a>` : ''}
         ${wa ? html`<a class="f-round" href="https://wa.me/${wa}" target="_blank" rel="noopener" aria-label="Scrivici su WhatsApp">${icon('chat')}</a>` : ''}
         ${a.email ? html`<a class="f-round" href="mailto:${a.email}" aria-label="Scrivi a ${a.email}">${icon('mail')}</a>` : ''}
-        <a class="f-round" href="/call" aria-label="Prenota una call gratuita">${icon('calendar')}</a>
+        <a class="f-round" href="/call" aria-label="Prenota la call gratuita">${icon('calendar')}</a>
       </div>
       ${a.phone || a.email ? html`<p class="f-small">${a.phone ? html`<a href="tel:${a.phone.replace(/\s/g, '')}">${a.phone}</a>` : ''}${a.phone && a.email ? html`<br>` : ''}${a.email ? html`<a href="mailto:${a.email}">${a.email}</a>` : ''}</p>` : ''}
       <form class="f-news" method="post" action="/newsletter">
@@ -148,7 +149,7 @@ function siteFooter(ctx, site, wa, minimal = false) {
     </div>
     <div class="f-right">
       <div class="f-boxes">
-        <div class="f-box">${icon('phone')}<h2 class="f-title">Call gratuita</h2><a class="btn btn-outline btn-small" href="/call">Prenota ora</a></div>
+        <div class="f-box">${icon('phone')}<h2 class="f-title">Call gratuita</h2><a class="btn btn-outline btn-small" href="/call">Prenota la call gratuita</a></div>
         <div class="f-box">${icon('book')}<h2 class="f-title">Come funziona</h2><a class="btn btn-outline btn-small" href="/formazione">Scopri la formazione</a></div>
         <div class="f-box">${icon('heart')}<h2 class="f-title">Seguici sui social</h2>
           <div class="f-social">
@@ -163,9 +164,9 @@ function siteFooter(ctx, site, wa, minimal = false) {
           </ul><p class="f-pay-note">Disponibilità da confermare in fase di iscrizione.</p></div>
       </div>
       <nav class="f-links" aria-label="Corsi e Academy">
-        ${groups.map((g) => html`<div><h2 class="f-title">${g.name}</h2><ul>${g.items.map((i) => html`<li><a href="${i.href}">${i.label}</a></li>`)}<li><a href="/corsi">Tutti i corsi</a></li></ul></div>`)}
+        ${groups.map((g, gi) => html`<div><h2 class="f-title">${g.name}</h2><ul>${g.items.map((i) => html`<li><a href="${i.href}">${i.label}</a></li>`)}${gi === groups.length - 1 ? html`<li><a href="/corsi">Tutti i corsi</a></li>` : ''}</ul></div>`)}
         <div><h2 class="f-title">L'Academy</h2><ul>
-          <li><a href="/academy">Chi siamo</a></li><li><a href="/formazione">Formazione</a></li><li><a href="/call">Call gratuita</a></li>
+          <li><a href="/academy">L'Academy</a></li><li><a href="/formazione">Formazione</a></li><li><a href="/call">Call gratuita</a></li>
           <li><a href="/contatti">Contatti</a></li><li><a href="/accedi">Area allieve</a></li>${ctx.settings.accounts?.registration_open ? html`<li><a href="/registrati">Crea il tuo account</a></li>` : ''}</ul></div>
       </nav>
     </div>
@@ -193,7 +194,7 @@ export function adminLayout(ctx, { title, body }) {
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=32">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=34">
 </head><body class="admin">
 <header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo" width="40" height="40"> Gestionale</a>
 <details class="menu"><summary>Menu</summary><nav class="admin-nav-mobile">${nav}</nav></details>

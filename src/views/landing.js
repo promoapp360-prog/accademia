@@ -46,7 +46,7 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
   const ctas = (light = false) => html`<div class="btn-row lp-ctas">
     ${course ? html`<a class="btn" href="${priceHref}">${ctaLabel}</a>` : ''}
     ${!course && k.show_form ? html`<a class="btn" href="#modulo">${k.cta_label && k.cta_label !== 'Scopri il prezzo' ? k.cta_label : 'Richiedi informazioni'}</a>` : ''}
-    ${k.show_call !== false ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('call')}">${k.call_label || 'Prenota una call gratuita'}</a>` : ''}
+    ${k.show_call !== false ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('call')}">${k.call_label || 'Prenota la call gratuita'}</a>` : ''}
     ${k.show_whatsapp && wa ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('whatsapp')}" target="_blank" rel="noopener">${k.whatsapp_label || 'Scrivici su WhatsApp'}</a>` : ''}
   </div>`;
   const sec = (title, content, cls = '') => (content && String(content).trim() ? html`<section class="lp-section ${cls}"><h2 class="lp-h2">${title}</h2>${content}</section>` : '');
@@ -98,7 +98,7 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
   const form = k.show_form ? (course
     ? html`<section class="lp-section lp-form" id="modulo"><p class="lp-eyebrow">Quota riservata</p><h2 class="lp-h2">${k.form_title && k.form_title !== 'Scopri il prezzo' ? k.form_title : LANDING_HEADINGS.form_title}</h2>
         <p class="lp-form-intro">${T('form_text')}</p>
-        <form method="post" action="${preview ? '#' : `/l/${l.slug}/prezzo`}" class="form" novalidate>${contactFields(ctx, { values: {} })}
+        <form method="post" action="${preview ? '#' : `/l/${l.slug}/prezzo`}" class="form" novalidate>${contactFields(ctx, { values: {}, compact: true })}
           <input type="hidden" name="source_page" value="/l/${l.slug}"><input type="hidden" name="utm_campaign" value="${String(ctx.query.utm_campaign || '').slice(0, 120)}">
           <button class="btn btn-block" ${preview ? raw('disabled') : ''}>${ctaLabel}</button></form></section>`
     : html`<section class="lp-section lp-form" id="modulo"><h2 class="lp-h2">${k.form_title && k.form_title !== 'Scopri il prezzo' ? k.form_title : T('info_title')}</h2>

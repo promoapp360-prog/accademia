@@ -17,9 +17,10 @@ function field(name, label, { type = 'text', value = '', error, required = false
 export { field };
 
 // Modulo contatto riutilizzato da "Scopri il prezzo", prenotazione call e richiesta informazioni.
-export function contactFields(ctx, { values = {}, errors = {}, courses = null, includeMessage = true }) {
+// compact: solo i dati essenziali (modulo del prezzo); i campi facoltativi si chiedono dopo lo sblocco
+export function contactFields(ctx, { values = {}, errors = {}, courses = null, includeMessage = true, compact = false }) {
   const fs = ctx.settings.price_form || {};
-  const opt = (k) => (fs[k] === 'off' || (k === 'message' && !includeMessage) ? '' : field(k, FIELD_LABELS[k], { value: values[k], error: errors[k], required: fs[k] === 'required', textarea: k === 'message' }));
+  const opt = (k) => (fs[k] === 'off' || (k === 'message' && !includeMessage) || (compact && fs[k] !== 'required') ? '' : field(k, FIELD_LABELS[k], { value: values[k], error: errors[k], required: fs[k] === 'required', textarea: k === 'message' }));
   return html`
     <div class="grid2">
       ${field('first_name', 'Nome', { value: values.first_name, error: errors.first_name, required: true, autocomplete: 'given-name' })}
@@ -45,10 +46,15 @@ export function contactFields(ctx, { values = {}, errors = {}, courses = null, i
     ${csrfField(ctx)}`;
 }
 
+const ERROR_FIELD_LABELS = { first_name: 'Nome', last_name: 'Cognome', email: 'Email', phone: 'Cellulare', course_id: 'Corso di interesse', privacy: 'Informativa privacy', ...FIELD_LABELS };
+// Riepilogo errori: riceve il focus all'apertura e porta con un tocco al campo da correggere
 export function errorSummary(errors) {
-  const n = Object.keys(errors || {}).length;
-  if (!n) return '';
-  return html`<div class="flash flash-err" role="alert">${errors._bot || errors._form || 'Controlla i campi evidenziati.'}</div>`;
+  const keys = Object.keys(errors || {});
+  if (!keys.length) return '';
+  if (errors._bot || errors._form) return html`<div class="flash flash-err error-summary" role="alert" tabindex="-1">${errors._bot || errors._form}</div>`;
+  return html`<div class="flash flash-err error-summary" role="alert" tabindex="-1">
+    <p><strong>${keys.length === 1 ? 'Manca un dato per continuare:' : `Mancano ${keys.length} dati per continuare:`}</strong></p>
+    <ul>${keys.map((k) => html`<li><a href="#${k === 'course_id' ? 'f-course' : `f-${k}`}">${ERROR_FIELD_LABELS[k] || k}</a>: ${errors[k]}</li>`)}</ul></div>`;
 }
 
 export function priceBox(pi, { promo = null } = {}) {
@@ -80,7 +86,7 @@ export function nextSteps(ctx, course) {
     <div class="btn-row">
       ${canBuy ? html`<a class="btn" href="/acquista/${course.slug}">Acquista ora</a>` : ''}
       ${canBuy ? '' : course.sales_open ? html`<form method="post" action="/corsi/${course.slug}/iscrizione">${csrfField(ctx)}<button class="btn">Richiedi l'iscrizione</button></form>` : html`<p class="small">Le iscrizioni a questo corso sono momentaneamente chiuse.</p>`}
-      <a class="btn btn-outline" href="/call?corso=${course.id}">Prenota una call gratuita</a>
+      <a class="btn btn-outline" href="/call?corso=${course.id}">Prenota la call gratuita</a>
       ${waLink ? html`<a class="btn btn-outline" href="${waLink}" target="_blank" rel="noopener">Scrivi su WhatsApp</a>` : ''}
     </div>
   </div>`;
