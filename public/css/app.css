@@ -636,3 +636,19 @@ body:not(.admin) .academy-teacher h2 { margin-top: 0; }
 .site-header-minimal .header-inner { justify-content: center; }
 .lp-offline { text-align: center; }
 .lp-offline .btn-row { justify-content: center; }
+
+/* Foto della docente con le proporzioni originali (niente cerchio) */
+.home-intro-photo, .call-host-photo, .teacher-photo, .lp-teacher-photo {
+  border-radius: 16px; border: 0; box-shadow: 0 22px 50px -30px rgba(60, 10, 25, .6);
+  height: auto; aspect-ratio: auto; object-fit: contain;
+}
+.home-intro-top { display: grid; gap: 1.2rem; }
+.home-intro-photo { width: 100%; max-width: 340px; margin: 0; }
+.home-intro-top h2 { margin-top: 0; }
+@media (min-width: 520px) {
+  .home-intro-top { grid-template-columns: minmax(150px, 44%) minmax(0, 1fr); gap: 1.6rem; align-items: start; }
+  .home-intro-photo { max-width: none; }
+}
+.call-host-photo { width: 100%; max-width: 260px; margin-bottom: 1.2rem; }
+@media (min-width: 900px) { .call-host-photo { width: 100%; height: auto; max-width: 300px; } }
+.lp-teacher-photo { width: 100%; }

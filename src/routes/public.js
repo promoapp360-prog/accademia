@@ -70,9 +70,11 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
           <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una call gratuita"></a>`}
         </div>
           ${a.teacher_bio ? html`<div class="home-intro">
-            <img class="home-intro-photo" src="${teacherPhoto(a, 'small')}" alt="${a.teacher_name || 'La docente'}" width="140" height="140">
-            <h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
-            ${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}
+            <div class="home-intro-top">
+              <img class="home-intro-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" width="720" height="720">
+              <div><h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
+              ${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}</div>
+            </div>
             <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>
             <p class="home-intro-more"><a href="/academy">Leggi la sua storia</a></p>
           </div>` : html`<div class="btn-row center home-poster-ctas"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota una call gratuita</a></div>`}
@@ -399,7 +401,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const modeText = modes.length === 2 ? 'al telefono o in videochiamata' : modes[0] === 'video' ? 'in videochiamata' : 'al telefono';
     const minutes = Number(b.slot_minutes) || 30;
     const intro = html`<aside class="call-host">
-        <img class="call-host-photo" src="${teacherPhoto(a, 'small')}" alt="${a.teacher_name || 'Mariangela'}">
+        <img class="call-host-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'Mariangela'}" width="720" height="720">
         <h1>Prenota una call conoscitiva${a.teacher_name ? html` con ${a.teacher_name}` : ''}</h1>
         <p>${minutes} minuti ${modeText}, gratuita e senza impegno. Parliamo della tua esperienza, dei tuoi obiettivi e del percorso più adatto a te.</p>
       </aside>`;
