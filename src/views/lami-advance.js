@@ -1,4 +1,5 @@
-import { html, raw, paragraphs, bulletList, videoBlock } from './html.js';
+import { html, raw, paragraphs, bulletList } from './html.js';
+import { renderCourseHero } from './course-hero.js';
 import { faqBlock, imageGrid, beforeAfter, reviewsBlock, teacherPhoto } from './components.js';
 
 function curriculum(program) {
@@ -28,23 +29,9 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
   const hasTeacher = Boolean(String(academy.teacher_bio || '').trim());
 
   return html`<div class="lami-course">
-    <section class="lami-hero course-hero" aria-labelledby="lami-title">
-      <div class="lami-hero-inner">
-        <div class="lami-hero-copy">
-          <h1 id="lami-title">${c.title}</h1>
-          ${c.subtitle ? html`<p class="lami-lead">${c.subtitle}</p>` : ''}
-          <nav class="lami-actions" aria-label="Azioni del corso">
-            <a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una call</a>
-          </nav>
-        </div>
-        ${cover ? html`<figure class="lami-cover">
-          <img src="${cover}" alt="${c.title}" ${coverDimensions || raw('')} fetchpriority="high">
-        </figure>` : ''}
-      </div>
-    </section>
+    ${renderCourseHero(c, { cover, coverDimensions, callOnly: true })}
 
     <div class="lami-content">
-      ${c.video_url ? html`<section class="lami-section lami-video" aria-label="Presentazione del corso">${videoBlock(c.video_url, 'Presentazione del corso')}</section>` : ''}
 
       <div class="lami-overview">
       ${c.description ? html`<section class="lami-section lami-intro" aria-labelledby="lami-intro-title">
@@ -75,7 +62,7 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
         </div>
       </section>` : ''}
 
-      ${String(faqBlock(c.faq, 'Iscrizione anticipata')).trim() ? html`<div class="lami-section lami-faq">${faqBlock(c.faq, 'Iscrizione anticipata')}</div>` : ''}
+      ${String(faqBlock(c.faq)).trim() ? html`<div class="lami-section lami-faq">${faqBlock(c.faq)}</div>` : ''}
 
       <section class="lami-enquiry" aria-labelledby="lami-enquiry-title">
         <div><h2 id="lami-enquiry-title">Vuoi conoscere i dettagli per iscriverti?</h2><p>Prenota una call gratuita per ricevere tutte le informazioni sul corso e sull’iscrizione.</p></div>

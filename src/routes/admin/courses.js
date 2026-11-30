@@ -1,5 +1,5 @@
 import { HttpError } from '../../http/core.js';
-import { html, raw, euro, dateIt, parseEuroToCents } from '../../views/html.js';
+import { html, raw, euro, dateIt, parseEuroToCents, videoEmbed, videoBlock } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
 import { requireAdmin } from '../../services/auth.js';
 import { int, str, idParam, input, textarea, select, checkbox, money, postButton, saveUpload, dateTimeInput } from './common.js';
@@ -98,9 +98,11 @@ export function registerCourseRoutes(router, { db, config }) {
         ${input('subtitle', 'Sottotitolo', c.subtitle)}
         ${input('badge', 'Etichetta sulla card (facoltativa, es. “Più completo”, “Novità”)', c.badge)}
         <div class="field"><label for="a-cover">Copertina</label>${c.cover_file_id ? html`<img class="thumb" src="/file/${c.cover_file_id}" alt="Copertina attuale"> ${checkbox('remove_cover', 'Rimuovi copertina', false)}` : ''}<input id="a-cover" type="file" name="cover" accept="image/*"></div>
-        ${input('video_url', 'Video di presentazione (link YouTube o Vimeo)', c.video_url, { type: 'url' })}
+        <h3>Video di presentazione nella pagina del corso</h3>
+        ${input('video_url', 'Link YouTube o Vimeo', c.video_url, { type: 'url', help: 'Incolla il link del video (anche YouTube Shorts o un video non in elenco) e premi Salva corso. Comparirà subito in apertura della pagina pubblica, al posto della foto. Puoi cambiarlo quando vuoi; svuota il campo e salva per tornare alla foto. Il video deve consentire l’incorporamento.' })}
+        ${c.video_url && videoEmbed(c.video_url) ? html`<details><summary>Anteprima del video salvato</summary>${videoBlock(c.video_url, `Anteprima: ${c.title}`)}</details>` : ''}
         ${textarea('description', 'Descrizione', c.description, { rows: 6 })}
-        ${textarea('program', 'Programma (una voce per riga)', c.program, { rows: 6, help: c.is_bundle ? '' : 'Per il corso avanzato: inserire qui le cinque tecniche quando saranno definite.' })}
+        ${textarea('program', 'Programma (una voce per riga)', c.program, { rows: 6 })}
         ${textarea('duration', 'Durata', c.duration, { rows: 2 })}${textarea('objectives', 'Obiettivi (una voce per riga)', c.objectives)}
         ${textarea('audience', 'A chi è rivolto (una voce per riga)', c.audience)}${textarea('requirements', 'Requisiti (una voce per riga)', c.requirements)}
         ${textarea('materials', 'Materiali inclusi (una voce per riga)', c.materials)}${textarea('certificate_info', 'Attestato (testo pubblico)', c.certificate_info, { help: 'Non presentarlo come certificazione ufficiale se non verificata.' })}
@@ -135,6 +137,10 @@ export function registerCourseRoutes(router, { db, config }) {
     const id = idParam(ctx); const b = ctx.body;
     const c = (await db.query('SELECT * FROM courses WHERE id = $1', [id])).rows[0];
     if (!c) throw new HttpError(404, 'Corso non trovato.');
+    if (str(b.video_url, 500) && !videoEmbed(str(b.video_url, 500))) {
+      ctx.flashNext('Link video non valido. Incolla un link YouTube o Vimeo, oppure lascia il campo vuoto per mostrare la foto.', 'err');
+      return ctx.redirect(`/admin/corsi/${id}`);
+    }
     const list = parseEuroToCents(b.list_price); const offer = parseEuroToCents(b.offer_price);
     if (Number.isNaN(list) || Number.isNaN(offer)) { ctx.flashNext('Prezzo non valido: usa il formato 450,00.', 'err'); return ctx.redirect(`/admin/corsi/${id}`); }
     let cover = c.cover_file_id;

@@ -7,6 +7,7 @@ import { validateContactForm, recordPriceRequest, isPriceUnlocked, priceInfo, up
 import { availableSlots, bookSlot, SlotTakenError, romeToUtc, romeParts } from '../services/booking.js';
 import { renderLanding } from '../views/landing.js';
 import { renderLamiAdvance } from '../views/lami-advance.js';
+import { renderCourseHero } from '../views/course-hero.js';
 import { reviewCarousel } from '../views/review-carousel.js';
 import { sendTemplate, notifyAdmin, baseUrl, queueEmail } from '../services/email.js';
 
@@ -178,30 +179,25 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (isLamiAdvance) {
       ctx.html(layout(ctx, {
         title: c.title, description: c.subtitle, ogImage: courseCover(c),
-        stylesheets: ['/static/css/lami-advance.css?v=2'],
+        stylesheets: ['/static/css/lami-advance.css?v=2', '/static/css/course-hero.css?v=2'],
         body: html`${courseSchema}${renderLamiAdvance(c, {
           cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), settings: ctx.settings, reviews,
         })}`,
       }));
       return;
     }
-    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), body: html`
+    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), stylesheets: ['/static/css/course-hero.css?v=2'], body: html`
       ${courseSchema}
-      <section class="course-hero"><div class="wrap">
-        <h1>${c.title}</h1>${c.subtitle ? html`<p class="lead">${c.subtitle}</p>` : ''}
-        <div class="btn-row"><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a><a class="btn btn-light" href="/call?corso=${c.id}">Prenota la call gratuita</a></div>
-      </div></section>
+      ${renderCourseHero(c, { cover: courseCover(c), coverDimensions: coverDims(courseCover(c)) })}
       <div class="wrap narrow">
-        ${courseCover(c) ? html`<img class="cover" src="${courseCover(c)}" alt="${c.title}" ${coverDims(courseCover(c))}>` : ''}
-        ${c.video_url ? html`<section class="block">${videoBlock(c.video_url, 'Presentazione del corso')}</section>` : ''}
         ${section('Descrizione', paragraphs(c.description))}
         ${included.length ? html`<section class="block"><h2>Corsi inclusi</h2><ul class="list">${included.map((i) => html`<li><a href="/corsi/${i.slug}">${i.title}</a></li>`)}</ul></section>` : ''}
-        ${section('Programma', bulletList(c.program))}
-        ${section('Durata', paragraphs(c.duration))}
+        ${section('Cosa imparerai', bulletList(c.program))}
+        ${section('Modalità e accesso', paragraphs(c.duration))}
         ${section('Obiettivi', bulletList(c.objectives))}
         ${section('A chi è rivolto', bulletList(c.audience))}
         ${section('Requisiti', bulletList(c.requirements))}
-        ${section('Materiali inclusi', bulletList(c.materials))}
+        ${section('Cosa include il corso', bulletList(c.materials))}
         ${section('Attestato', paragraphs(c.certificate_info))}
         ${imageGrid(c.gallery, c.title) ? html`<section class="block"><h2>Galleria</h2>${imageGrid(c.gallery, c.title)}</section>` : ''}
         ${reviewsBlock(reviews)}

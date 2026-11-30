@@ -17,7 +17,7 @@ const options = { cover: '/static/img/corso-lami-advance.webp', settings: { acad
 test('Lami Advance presenta le informazioni ordinate con collegamenti reali e prezzi riservati', () => {
   const page = String(renderLamiAdvance({ ...course, list_price_cents: 26900, offer_price_cents: 23900 }, options));
   let previous = -1;
-  for (const heading of ['Descrizione', 'Perché iscriverti', 'Cosa imparerai', 'Il percorso include', 'Iscrizione anticipata', 'A chi è rivolto il percorso']) {
+  for (const heading of ['Descrizione', 'Perché iscriverti', 'Cosa imparerai', 'Il percorso include', 'Domande frequenti', 'A chi è rivolto il percorso']) {
     const index = page.indexOf(`>${heading}</h2>`);
     assert.ok(index > previous, heading);
     previous = index;

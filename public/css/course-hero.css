@@ -1,0 +1,150 @@
+.course-presentation {
+  --course-ink: #1d1d1f;
+  --course-muted: #e7dfe2;
+  --course-pink: #f2aab8;
+  --course-pink-dark: #a04a60;
+  position: relative;
+  overflow: hidden;
+  padding: clamp(1.65rem, 5vw, 4rem) 0;
+  color: #f9f1f3;
+  background:
+    radial-gradient(ellipse at 78% 14%, #4b2d36 0, transparent 40%),
+    #0d0d0d;
+}
+
+.course-presentation *,
+.course-presentation *::before,
+.course-presentation *::after { box-sizing: border-box; }
+
+.course-presentation-inner {
+  width: min(1120px, 100% - 2rem);
+  margin-inline: auto;
+  display: grid;
+  gap: clamp(1.4rem, 4vw, 2.6rem);
+  align-items: center;
+}
+
+.course-presentation-copy { min-width: 0; }
+
+.course-presentation h1 {
+  margin: 0;
+  color: var(--course-pink);
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(2.3rem, 8vw, 4.15rem);
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.course-presentation-subtitle {
+  max-width: 58ch;
+  margin: .9rem 0 0;
+  color: #f1e8eb;
+  font-size: clamp(1rem, 2.2vw, 1.16rem);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+.course-presentation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-top: 1.25rem;
+}
+
+.course-presentation .course-presentation-primary {
+  color: #211317;
+  background: var(--course-pink);
+  border-color: var(--course-pink);
+}
+
+.course-presentation .course-presentation-primary:hover {
+  background: #f7c1cb;
+  border-color: #f7c1cb;
+}
+
+.course-presentation .course-presentation-secondary {
+  color: #fff4f6;
+  border-color: #e3cfd5;
+}
+
+.course-presentation .course-presentation-secondary:hover {
+  color: #fff;
+  background: #ffffff14;
+}
+
+.course-presentation :is(a, button):focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.course-presentation-media {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+
+.course-presentation-video .video {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #211a1d;
+}
+
+.course-presentation-video .video iframe {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.course-presentation-cover {
+  display: flex;
+  justify-content: center;
+}
+
+.course-presentation-cover img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: min(300px, 45vh);
+  object-fit: contain;
+  object-position: center;
+}
+
+@media (min-width: 760px) {
+  .course-presentation-inner {
+    grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+    gap: clamp(2rem, 5vw, 4rem);
+  }
+
+  .course-presentation-media { justify-self: end; }
+  .course-presentation-cover { justify-content: flex-end; }
+  .course-presentation-cover img { max-height: 300px; }
+}
+
+@media (max-width: 759px) {
+  .course-presentation-actions {
+    align-items: stretch;
+    flex-direction: column;
+    max-width: 420px;
+  }
+
+  .course-presentation-actions .btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .course-presentation *,
+  .course-presentation *::before,
+  .course-presentation *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

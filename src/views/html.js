@@ -63,9 +63,10 @@ export function centsToInput(c) {
 export function videoEmbed(url) {
   if (!url) return null;
   let u; try { u = new URL(url); } catch { return null; }
+  if (!['http:', 'https:'].includes(u.protocol)) return null;
   const host = u.hostname.replace(/^www\./, '');
-  if (host === 'youtube.com' || host === 'm.youtube.com') {
-    const id = u.searchParams.get('v') || (u.pathname.startsWith('/embed/') ? u.pathname.split('/')[2] : null);
+  if (['youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(host)) {
+    const id = u.searchParams.get('v') || (/^\/(embed|shorts|live)\//.test(u.pathname) ? u.pathname.split('/')[2] : null);
     if (id && /^[\w-]{6,20}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}`;
   }
   if (host === 'youtu.be') { const id = u.pathname.slice(1); if (/^[\w-]{6,20}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}`; }
@@ -80,8 +81,8 @@ export function safeUrl(url) {
   try { const u = new URL(url); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; }
 }
 
-export function videoBlock(url, title = 'Video') {
+export function videoBlock(url, title = 'Video', { eager = false } = {}) {
   const src = videoEmbed(url);
   if (!src) return safeUrl(url) ? html`<p><a class="btn btn-outline" href="${safeUrl(url)}" target="_blank" rel="noopener">Guarda il video</a></p>` : raw('');
-  return html`<div class="video"><iframe src="${src}" title="${title}" loading="lazy" allow="fullscreen; picture-in-picture" allowfullscreen></iframe></div>`;
+  return html`<div class="video"><iframe src="${src}" title="${title}" loading="${eager ? 'eager' : 'lazy'}" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></div>`;
 }
