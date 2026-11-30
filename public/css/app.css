@@ -677,6 +677,8 @@ body:not(.admin) .lp-teacher { display: block; }
 /* ===== Apertura home: orizzontale da computer, verticale da telefono ===== */
 .home-poster-frame { position: relative; }
 .home-poster-frame picture, .home-poster-frame img { display: block; width: 100%; height: auto; }
+/* Rosa più delicato nella copertina, senza schiarire il fondo nero. */
+.home-poster-frame img { filter: saturate(.7) hue-rotate(8deg); }
 @media (max-width: 699px) {
   .home-hero { padding: 0 0 1.25rem; }
   .home-hero-grid { gap: 1rem; }
