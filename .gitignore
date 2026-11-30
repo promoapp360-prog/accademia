@@ -6,6 +6,7 @@ node_modules/
 .DS_Store
 coverage/
 tmp/
+generated-artifacts/
 *.sqlite
 *.db
 

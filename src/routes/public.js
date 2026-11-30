@@ -77,8 +77,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
           ${ctx.settings.home?.poster_file_id
     ? html`<img src="/file/${ctx.settings.home.poster_file_id}" alt="${ctx.settings.home.poster_alt || 'Mary Beauty Expert Academy'}" fetchpriority="high">`
     : html`<picture>
-            <source media="(max-width: 699px)" srcset="/static/img/home-academy-mobile-verticale-561.webp 561w, /static/img/home-academy-mobile-verticale.webp 1122w" sizes="(max-width: 699px) 100vw" width="1122" height="1402">
-            <img src="/static/img/home-academy-online.webp" alt="Mary Beauty Expert Academy: corsi di laminazione ciglia e sopracciglia con lezioni teoriche e pratiche." width="1448" height="1086" fetchpriority="high">
+            <source media="(max-width: 699px)" srcset="/static/img/home-academy-mobile-verticale-it-561.webp 561w, /static/img/home-academy-mobile-verticale-it.webp 1122w" sizes="(max-width: 699px) 100vw" width="1122" height="1402">
+            <img src="/static/img/home-academy-online-it.webp" alt="Mary Beauty Expert Academy: corsi di laminazione ciglia e sopracciglia con lezioni teoriche e pratiche." width="1448" height="1086" fetchpriority="high">
           </picture>`}
           ${ctx.settings.home?.poster_file_id ? '' : html`<a class="home-poster-link home-poster-courses" href="/corsi" aria-label="Scopri i corsi"></a>
           <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una consulenza gratuita con Mariangela"></a>`}
