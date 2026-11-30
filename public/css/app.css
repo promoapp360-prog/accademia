@@ -47,7 +47,7 @@ body:not(.admin) :is(.nav a, .nav-mobile a) { font-weight: 400; }
 .menu summary::-webkit-details-marker { display: none; }
 .nav-mobile { position: absolute; left: 0; right: 0; top: 68px; background: var(--black); display: flex; flex-direction: column; padding: .5rem 1rem 1rem; }
 .nav-mobile a { padding: .7rem 0; border-bottom: 1px solid #2a2a2a; }
-@media (min-width: 860px) { .nav { display: flex; } .site-header .menu { display: none; } }
+@media (min-width: 1060px) { .nav { display: flex; } .site-header .menu { display: none; } }
 
 /* Buttons */
 .btn { display: inline-block; background: var(--pink); color: var(--black); border: 2px solid var(--pink); border-radius: 999px; padding: .7rem 1.4rem; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; text-align: center; }

@@ -1,0 +1,174 @@
+.student-reviews {
+  --sr-ink: #292326;
+  --sr-muted: #665a60;
+  --sr-rose: #a04a60;
+  --sr-blush: #fbe9ed;
+  --sr-line: #e8d8dd;
+  color: var(--sr-ink);
+  padding: clamp(1.8rem, 4vw, 3.25rem) 1rem;
+  scroll-margin-top: 100px;
+}
+
+.student-reviews *,
+.student-reviews *::before,
+.student-reviews *::after { box-sizing: border-box; }
+
+.student-reviews__inner {
+  width: min(100%, 920px);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(170px, .7fr) minmax(0, 1.7fr);
+  align-items: center;
+  gap: clamp(1.25rem, 5vw, 4.5rem);
+}
+
+.student-reviews__header h2 {
+  color: var(--sr-ink);
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  font-weight: 600;
+  letter-spacing: -.025em;
+  line-height: 1;
+  margin: 0 0 .8rem;
+}
+
+.student-reviews__promise {
+  max-width: 13ch;
+  margin: 0;
+  color: var(--sr-rose);
+  font-size: .97rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.student-reviews__content {
+  min-width: 0;
+  padding: clamp(1.15rem, 3vw, 1.8rem) clamp(1.1rem, 3vw, 2rem);
+  background: rgba(255, 250, 250, .72);
+  border: 1px solid var(--sr-line);
+  border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(84, 48, 59, .055);
+}
+
+.student-reviews__slide[hidden],
+.student-reviews__controls[hidden] { display: none; }
+.student-reviews__slides { min-height: 11rem; }
+
+.student-reviews__rating {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 .7rem;
+  color: var(--sr-rose);
+}
+
+.student-reviews__star {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+}
+
+.student-reviews__star.is-filled { fill: currentColor; }
+
+.student-reviews__quote { margin: 0; }
+.student-reviews__quote p {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--sr-ink);
+  font-size: clamp(.97rem, 1.7vw, 1.08rem);
+  line-height: 1.68;
+  overflow-wrap: anywhere;
+}
+
+.student-reviews__author {
+  margin: .85rem 0 0;
+  color: var(--sr-muted);
+  font-size: .9rem;
+  font-weight: 500;
+}
+
+.student-reviews__controls {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  border-top: 1px solid var(--sr-line);
+  margin-top: 1.1rem;
+  padding-top: .85rem;
+}
+
+.student-reviews__button,
+.student-reviews__toggle {
+  min-height: 44px;
+  border: 1px solid var(--sr-line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sr-ink);
+  cursor: pointer;
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease;
+}
+
+.student-reviews__button {
+  display: grid;
+  width: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  padding: 0;
+}
+
+.student-reviews__button svg { width: 18px; height: 18px; }
+.student-reviews__button:hover,
+.student-reviews__toggle:hover {
+  background: var(--sr-blush);
+  border-color: #d9b9c3;
+  color: var(--sr-rose);
+}
+
+.student-reviews__position {
+  min-width: 3.5rem;
+  color: var(--sr-muted);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.student-reviews__toggle {
+  margin-left: auto;
+  padding: .35rem .7rem;
+  font-size: .82rem;
+}
+
+.student-reviews__button:focus-visible,
+.student-reviews__toggle:focus-visible {
+  outline: 2px solid var(--sr-rose);
+  outline-offset: 3px;
+}
+
+.student-reviews__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .student-reviews__inner { grid-template-columns: 1fr; gap: 1rem; }
+  .student-reviews__header h2 { margin-bottom: .45rem; }
+  .student-reviews__promise { max-width: none; }
+  .student-reviews__content { padding: 1rem; }
+  .student-reviews__slides { min-height: 14rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .student-reviews button { transition: none; }
+}
+
+@media (max-width: 350px) {
+  .student-reviews { padding-inline: .75rem; }
+  .student-reviews__controls { gap: .35rem; }
+  .student-reviews__toggle { padding-inline: .5rem; font-size: .76rem; }
+}

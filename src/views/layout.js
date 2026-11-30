@@ -50,6 +50,7 @@ export function layout(ctx, { title, description = '', body, noindex = false, ba
     <a href="/academy">L'Academy</a>
     <a href="/corsi">Corsi</a>
     <a href="/formazione">Formazione</a>
+    <a href="/#dicono-di-noi">Dicono di noi</a>
     <a href="/call">Call gratuita</a>
     <a href="/contatti">Contatti</a>
     ${user ? (user.role === 'admin' ? html`<a href="/admin">Gestionale</a>` : html`<a href="/area">Area allieve</a>`) : html`<a href="/accedi">Area allieve</a>`}`;
@@ -64,7 +65,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=39">
+<link rel="stylesheet" href="/static/css/app.css?v=40">
 ${stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
@@ -79,7 +80,7 @@ ${bare ? '' : minimal ? html`<header class="site-header site-header-minimal"><di
 <main id="main">${flashBlock(ctx.flash)}${body}</main>
 ${bare ? '' : siteFooter(ctx, site, wa, minimal)}
 ${consentBanner(ctx)}
-<script src="/static/js/site.js?v=2" defer></script>
+<script src="/static/js/site.js?v=3" defer></script>
 </body></html>`);
 }
 

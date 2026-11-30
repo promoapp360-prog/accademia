@@ -7,6 +7,7 @@ import { validateContactForm, recordPriceRequest, isPriceUnlocked, priceInfo, up
 import { availableSlots, bookSlot, SlotTakenError, romeToUtc, romeParts } from '../services/booking.js';
 import { renderLanding } from '../views/landing.js';
 import { renderLamiAdvance } from '../views/lami-advance.js';
+import { reviewCarousel } from '../views/review-carousel.js';
 import { sendTemplate, notifyAdmin, baseUrl, queueEmail } from '../services/email.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
@@ -63,10 +64,10 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   router.get('/', async (ctx) => {
     const a = ctx.settings.academy;
     const courses = (await publishedCourses(db)).filter((c) => c.featured);
-    const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC LIMIT 6`)).rows;
+    const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC, id DESC LIMIT 30`)).rows;
     // risultati: foto prima/dopo (autorizzate) dei corsi in evidenza
     const results = courses.flatMap((c) => (Array.isArray(c.before_after) ? c.before_after : [])).slice(0, 6);
-    ctx.html(layout(ctx, { overlayHeader: false, description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
+    ctx.html(layout(ctx, { overlayHeader: false, stylesheets: ['/static/css/review-carousel.css?v=1'], description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
       body: html`
       <section class="home-hero" aria-labelledby="home-title">
         <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy — Formazione professionale per Lash &amp; Brow Expert</h1>
@@ -98,7 +99,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       <section class="wrap block home-courses"><h2>Corsi in evidenza</h2>
         ${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">I corsi saranno pubblicati a breve.</p>`}
         <p class="center"><a class="btn btn-outline" href="/corsi">Tutti i corsi</a></p></section>
-      ${reviewsBlock(reviews) ? html`<div class="wrap">${reviewsBlock(reviews)}</div>` : ''}
+      ${reviewCarousel(reviews)}
       ${results.length ? html`<div class="wrap">${beforeAfter(results)}</div>` : ''}
       <section class="cta-band cta-beauty"><div class="wrap"><div class="cta-beauty-copy"><h2>Hai dubbi sul percorso giusto?</h2><p>Prenota la call gratuita, senza alcun obbligo di acquisto.</p><a class="btn btn-light" href="/call"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1z"/></svg>Prenota la call gratuita</a></div></div></section>` }));
   });
