@@ -688,9 +688,9 @@ body:not(.admin) .lp-teacher { display: block; }
     padding: 0;
     background: transparent;
   }
-  /* l'immagine non supera il 65% dello schermo e mantiene le proporzioni */
-  .home-poster-frame { width: min(100%, calc(65vh * 1122 / 1402)); width: min(100%, calc(65svh * 1122 / 1402)); margin: 0 auto; }
-  .home-hero .home-poster-art .home-poster-frame img { max-height: 65vh; max-height: 65svh; object-fit: contain; border-radius: 0; box-shadow: none; }
+  /* La locandina occupa il box disponibile senza alterarne le proporzioni. */
+  .home-poster-frame { width: 100%; max-width: none; margin: 0; }
+  .home-hero .home-poster-art .home-poster-frame img { width: 100%; height: auto; max-height: none; object-fit: initial; border-radius: 0; box-shadow: none; }
   .home-poster-courses { left: 10.25%; top: 90.3%; width: 36.19%; height: 6.56%; }
   .home-poster-call { left: 48.31%; top: 90.3%; width: 41.35%; height: 6.56%; }
 }
@@ -698,11 +698,6 @@ body:not(.admin) .lp-teacher { display: block; }
 /* Home: immagini e rispettivi box ridotti insieme, senza cambiare la forma. */
 .home-intro .teacher-article > img { width: 40%; }
 @media (min-width: 900px) { .home-intro .teacher-article > img { width: 36%; } }
-body:not(.admin) .home-courses .cards { grid-template-columns: minmax(0, 1fr); max-width: 320px; margin-inline: auto; }
-@media (min-width: 760px) {
-  body:not(.admin) .home-courses .cards { max-width: none; grid-template-columns: repeat(auto-fit, minmax(0, 240px)); justify-content: center; }
-  body:not(.admin) .home-courses .cards > .card-featured { grid-template-columns: minmax(0, 300px) 1fr; }
-}
 
 /* Nome dell'Academy accanto al logo nella barra nera (coordinato con il logo) */
 .site-header .brand { display: inline-flex; align-items: center; gap: .7rem; color: #fff; text-decoration: none; min-width: 0; }
@@ -778,3 +773,99 @@ body:not(.admin) .cards > .card-featured .card-actions { justify-content: flex-s
 .error-page { padding-top: clamp(2rem, 6vw, 3.5rem); }
 .profile-form summary { display: block; padding: .6rem 0; }
 .profile-opt { font-weight: 400; color: var(--muted); }
+
+/* Catalogo pubblico: griglia a piena larghezza e schede compatte complete. */
+body:not(.admin) .cards {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(.55rem, 1.5vw, .9rem);
+  align-items: stretch;
+}
+body:not(.admin) .cards > .card-featured {
+  grid-column: auto;
+  display: flex;
+  grid-template-columns: none;
+}
+body:not(.admin) .card-img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+body:not(.admin) .card-img-placeholder { aspect-ratio: 1; }
+body:not(.admin) .cards > .card-featured .card-img {
+  height: auto;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+}
+body:not(.admin) .card-body { padding: .7rem .75rem .8rem; }
+body:not(.admin) .card-body h3,
+body:not(.admin) .cards > .card-featured .card-body h3 {
+  font-size: clamp(1rem, 1.35vw, 1.25rem);
+  line-height: 1.15;
+  margin-bottom: .3rem;
+}
+body:not(.admin) .card-body > p,
+body:not(.admin) .cards > .card-featured .card-body > p {
+  font-size: .88rem;
+  line-height: 1.45;
+  margin: 0 0 .65rem;
+}
+body:not(.admin) .cards > .card-featured .card-body {
+  justify-content: flex-start;
+  padding: .7rem .75rem .8rem;
+}
+body:not(.admin) .card-body .btn-row {
+  margin: auto 0 0;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+body:not(.admin) .card-body .btn-row .btn {
+  flex: 1 1 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .45rem .55rem;
+  white-space: normal;
+  line-height: 1.25;
+}
+body:not(.admin) .card-actions,
+body:not(.admin) .cards > .card-featured .card-actions {
+  justify-content: flex-start;
+  gap: .35rem .55rem;
+  margin-top: auto;
+}
+body:not(.admin) .card-actions .btn,
+body:not(.admin) .card-actions .card-more {
+  min-height: 44px;
+}
+body:not(.admin) .card-actions .card-more {
+  display: inline-flex;
+  align-items: center;
+}
+@media (max-width: 359px) {
+  body:not(.admin) .cards { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 760px) {
+  body:not(.admin) .cards { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+}
+@media (min-width: 1000px) {
+  body:not(.admin) .cards { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+}
+@media (min-width: 1280px) {
+  body:not(.admin) .cards { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+}
+/* Un percorso in una categoria separata usa una riga compatta, non una colonna vuota. */
+body:not(.admin) .cards > .card:only-child {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+}
+body:not(.admin) .cards > .card:only-child .card-img {
+  height: 100%;
+  aspect-ratio: auto;
+}
+@media (min-width: 760px) {
+  body:not(.admin) .cards > .card:only-child { grid-template-columns: 200px minmax(0, 1fr); }
+}
