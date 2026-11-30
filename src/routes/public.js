@@ -206,10 +206,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         ${ctx.settings.academy?.teacher_bio ? html`<section class="block course-teacher"><h2>Con chi impari</h2>
           <div class="teacher-article"><img class="teacher-photo" src="${teacherPhoto(ctx.settings.academy)}" alt="${ctx.settings.academy.teacher_name || 'La docente'}" width="720" height="720" loading="lazy">
           ${paragraphs(String(ctx.settings.academy.teacher_bio).split(/\n{2,}/)[0])}<p><a href="/academy">Leggi la sua storia</a></p></div></section>` : ''}
-        ${[c.description, c.program, c.duration, c.objectives, c.audience, c.requirements, c.materials, c.certificate_info].some((x) => x && String(x).trim()) || reviews.length
-    ? html`<section class="block center"><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a></section>` : ''}
-      </div>
-      <div class="course-sticky"><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a></div>` }));
+      </div>` }));
   });
 
   // ---- Prezzi riservati ----
