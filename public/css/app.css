@@ -1,4 +1,17 @@
 /* Mary Beauty Expert Academy – stile mobile-first, nero e rosa del logo */
+/* Shared icon scale: inline 18px, navigation 20px, contacts 24px, features 32px. */
+:root { --icon-sm: 16px; --icon-inline: 18px; --icon-md: 20px; --icon-lg: 24px; --icon-xl: 32px; }
+.ui-icon { display: inline-block; width: var(--ui-icon-size, var(--icon-inline)); height: var(--ui-icon-size, var(--icon-inline)); flex: 0 0 auto; vertical-align: -.18em; color: inherit; pointer-events: none; }
+.ui-icon--16 { --ui-icon-size: var(--icon-sm); }
+.ui-icon--18 { --ui-icon-size: var(--icon-inline); }
+.ui-icon--20 { --ui-icon-size: var(--icon-md); }
+.ui-icon--24 { --ui-icon-size: var(--icon-lg); }
+.ui-icon--32 { --ui-icon-size: var(--icon-xl); }
+.ui-icon--36 { --ui-icon-size: 36px; }
+.ui-icon--40 { --ui-icon-size: 40px; }
+a:not(.f-round):not(.f-social-brand) > .ui-icon:first-child { margin-inline-end: .3em; }
+a:not(.f-round):not(.f-social-brand) > .ui-icon:last-child { margin-inline-start: .3em; }
+.is-copied::after { content: ""; display: inline-block; width: var(--icon-inline); height: var(--icon-inline); margin-inline-start: .3em; vertical-align: -.18em; background: currentColor; -webkit-mask: url('/static/icons/check.svg') center / contain no-repeat; mask: url('/static/icons/check.svg') center / contain no-repeat; }
 @font-face { font-family: 'Jost'; src: url('/static/fonts/Jost-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Jost'; src: url('/static/fonts/Jost-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'Jost'; src: url('/static/fonts/Jost-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
@@ -325,7 +338,7 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 
 .lp-benefits { list-style: none; padding: 0; display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .lp-benefits li { background: #fff; border: 1px solid #f0dde2; border-radius: 14px; padding: 1rem 1.1rem 1rem 2.9rem; position: relative; line-height: 1.55; }
-.lp-benefits li::before { content: ''; position: absolute; left: 1.05rem; top: 1.3rem; width: .9rem; height: .5rem; border-left: 2px solid var(--pink-dark); border-bottom: 2px solid var(--pink-dark); transform: rotate(-45deg); }
+.lp-benefits li::before { content: ''; position: absolute; left: 1.05rem; top: 1.2rem; width: var(--icon-inline); height: var(--icon-inline); background: var(--pink-dark); -webkit-mask: url('/static/icons/check.svg') center / contain no-repeat; mask: url('/static/icons/check.svg') center / contain no-repeat; }
 
 .lp-program, .lp-results { list-style: none; padding: 0; margin: 0; counter-reset: step; }
 .lp-program li { counter-increment: step; position: relative; padding: .2rem 0 1.1rem 3.4rem; border-left: 1px solid #ead3d9; margin-left: 1.1rem; }
@@ -333,7 +346,7 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
   display: grid; place-items: center; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1rem; }
 .lp-program li:last-child { border-left-color: transparent; }
 .lp-results li { padding: .55rem 0 .55rem 1.6rem; border-bottom: 1px solid #f0dde2; position: relative; }
-.lp-results li::before { content: '✦'; position: absolute; left: 0; color: var(--pink-dark); font-size: .8rem; top: .75rem; }
+.lp-results li::before { content: ''; position: absolute; left: 0; top: .75rem; width: var(--icon-inline); height: var(--icon-inline); background: var(--pink-dark); -webkit-mask: url('/static/icons/check.svg') center / contain no-repeat; mask: url('/static/icons/check.svg') center / contain no-repeat; }
 
 .lp-form { background: #fff; border-radius: 22px; padding: clamp(1.6rem, 5vw, 2.6rem) !important; margin-top: clamp(2.2rem, 6vw, 3.5rem); box-shadow: 0 24px 60px -30px #b0566c55; border: 1px solid #f3e1e6; }
 .lp-form .lp-h2::before { display: none; }
@@ -359,7 +372,7 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 .lp-faq .faq { border-bottom: 1px solid #ead3d9; padding: 1rem 0; }
 .lp-faq .faq summary { list-style: none; display: flex; justify-content: space-between; gap: 1rem; font-weight: 500; }
 .lp-faq .faq summary::-webkit-details-marker { display: none; }
-.lp-faq .faq summary::after { content: '+'; color: var(--pink-dark); font-size: 1.3rem; line-height: 1; transition: transform .2s; }
+.lp-faq .faq summary::after { content: ''; flex: 0 0 var(--icon-md); width: var(--icon-md); height: var(--icon-md); background: var(--pink-dark); -webkit-mask: url('/static/icons/plus.svg') center / contain no-repeat; mask: url('/static/icons/plus.svg') center / contain no-repeat; transition: transform .2s; }
 .lp-faq .faq[open] summary::after { transform: rotate(45deg); }
 
 .lp-final { margin-top: clamp(3rem, 8vw, 5rem); padding: clamp(3rem, 8vw, 4.5rem) 0; text-align: center; background: radial-gradient(ellipse at bottom, #2a1a1f 0%, #0d0d0d 70%); color: #e9dfe2; }
@@ -462,7 +475,6 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 .f-contacts { display: flex; gap: .6rem; flex-wrap: wrap; }
 .f-round { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--pink-soft); color: var(--ink); border: 1px solid #efc9d2; transition: background .15s; }
 .f-round:hover { background: var(--pink); }
-.f-icon { width: 22px; height: 22px; }
 .f-small { font-size: .9rem; color: var(--muted); margin: .7rem 0 0; }
 .f-small a, .f-links a, .f-news a { color: var(--ink); }
 .f-news { margin-top: 1.6rem; padding-top: .2rem; border-top: 1px solid #efc9d2; }
@@ -475,7 +487,7 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 .f-boxes { display: grid; gap: 0; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border-bottom: 1px solid #efc9d2; padding-bottom: 1.6rem; }
 .f-box { padding: .4rem 1.2rem 1rem; border-left: 1px solid #efc9d2; display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
 .f-box:first-child { border-left: 0; padding-left: 0; }
-.f-box > .f-icon { width: 40px; height: 40px; color: var(--pink-dark); }
+.f-box > .f-icon { color: var(--pink-dark); }
 .f-box .f-title { border-left: 0; padding-left: 0; margin: .5rem 0 .6rem; font-size: 1.2rem; }
 .f-social { display: flex; flex-wrap: wrap; gap: .4rem; }
 .f-social a { font-size: .85rem; padding: .3rem .75rem; border: 1px solid var(--ink); border-radius: 999px; color: var(--ink); text-decoration: none; }
@@ -488,8 +500,9 @@ code { background: #f1eaec; padding: 0 .3rem; border-radius: 4px; }
 .f-pay-logos li:nth-child(n+6) img { width: 78%; max-width: 58px; height: 27px; }
 .f-pay-logos .f-pay-klarna { background: #ffb3c7; }
 .f-pay-note { font-size: .72rem; line-height: 1.5; color: var(--muted); margin: .65rem 0 0; }
-.f-social .f-social-brand { display: inline-flex; align-items: center; gap: .45rem; font-size: .8rem; padding: .4rem .6rem; border: 1px solid #dfc3cc; border-radius: 999px; color: var(--ink); }
-.f-social-brand img { display: block; width: 18px; height: 18px; object-fit: contain; }
+.f-social .f-social-brand { display: inline-flex; min-height: 44px; align-items: center; gap: .45rem; font-size: .8rem; padding: .4rem .6rem; border: 1px solid #dfc3cc; border-radius: 999px; color: var(--ink); }
+.f-social-brand .brand-icon { display: block; }
+.call-month a[aria-label] { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
 .f-social-pending { cursor: default; }
 .f-social a.f-social-brand:hover { color: var(--ink); background: var(--pink-soft); }
 .footer-beauty-copy .btn { display: inline-flex; align-items: center; gap: .55rem; }
@@ -746,7 +759,7 @@ body:not(.admin) .cards > .card-featured .card-actions { justify-content: flex-s
 /* Footer: aree da toccare più comode, recesso con bordo */
 .f-links a { display: inline-block; padding: .45rem 0; }
 .f-links li { padding: 0; }
-.f-social a { min-height: 40px; display: inline-flex; align-items: center; padding: .4rem .9rem; }
+.f-social a { min-height: 44px; display: inline-flex; align-items: center; padding: .4rem .9rem; }
 .f-check input { width: 20px; height: 20px; }
 .f-legal-links a { padding: .35rem 0; }
 .f-withdraw { background: transparent; color: #fff !important; border: 1px solid var(--pink); padding: .45rem .9rem !important; }

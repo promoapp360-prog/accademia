@@ -1,3 +1,4 @@
+import { uiIcon } from '../../views/icons.js';
 import { HttpError } from '../../http/core.js';
 import { html, raw, euro, dateIt } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
@@ -184,7 +185,7 @@ export function registerStudentAdminRoutes(router, { db, config }) {
     const oneTime = ctx.cookies.mb_onetime;
     if (oneTime) ctx.setCookies.push(`mb_onetime=; Path=/admin/allieve/${id}; Max-Age=0; HttpOnly; SameSite=Lax`);
     ctx.html(adminLayout(ctx, { title: `${u.first_name} ${u.last_name}`, body: html`
-      <p><a href="/admin/allieve">← Tutte le allieve</a></p>
+      <p><a href="/admin/allieve">${uiIcon('arrow-left')} Tutte le allieve</a></p>
       ${oneTime && /^[\w-]{30,60}$/.test(oneTime) ? html`<div class="flash flash-ok"><strong>Link personale (mostrato una sola volta):</strong><br><input class="copy" readonly value="${baseUrl(ctx, config)}/reimposta/${oneTime}" aria-label="Link di attivazione"></div>` : ''}
       <p>${u.email} · ${u.phone || 'telefono non indicato'} · ${u.disabled ? 'account disattivato' : u.activated ? 'account attivo' : 'in attesa di attivazione'} ${contact ? html`· <a href="/admin/crm/${contact.id}">scheda CRM</a>` : ''}</p>
       <div class="btn-row">${postButton(ctx, `/admin/allieve/${id}/link`, u.activated ? 'Genera link per nuova password' : 'Genera nuovo link di attivazione')}

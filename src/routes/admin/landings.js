@@ -1,3 +1,4 @@
+import { uiIcon } from '../../views/icons.js';
 import { HttpError } from '../../http/core.js';
 import { html, raw, parseEuroToCents } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
@@ -84,7 +85,7 @@ export function registerLandingRoutes(router, { db, config }) {
       FROM contact_events e WHERE e.landing_id = $1 GROUP BY 1 ORDER BY 2 DESC`, [id, l.course_id])).rows;
     const camp = String(ctx.query.campagna || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 60);
     const link = `${base}/l/${l.slug}`;
-    ctx.html(adminLayout(ctx, { title: l.title, body: html`<p><a href="/admin/landing">← Pagine promozionali</a></p>
+    ctx.html(adminLayout(ctx, { title: l.title, body: html`<p><a href="/admin/landing">${uiIcon('arrow-left')} Pagine promozionali</a></p>
       ${(() => { const st = landingState(l); return html`<section class="lp-admin-status ${st.online ? 'is-on' : 'is-off'}">
         <div><p class="lp-admin-state">${onlineSwitch(ctx, l, `/admin/landing/${id}`)}</p>
           <p class="small">${st.online ? 'Chi apre il link vede la pagina promozionale.' : l.status === 'draft' ? 'Bozza: il link non è ancora attivo. Prepara la pagina, guarda l’anteprima e poi pubblicala.' : `Chi apre il link adesso: ${OFFLINE_MODES[k.offline_mode] ? OFFLINE_MODES[k.offline_mode].toLowerCase() : OFFLINE_MODES.messaggio.toLowerCase()}.`}</p></div>

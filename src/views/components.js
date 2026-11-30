@@ -1,3 +1,4 @@
+import { brandIcon } from './icons.js';
 import { html, raw, euro, dateIt } from './html.js';
 import { csrfField } from './layout.js';
 import { availableProviders } from '../services/payments.js';
@@ -87,7 +88,7 @@ export function nextSteps(ctx, course) {
       ${canBuy ? html`<a class="btn" href="/acquista/${course.slug}">Acquista ora</a>` : ''}
       ${canBuy ? '' : course.sales_open ? html`<form method="post" action="/corsi/${course.slug}/iscrizione">${csrfField(ctx)}<button class="btn">Richiedi l'iscrizione</button></form>` : html`<p class="small">Le iscrizioni a questo corso sono momentaneamente chiuse.</p>`}
       <a class="btn btn-outline" href="/call?corso=${course.id}">Prenota una consulenza gratuita</a>
-      ${waLink ? html`<a class="btn btn-outline" href="${waLink}" target="_blank" rel="noopener">Scrivi su WhatsApp</a>` : ''}
+      ${waLink ? html`<a class="btn btn-outline" href="${waLink}" target="_blank" rel="noopener">${brandIcon('whatsapp')}Scrivi su WhatsApp</a>` : ''}
     </div>
   </div>`;
 }

@@ -1,4 +1,5 @@
 import { html, raw, paragraphs, bulletList } from './html.js';
+import { uiIcon } from './icons.js';
 import { renderCourseHero } from './course-hero.js';
 import { faqBlock, imageGrid, beforeAfter, reviewsBlock, teacherPhoto } from './components.js';
 
@@ -55,7 +56,7 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
             ${bulletList(c.materials)}
           </div>
           ${c.certificate_info ? html`<div class="lami-certificates">
-            <svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M24 19V5H4v18h12M9 10h10M9 14h7"/><circle cx="23" cy="22" r="5"/><path d="m20 26-1 5 4-2 4 2-1-5"/></svg>
+            ${uiIcon('award', { size: 36 })}
             <h3>Attestati di partecipazione</h3>
             ${paragraphs(c.certificate_info)}
           </div>` : ''}

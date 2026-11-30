@@ -1,3 +1,4 @@
+import { uiIcon } from '../../views/icons.js';
 import { HttpError } from '../../http/core.js';
 import { html, raw, euro, dateIt, parseEuroToCents, videoEmbed, videoBlock } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
@@ -87,7 +88,7 @@ export function registerCourseRoutes(router, { db, config }) {
     const included = new Set((await db.query('SELECT course_id FROM bundle_items WHERE bundle_id = $1', [id])).rows.map((r) => r.course_id));
     const faq = [...(c.faq || []), {}, {}, {}];
     const reviews = (await db.query('SELECT * FROM reviews WHERE course_id = $1 ORDER BY created_at DESC', [id])).rows;
-    ctx.html(adminLayout(ctx, { title: c.title, body: html`<p><a href="/admin/corsi">← Corsi</a> · ${c.status === 'published' ? html`<a href="/corsi/${c.slug}" target="_blank">Vedi pagina pubblica ↗</a>` : 'non pubblicato'} · <a href="/admin/corsi/${id}/contenuti">Moduli e lezioni</a></p>
+    ctx.html(adminLayout(ctx, { title: c.title, body: html`<p><a href="/admin/corsi">${uiIcon('arrow-left')} Corsi</a> · ${c.status === 'published' ? html`<a href="/corsi/${c.slug}" target="_blank">Vedi pagina pubblica ${uiIcon('external-link', { size: 16 })}</a>` : 'non pubblicato'} · <a href="/admin/corsi/${id}/contenuti">Moduli e lezioni</a></p>
       <div class="btn-row">${postButton(ctx, `/admin/corsi/${id}/duplica`, 'Duplica corso')}${postButton(ctx, `/admin/corsi/${id}/elimina`, 'Elimina', { cls: 'btn btn-small btn-danger', confirm: 'Eliminare il corso? Operazione possibile solo se non ci sono ordini collegati. Accessi, moduli e lezioni del corso verranno eliminati.' })}</div>
       <form method="post" action="/admin/corsi/${id}" enctype="multipart/form-data" class="form">${csrfField(ctx)}
       <fieldset><legend>Pubblicazione</legend><div class="grid2">
@@ -216,7 +217,7 @@ export function registerCourseRoutes(router, { db, config }) {
     if (!c) throw new HttpError(404, 'Corso non trovato.');
     const mods = (await db.query('SELECT * FROM modules WHERE course_id = $1 ORDER BY position, id', [id])).rows;
     const lessons = (await db.query('SELECT l.* FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.course_id = $1 ORDER BY l.position, l.id', [id])).rows;
-    ctx.html(adminLayout(ctx, { title: `Contenuti – ${c.title}`, body: html`<p><a href="/admin/corsi/${id}">← Scheda corso</a></p>
+    ctx.html(adminLayout(ctx, { title: `Contenuti – ${c.title}`, body: html`<p><a href="/admin/corsi/${id}">${uiIcon('arrow-left')} Scheda corso</a></p>
       ${c.is_bundle ? html`<p class="help">Questo è un pacchetto: le allieve vedono i moduli e le lezioni dei singoli corsi inclusi. Inserisci i contenuti nei corsi singoli.</p>` : ''}
       <form method="post" action="/admin/corsi/${id}/moduli" class="form inline-form">${csrfField(ctx)}${input('title', 'Nuovo modulo', '', { required: true })}<button class="btn btn-small">Aggiungi modulo</button></form>
       ${mods.length ? '' : html`<p class="empty">Nessun modulo. Crea il primo modulo, poi aggiungi le lezioni.</p>`}
@@ -251,7 +252,7 @@ export function registerCourseRoutes(router, { db, config }) {
     if (!l) throw new HttpError(404, 'Lezione non trovata.');
     const mods = (await db.query('SELECT id, title FROM modules WHERE course_id = $1 ORDER BY position, id', [l.course_id])).rows;
     const files = (await db.query('SELECT lf.id, lf.title, f.name, f.size FROM lesson_files lf JOIN files f ON f.id = lf.file_id WHERE lf.lesson_id = $1 ORDER BY lf.position, lf.id', [id])).rows;
-    ctx.html(adminLayout(ctx, { title: `Lezione: ${l.title}`, body: html`<p><a href="/admin/corsi/${l.course_id}/contenuti">← Moduli e lezioni</a></p>
+    ctx.html(adminLayout(ctx, { title: `Lezione: ${l.title}`, body: html`<p><a href="/admin/corsi/${l.course_id}/contenuti">${uiIcon('arrow-left')} Moduli e lezioni</a></p>
       <form method="post" action="/admin/lezioni/${id}" enctype="multipart/form-data" class="form">${csrfField(ctx)}
         ${input('title', 'Titolo', l.title, { required: true })}<div class="grid2">${select('module_id', 'Modulo', mods.map((m) => [m.id, m.title]), l.module_id)}${input('position', 'Ordine', l.position, { type: 'number' })}</div>
         ${input('video_url', 'Video (link YouTube non in elenco o Vimeo)', l.video_url, { type: 'url', help: 'Il video resta ospitato sulla piattaforma video: proteggilo con le impostazioni di privacy della piattaforma (es. dominio consentito su Vimeo).' })}

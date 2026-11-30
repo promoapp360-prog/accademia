@@ -1,4 +1,5 @@
 import { HttpError } from '../http/core.js';
+import { uiIcon, brandIcon } from '../views/icons.js';
 import { html, raw, paragraphs, bulletList, videoBlock, dateIt, esc } from '../views/html.js';
 import { layout, csrfField } from '../views/layout.js';
 import { field, contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, beforeAfter, reviewsBlock, teacherPhoto } from '../views/components.js';
@@ -68,7 +69,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC, id DESC LIMIT 30`)).rows;
     // risultati: foto prima/dopo (autorizzate) dei corsi in evidenza
     const results = courses.flatMap((c) => (Array.isArray(c.before_after) ? c.before_after : [])).slice(0, 6);
-    ctx.html(layout(ctx, { overlayHeader: false, stylesheets: ['/static/css/review-carousel.css?v=1'], description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Corsi di laminazione ciglia, sopracciglia e tinta grafica, dalle basi alle tecniche avanzate.',
+    ctx.html(layout(ctx, { overlayHeader: false, stylesheets: ['/static/css/review-carousel.css?v=2'], description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Corsi di laminazione ciglia, sopracciglia e tinta grafica, dalle basi alle tecniche avanzate.',
       body: html`
       <section class="home-hero" aria-labelledby="home-title">
         <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy: formazione in laminazione ciglia e sopracciglia</h1>
@@ -102,7 +103,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         <p class="center"><a class="btn btn-outline" href="/corsi">Tutti i corsi</a></p></section>
       ${reviewCarousel(reviews)}
       ${results.length ? html`<div class="wrap">${beforeAfter(results)}</div>` : ''}
-      <section class="cta-band cta-beauty"><div class="wrap"><div class="cta-beauty-copy"><h2>Da quale corso iniziare?</h2><p>Parla con Mariangela della tua esperienza e del corso che vuoi seguire. La consulenza è gratuita e non richiede un acquisto.</p><a class="btn btn-light" href="/call"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1z"/></svg>Prenota una consulenza</a></div></div></section>` }));
+      <section class="cta-band cta-beauty"><div class="wrap"><div class="cta-beauty-copy"><h2>Da quale corso iniziare?</h2><p>Parla con Mariangela della tua esperienza e del corso che vuoi seguire. La consulenza è gratuita e non richiede un acquisto.</p><a class="btn btn-light" href="/call">${uiIcon('phone')}Prenota una consulenza</a></div></div></section>` }));
   });
 
   router.get('/academy', async (ctx) => {
@@ -224,10 +225,10 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         if (lp.promo_price_cents !== null && (!lp.promo_ends_at || new Date(lp.promo_ends_at) > new Date())) promo = lp.promo_price_cents;
       }
       if (ctx.cookies.mb_ev === 'lead') { (ctx.trackEvents ||= []).push({ type: 'lead' }); ctx.clearCookie('mb_ev'); }
-      body = html`<section class="wrap narrow block"><p><a href="${back}">← Torna alla presentazione</a></p>
+      body = html`<section class="wrap narrow block"><p><a href="${back}">${uiIcon('arrow-left')} Torna alla presentazione</a></p>
         <h1>${c.title}</h1>${priceBox(priceInfo(p), { promo })}${nextSteps(ctx, c)}${await profileForm(ctx, c, landing)}</section>`;
     } else {
-      body = html`<section class="wrap narrow block"><p><a href="${back}">← Torna alla presentazione</a></p>
+      body = html`<section class="wrap narrow block"><p><a href="${back}">${uiIcon('arrow-left')} Torna alla presentazione</a></p>
         <h1>Accedi al prezzo riservato</h1><p class="lead">${c.title}</p>
         <p>Compila il modulo con nome e recapiti per visualizzare il prezzo in questa pagina. Non è necessario prenotare una consulenza e l’invio non comporta alcun obbligo di acquisto.</p>
         ${errorSummary(errors)}
@@ -495,9 +496,9 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         <div class="call-pick">
           <div class="call-month">
             <div class="cal-nav">
-              ${monthParam > firstMonth ? html`<a href="${callQuery(ctx, values, { mese: shiftMonth(-1) })}" aria-label="Mese precedente">‹</a>` : html`<span aria-hidden="true"></span>`}
+              ${monthParam > firstMonth ? html`<a href="${callQuery(ctx, values, { mese: shiftMonth(-1) })}" aria-label="Mese precedente">${uiIcon('chevron-left', { size: 20 })}</a>` : html`<span aria-hidden="true"></span>`}
               <h2>${cap(MONTHS[mm - 1])} ${yy}</h2>
-              ${monthParam < lastMonth ? html`<a href="${callQuery(ctx, values, { mese: shiftMonth(1) })}" aria-label="Mese successivo">›</a>` : html`<span aria-hidden="true"></span>`}
+              ${monthParam < lastMonth ? html`<a href="${callQuery(ctx, values, { mese: shiftMonth(1) })}" aria-label="Mese successivo">${uiIcon('chevron-right', { size: 20 })}</a>` : html`<span aria-hidden="true"></span>`}
             </div>
             ${monthGrid(yy, mm, avail, day, dayLink)}
           </div>
@@ -645,7 +646,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const courses = await publishedCourses(db);
     ctx.html(layout(ctx, { title: 'Contatti', body: html`<section class="wrap narrow block"><h1>Contatti</h1>
       <ul class="list plain">${a.email ? html`<li>Email: <a href="mailto:${a.email}">${a.email}</a></li>` : ''}${a.phone ? html`<li>Telefono: <a href="tel:${a.phone}">${a.phone}</a></li>` : ''}
-      ${wa ? html`<li><a href="https://wa.me/${wa}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></li>` : ''}</ul>
+      ${wa ? html`<li><a href="https://wa.me/${wa}" target="_blank" rel="noopener">${brandIcon('whatsapp')}Scrivici su WhatsApp</a></li>` : ''}</ul>
       <p><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></p>
       <h2>Richiedi informazioni</h2>${errorSummary(errors)}
       <form method="post" action="/contatti" class="form" novalidate>${contactFields(ctx, { values, errors, courses })}<button class="btn">Invia la richiesta</button></form></section>` }), Object.keys(errors).length ? 422 : 200);

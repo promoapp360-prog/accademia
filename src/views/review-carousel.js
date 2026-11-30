@@ -1,7 +1,8 @@
 import { esc, raw } from './html.js';
+import { uiIcon } from './icons.js';
 
-const starIcon = (filled) => `<svg class="student-reviews__star${filled ? ' is-filled' : ''}" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m10 1.7 2.5 5.1 5.6.8-4.1 4 .97 5.6L10 14.55l-4.97 2.66L6 11.6l-4.1-4 5.6-.8L10 1.7Z"/></svg>`;
-const arrowIcon = (direction) => `<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="${direction === 'next' ? 'M3.5 10h12m-5-5 5 5-5 5' : 'M16.5 10h-12m5 5-5-5 5-5'}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>`;
+const starIcon = (filled) => uiIcon('star', { size: 18, filled, className: `student-reviews__star${filled ? ' is-filled' : ''}` });
+const arrowIcon = (direction) => uiIcon(direction === 'next' ? 'arrow-right' : 'arrow-left');
 
 function reviewMarkup(review, index) {
   const body = String(review?.body ?? '');

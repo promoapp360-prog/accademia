@@ -1,3 +1,4 @@
+import { uiIcon } from '../../views/icons.js';
 import { HttpError } from '../../http/core.js';
 import { html, raw, euro, dateIt, parseEuroToCents } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
@@ -129,7 +130,7 @@ export function registerCrmRoutes(router, { db }) {
     const dups = (await db.query(`SELECT id, first_name, last_name, email, phone FROM contacts WHERE id <> $1 AND ((email <> '' AND lower(email) = lower($2)) OR (phone_norm <> '' AND phone_norm = $3))`, [id, c.email, c.phone_norm])).rows;
     const user = c.user_id ? (await db.query('SELECT id, email FROM users WHERE id = $1', [c.user_id])).rows[0] : null;
     ctx.html(adminLayout(ctx, { title: `${c.first_name} ${c.last_name}`, body: html`
-      <p><a href="/admin/crm">← Tutti i contatti</a></p>
+      <p><a href="/admin/crm">${uiIcon('arrow-left')} Tutti i contatti</a></p>
       ${dups.length ? html`<div class="flash flash-err">Possibili duplicati: ${dups.map((d) => html`<a href="/admin/crm/${d.id}">${d.first_name} ${d.last_name} (${d.email || d.phone})</a> ${postButton(ctx, `/admin/crm/${id}/unisci`, 'Unisci in questa scheda', { hidden: { other: d.id }, confirm: 'Unire il contatto selezionato in questa scheda? Lo storico verrà spostato qui.' })} `)}</div>` : ''}
       <div class="cols">
         <div>${contactForm(ctx, c, statuses, `/admin/crm/${id}`)}

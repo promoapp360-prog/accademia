@@ -1,3 +1,4 @@
+import { uiIcon } from '../views/icons.js';
 // Acquisto online: /acquista/:slug (dopo lo sblocco del prezzo) e /paga/:token (pagamento di un ordine).
 import { HttpError, randomToken } from '../http/core.js';
 import { html, raw, euro } from '../views/html.js';
@@ -33,7 +34,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     const price = priceOf(c);
     if (price === null || price === undefined) throw new HttpError(404, 'Il prezzo di questo corso non è ancora definito.');
     const sim = providers(ctx).includes('simulazione');
-    page(ctx, `Completa l’acquisto – ${c.title}`, html`<p><a href="/corsi/${c.slug}/prezzo">← Torna al prezzo</a></p><h1>Completa l’acquisto</h1><p class="lead">${c.title}</p>
+    page(ctx, `Completa l’acquisto – ${c.title}`, html`<p><a href="/corsi/${c.slug}/prezzo">${uiIcon('arrow-left')} Torna al prezzo</a></p><h1>Completa l’acquisto</h1><p class="lead">${c.title}</p>
       ${sim ? html`<div class="flash flash-err">Modalità di prova attiva: puoi usare la simulazione, nessun addebito reale.</div>` : ''}
       <div class="price-box"><p class="price-label">Totale</p><p class="price"><strong>${euro(price)}</strong></p>${c.price_note ? html`<p class="small">${c.price_note}</p>` : ''}</div>
       <form method="post" action="/acquista/${c.slug}" class="form">${csrfField(ctx)}

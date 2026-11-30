@@ -12,7 +12,7 @@ document.addEventListener('click', (e) => {
   const field = document.getElementById(btn.getAttribute('data-copy'));
   if (!field) return;
   field.select();
-  const done = () => { const t = btn.textContent; btn.textContent = 'Copiato ✓'; setTimeout(() => { btn.textContent = t; }, 1500); };
+  const done = () => { const t = btn.textContent; btn.textContent = 'Copiato'; btn.classList.add('is-copied'); setTimeout(() => { btn.textContent = t; btn.classList.remove('is-copied'); }, 1500); };
   if (navigator.clipboard) navigator.clipboard.writeText(field.value).then(done, () => { document.execCommand('copy'); done(); });
   else { document.execCommand('copy'); done(); }
 });

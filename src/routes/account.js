@@ -1,3 +1,4 @@
+import { uiIcon } from '../views/icons.js';
 import { HttpError, randomToken, sha256 } from '../http/core.js';
 import { html } from '../views/html.js';
 import { layout, csrfField } from '../views/layout.js';
@@ -187,7 +188,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
   });
   function profilePage(ctx, errors = {}) {
     const u = ctx.user;
-    ctx.html(layout(ctx, { title: 'Il mio profilo', noindex: true, body: html`<section class="wrap narrow block"><p><a href="${u.role === 'admin' ? '/admin' : '/area'}">← Torna indietro</a></p><h1>Il mio profilo</h1>
+    ctx.html(layout(ctx, { title: 'Il mio profilo', noindex: true, body: html`<section class="wrap narrow block"><p><a href="${u.role === 'admin' ? '/admin' : '/area'}">${uiIcon('arrow-left')} Torna indietro</a></p><h1>Il mio profilo</h1>
       ${errorSummary(errors)}
       <form method="post" action="/area/profilo" class="form">
         <div class="grid2">${field('first_name', 'Nome', { value: u.first_name, error: errors.first_name, required: true })}

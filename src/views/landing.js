@@ -1,6 +1,7 @@
 // Rendering delle landing page dai tre modelli predefiniti. Le sezioni vuote non vengono mostrate.
 // Nessun prezzo viene mai letto qui: il prezzo si vede solo su /l/:slug/prezzo dopo lo sblocco.
 import { html, raw, paragraphs, videoBlock, dateIt } from './html.js';
+import { brandIcon } from './icons.js';
 import { layout } from './layout.js';
 import { imageGrid, beforeAfter, contactFields, teacherPhoto } from './components.js';
 import { LANDING_ACCENTS, LANDING_HEROES, sectionOrder, sectionVisible } from '../services/landings.js';
@@ -47,7 +48,7 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
     ${course ? html`<a class="btn" href="${priceHref}">${ctaLabel}</a>` : ''}
     ${!course && k.show_form ? html`<a class="btn" href="#modulo">${k.cta_label && k.cta_label !== 'Scopri il prezzo' ? k.cta_label : 'Richiedi informazioni'}</a>` : ''}
     ${k.show_call !== false ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('call')}">${k.call_label || 'Prenota una consulenza gratuita'}</a>` : ''}
-    ${k.show_whatsapp && wa ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('whatsapp')}" target="_blank" rel="noopener">${k.whatsapp_label || 'Scrivici su WhatsApp'}</a>` : ''}
+    ${k.show_whatsapp && wa ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('whatsapp')}" target="_blank" rel="noopener">${brandIcon('whatsapp')}${k.whatsapp_label || 'Scrivici su WhatsApp'}</a>` : ''}
   </div>`;
   const sec = (title, content, cls = '') => (content && String(content).trim() ? html`<section class="lp-section ${cls}"><h2 class="lp-h2">${title}</h2>${content}</section>` : '');
   const list = (text, cls) => {

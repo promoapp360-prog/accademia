@@ -1,3 +1,4 @@
+import { uiIcon } from '../../views/icons.js';
 import { HttpError } from '../../http/core.js';
 import { html, raw, euro, dateIt, parseEuroToCents } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
@@ -152,7 +153,7 @@ export function registerSalesRoutes(router, { db, config }) {
     if (!o) throw new HttpError(404, 'Ordine non trovato.');
     const pays = (await db.query('SELECT * FROM payments WHERE order_id = $1 ORDER BY recorded_at', [id])).rows;
     const received = pays.reduce((s, p) => s + (p.kind === 'payment' ? p.amount_cents : -p.amount_cents), 0);
-    ctx.html(adminLayout(ctx, { title: `Ordine #${o.id}`, body: html`<p><a href="/admin/vendite">← Vendite</a></p>
+    ctx.html(adminLayout(ctx, { title: `Ordine #${o.id}`, body: html`<p><a href="/admin/vendite">${uiIcon('arrow-left')} Vendite</a></p>
       <dl class="dl"><dt>Corso</dt><dd>${o.title}</dd><dt>Cliente</dt><dd>${o.contact_id ? html`<a href="/admin/crm/${o.contact_id}">${o.first_name} ${o.last_name}</a>` : '—'}</dd>
       <dt>Account allieva</dt><dd>${o.user_id ? html`<a href="/admin/allieve/${o.user_id}">${o.user_email}</a>` : 'non collegato (crealo dalla scheda CRM)'}</dd>
       <dt>Listino</dt><dd>${o.list_price_cents !== null ? euro(o.list_price_cents) : '—'}</dd><dt>Concordato</dt><dd>${euro(o.agreed_price_cents)}${o.discount_note ? ` (${o.discount_note})` : ''}</dd>
@@ -264,7 +265,7 @@ export function registerSalesRoutes(router, { db, config }) {
         ${postButton(ctx, '/admin/call/apertura', b.enabled ? 'Chiudi le prenotazioni' : 'Apri le prenotazioni', { cls: b.enabled ? 'btn btn-small btn-outline' : 'btn btn-small', hidden: back })}
       </div>
       ${!rulesCount ? html`<p class="flash flash-err">Non hai ancora orari settimanali. Aggiungili da <a href="/admin/call#orari">Orari e impostazioni</a> oppure apri orari per singole giornate qui sotto.</p>` : ''}
-      <div class="btn-row"><a class="btn btn-small btn-outline" href="?da=${isoShift(-7)}">‹ Settimana precedente</a><a class="btn btn-small btn-outline" href="?">Questa settimana</a><a class="btn btn-small btn-outline" href="?da=${isoShift(7)}">Settimana successiva ›</a>
+      <div class="btn-row"><a class="btn btn-small btn-outline" href="?da=${isoShift(-7)}">${uiIcon('chevron-left')} Settimana precedente</a><a class="btn btn-small btn-outline" href="?">Questa settimana</a><a class="btn btn-small btn-outline" href="?da=${isoShift(7)}">Settimana successiva ${uiIcon('chevron-right')}</a>
         <a class="btn btn-small" href="/admin/call/nuova">Fissa una consulenza</a><a class="btn btn-small btn-outline" href="/admin/call">Elenco, orari e impostazioni</a></div>
       <div class="admin-week">${days.map((p, i) => {
     const sc = schedules[i];
@@ -342,7 +343,7 @@ export function registerSalesRoutes(router, { db, config }) {
     const contacts = cid ? (await db.query('SELECT id, first_name, last_name, email FROM contacts WHERE id = $1', [cid])).rows : (await db.query('SELECT id, first_name, last_name, email FROM contacts ORDER BY created_at DESC LIMIT 500')).rows;
     const courses = (await db.query('SELECT id, title FROM courses ORDER BY position')).rows;
     const b = ctx.settings.booking;
-    ctx.html(adminLayout(ctx, { title: 'Fissa una consulenza', body: html`<p><a href="/admin/call/calendario">← Calendario</a></p>
+    ctx.html(adminLayout(ctx, { title: 'Fissa una consulenza', body: html`<p><a href="/admin/call/calendario">${uiIcon('arrow-left')} Calendario</a></p>
       ${contacts.length ? html`<form method="post" action="/admin/call/nuova" class="form">${csrfField(ctx)}
         ${select('contact_id', 'Contatto', contacts.map((c) => [c.id, `${c.first_name} ${c.last_name}${c.email ? ` (${c.email})` : ''}`]), cid)}
         ${select('course_id', 'Corso di interesse', [['', '—'], ...courses.map((c) => [c.id, c.title])], '')}
@@ -433,7 +434,7 @@ export function registerSalesRoutes(router, { db, config }) {
     const id = idParam(ctx);
     const r = (await db.query(`SELECT b.*, c.first_name, c.last_name, c.phone, c.email FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.id = $1`, [id])).rows[0];
     if (!r) throw new HttpError(404, 'Consulenza non trovata.');
-    ctx.html(adminLayout(ctx, { title: `Consulenza del ${dateIt(r.starts_at, true)}`, body: html`<p><a href="/admin/call">← Consulenze</a></p>
+    ctx.html(adminLayout(ctx, { title: `Consulenza del ${dateIt(r.starts_at, true)}`, body: html`<p><a href="/admin/call">${uiIcon('arrow-left')} Consulenze</a></p>
       <p>${r.contact_id ? html`<a href="/admin/crm/${r.contact_id}">${r.first_name} ${r.last_name}</a> · ${r.phone} · ${r.email}` : 'Contatto eliminato'}</p>
       <form method="post" action="/admin/call/${id}" class="form">${csrfField(ctx)}
         ${select('status', 'Stato', Object.entries(BOOKING_STATUS), r.status)}

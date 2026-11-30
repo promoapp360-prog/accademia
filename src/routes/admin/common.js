@@ -1,3 +1,4 @@
+import { uiIcon } from '../../views/icons.js';
 import { HttpError } from '../../http/core.js';
 import { html, raw, centsToInput } from '../../views/html.js';
 import { csrfField } from '../../views/layout.js';
@@ -80,7 +81,7 @@ export function pager(ctx, total, perPage) {
   const pages = Math.max(1, Math.ceil(total / perPage));
   const q = new URLSearchParams(ctx.query);
   const link = (n) => { q.set('p', n); return `?${q}`; };
-  const nav = pages > 1 ? html`<nav class="pager">${page > 1 ? html`<a href="${link(page - 1)}">← Precedenti</a>` : ''}<span>Pagina ${page} di ${pages}</span>${page < pages ? html`<a href="${link(page + 1)}">Successivi →</a>` : ''}</nav>` : '';
+  const nav = pages > 1 ? html`<nav class="pager">${page > 1 ? html`<a href="${link(page - 1)}">${uiIcon('arrow-left')} Precedenti</a>` : ''}<span>Pagina ${page} di ${pages}</span>${page < pages ? html`<a href="${link(page + 1)}">Successivi ${uiIcon('arrow-right')}</a>` : ''}</nav>` : '';
   return { offset: (page - 1) * perPage, nav };
 }
 

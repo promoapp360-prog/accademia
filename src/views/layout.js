@@ -1,4 +1,5 @@
 import { html, raw, esc } from './html.js';
+import { uiIcon, brandIcon } from './icons.js';
 
 function flashBlock(flash) {
   if (!flash) return '';
@@ -65,7 +66,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=42">
+<link rel="stylesheet" href="/static/css/app.css?v=43">
 ${stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
@@ -84,17 +85,7 @@ ${consentBanner(ctx)}
 </body></html>`);
 }
 
-// Icone generiche; i loghi dei marchi sono asset locali separati.
-const ICON = {
-  phone: '<path d="M6.6 3h2.6l1.3 4.2-1.9 1.3a12 12 0 0 0 6.9 6.9l1.3-1.9 4.2 1.3v2.6a2 2 0 0 1-2.2 2A17.5 17.5 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z"/>',
-  chat: '<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
-  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
-  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>',
-  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
-  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
-};
-const icon = (k) => raw(`<svg class="f-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`);
+const icon = (name, size = 24) => uiIcon(name, { size, className: 'f-icon' });
 
 function siteFooter(ctx, site, wa, minimal = false) {
   const a = ctx.settings.academy || {};
@@ -105,8 +96,8 @@ function siteFooter(ctx, site, wa, minimal = false) {
     ['PayPal', 'payment-paypal.svg'], ['Klarna', 'brand-klarna.svg'],
     ['Apple Pay', 'brand-applepay.svg'], ['Google Pay', 'brand-googlepay.svg'],
   ];
-  const socialBadge = (name, url, image) => {
-    const content = html`<img src="/static/img/${image}" alt="" width="20" height="20"><span>${name}</span>`;
+  const socialBadge = (name, url, brand) => {
+    const content = html`${brandIcon(brand)}<span>${name}</span>`;
     return url ? html`<a class="f-social-brand" href="${url}" target="_blank" rel="noopener">${content}</a>` : html`<span class="f-social-brand f-social-pending" aria-label="${name}: collegamento non ancora disponibile">${content}</span>`;
   };
   const tracking = Boolean(ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id);
@@ -126,7 +117,7 @@ function siteFooter(ctx, site, wa, minimal = false) {
   ${invite ? html`<div class="site-footer site-footer-beauty"><div class="wrap"><div class="footer-beauty-copy">
     <p class="f-invite">Quale corso è adatto alla tua esperienza?</p>
     <p>Parlane con Mariangela in una consulenza gratuita, senza obbligo di acquisto.</p>
-    <p><a class="btn" href="/call">${icon('phone')}Prenota una consulenza</a></p>
+    <p><a class="btn" href="/call">${icon('phone', 18)}Prenota una consulenza</a></p>
   </div></div></div>` : ''}
   <div class="f-main"><div class="wrap f-grid">
     <div class="f-brand">
@@ -134,9 +125,9 @@ function siteFooter(ctx, site, wa, minimal = false) {
       <h2 class="f-title">Contattaci</h2>
       <div class="f-contacts">
         ${a.phone ? html`<a class="f-round" href="tel:${a.phone.replace(/\s/g, '')}" aria-label="Chiama ${a.phone}">${icon('phone')}</a>` : ''}
-        ${wa ? html`<a class="f-round" href="https://wa.me/${wa}" target="_blank" rel="noopener" aria-label="Scrivici su WhatsApp">${icon('chat')}</a>` : ''}
+        ${wa ? html`<a class="f-round" href="https://wa.me/${wa}" target="_blank" rel="noopener" aria-label="Scrivici su WhatsApp">${brandIcon('whatsapp', { size: 24 })}</a>` : ''}
         ${a.email ? html`<a class="f-round" href="mailto:${a.email}" aria-label="Scrivi a ${a.email}">${icon('mail')}</a>` : ''}
-        <a class="f-round" href="/call" aria-label="Prenota una consulenza gratuita">${icon('calendar')}</a>
+        <a class="f-round" href="/call" aria-label="Prenota una consulenza gratuita">${icon('calendar-days')}</a>
       </div>
       ${a.phone || a.email ? html`<p class="f-small">${a.phone ? html`<a href="tel:${a.phone.replace(/\s/g, '')}">${a.phone}</a>` : ''}${a.phone && a.email ? html`<br>` : ''}${a.email ? html`<a href="mailto:${a.email}">${a.email}</a>` : ''}</p>` : ''}
       <form class="f-news" method="post" action="/newsletter">
@@ -151,16 +142,16 @@ function siteFooter(ctx, site, wa, minimal = false) {
     </div>
     <div class="f-right">
       <div class="f-boxes">
-        <div class="f-box">${icon('phone')}<h2 class="f-title">Consulenza gratuita</h2><a class="btn btn-outline btn-small" href="/call">Prenota una consulenza</a></div>
-        <div class="f-box">${icon('book')}<h2 class="f-title">Come funziona</h2><a class="btn btn-outline btn-small" href="/formazione">Come seguire i corsi</a></div>
-        <div class="f-box">${icon('heart')}<h2 class="f-title">Seguici sui social</h2>
+        <div class="f-box">${icon('phone', 32)}<h2 class="f-title">Consulenza gratuita</h2><a class="btn btn-outline btn-small" href="/call">Prenota una consulenza</a></div>
+        <div class="f-box">${icon('book-open', 32)}<h2 class="f-title">Come funziona</h2><a class="btn btn-outline btn-small" href="/formazione">Come seguire i corsi</a></div>
+        <div class="f-box">${icon('heart', 32)}<h2 class="f-title">Seguici sui social</h2>
           <div class="f-social">
-            ${socialBadge('Facebook', a.facebook, 'brand-facebook.svg')}
-            ${socialBadge('Instagram', a.instagram, 'brand-instagram.svg')}
-            ${a.tiktok ? html`<a href="${a.tiktok}" target="_blank" rel="noopener">TikTok</a>` : ''}
-            ${wa ? html`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+            ${socialBadge('Facebook', a.facebook, 'facebook')}
+            ${socialBadge('Instagram', a.instagram, 'instagram')}
+            ${a.tiktok ? socialBadge('TikTok', a.tiktok, 'tiktok') : ''}
+            ${wa ? socialBadge('WhatsApp', `https://wa.me/${wa}`, 'whatsapp') : ''}
           </div>${!a.facebook || !a.instagram ? html`<p class="f-small">Collegamenti non ancora disponibili</p>` : ''}</div>
-        <div class="f-box">${icon('card')}<h2 class="f-title">Metodi di pagamento</h2>
+        <div class="f-box">${icon('credit-card', 32)}<h2 class="f-title">Metodi di pagamento</h2>
           <ul class="f-pay f-pay-logos" aria-label="Circuiti e servizi di pagamento">
             ${paymentBadges.map(([name, image]) => html`<li class="${name === 'Klarna' ? 'f-pay-klarna' : ''}"><img src="/static/img/${image}" alt="${name}" title="${name}" width="64" height="40"></li>`)}
           </ul><p class="f-pay-note">I metodi disponibili saranno confermati al momento dell’iscrizione.</p></div>
@@ -196,14 +187,14 @@ export function adminLayout(ctx, { title, body }) {
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=39">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=43">
 </head><body class="admin">
 <header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo" width="40" height="40"> Gestionale</a>
 <details class="menu"><summary>Menu</summary><nav class="admin-nav-mobile">${nav}</nav></details>
 <form method="post" action="/esci"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-small btn-outline">Esci</button></form></header>
-<div class="admin-shell"><nav class="admin-nav" aria-label="Gestionale">${nav}<a href="/" target="_blank">Vedi sito ↗</a></nav>
+<div class="admin-shell"><nav class="admin-nav" aria-label="Gestionale">${nav}<a href="/" target="_blank">Vedi sito ${uiIcon('external-link', { size: 16 })}</a></nav>
 <main id="main" class="admin-main">${flashBlock(ctx.flash)}<h1>${title}</h1>${body}</main></div>
-<script src="/static/js/admin.js" defer></script>
+<script src="/static/js/admin.js?v=2" defer></script>
 </body></html>`);
 }
 
