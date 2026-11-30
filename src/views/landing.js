@@ -17,7 +17,7 @@ export const LANDING_HEADINGS = {
   description_title: 'Il percorso',
   benefits_title: 'Cosa imparerai',
   program_title: 'Il programma',
-  results_title: 'I risultati che potrai ottenere',
+  results_title: 'Le competenze che acquisirai',
   teacher_title: 'La docente',
   videos_title: 'Guarda come lavoriamo',
   gallery_title: 'Dal nostro laboratorio',
@@ -25,12 +25,12 @@ export const LANDING_HEADINGS = {
   ba_title: 'Prima e dopo',
   faq_title: 'Domande frequenti',
   courses_title: 'I percorsi formativi',
-  form_title: 'Scopri la quota riservata',
-  form_text: 'Le condizioni economiche sono riservate. Lascia i tuoi recapiti: la quota ti verrà mostrata subito dopo l\'invio, senza alcun impegno.',
+  form_title: 'Accedi al prezzo riservato',
+  form_text: 'Compila il modulo per visualizzare il prezzo del corso. L’invio non comporta alcun obbligo di acquisto.',
   info_title: 'Richiedi informazioni',
-  info_text: 'Scrivici le tue domande: ti ricontatteremo personalmente per darti tutte le indicazioni.',
-  final_title: 'Il tuo prossimo passo',
-  final_text: 'Hai ancora qualche dubbio? Prenota una call conoscitiva gratuita: insieme valuteremo il percorso più adatto a te.',
+  info_text: 'Indica il corso che ti interessa e le tue domande. Ti risponderemo ai recapiti indicati.',
+  final_title: 'Quale corso è adatto alla tua esperienza?',
+  final_text: 'Prenota una consulenza gratuita con Mariangela per parlare della tua preparazione e del corso che vuoi seguire.',
 };
 
 export async function renderLanding(ctx, db, l, course, { preview = false, formErrors = {}, formValues = {} } = {}) {
@@ -41,12 +41,12 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
   const utm = ctx.query.utm_campaign ? `?utm_campaign=${encodeURIComponent(String(ctx.query.utm_campaign).slice(0, 120))}` : '';
   const go = (dest) => (preview ? '#' : `/l/${l.slug}/clic/${dest}${utm}`);
   const priceHref = k.cta_target === 'corso' ? go('corso') : go('prezzo');
-  const ctaLabel = k.cta_label || 'Scopri il prezzo';
+  const ctaLabel = k.cta_label || 'Vedi il prezzo';
   const reviews = course && k.show_reviews ? (await db.query('SELECT author, body FROM reviews WHERE course_id = $1 AND published AND authorized ORDER BY created_at DESC', [course.id])).rows : [];
   const ctas = (light = false) => html`<div class="btn-row lp-ctas">
     ${course ? html`<a class="btn" href="${priceHref}">${ctaLabel}</a>` : ''}
     ${!course && k.show_form ? html`<a class="btn" href="#modulo">${k.cta_label && k.cta_label !== 'Scopri il prezzo' ? k.cta_label : 'Richiedi informazioni'}</a>` : ''}
-    ${k.show_call !== false ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('call')}">${k.call_label || 'Prenota la call gratuita'}</a>` : ''}
+    ${k.show_call !== false ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('call')}">${k.call_label || 'Prenota una consulenza gratuita'}</a>` : ''}
     ${k.show_whatsapp && wa ? html`<a class="btn ${light ? 'btn-light' : 'btn-outline'}" href="${go('whatsapp')}" target="_blank" rel="noopener">${k.whatsapp_label || 'Scrivici su WhatsApp'}</a>` : ''}
   </div>`;
   const sec = (title, content, cls = '') => (content && String(content).trim() ? html`<section class="lp-section ${cls}"><h2 class="lp-h2">${title}</h2>${content}</section>` : '');
@@ -76,7 +76,7 @@ export async function renderLanding(ctx, db, l, course, { preview = false, formE
   const showcaseHtml = showcase.length ? html`<section class="lp-section"><h2 class="lp-h2">${T('courses_title')}</h2><div class="cards">${showcase.map((c) => html`<article class="card">
       ${c.cover_file_id ? html`<img class="card-img" src="/file/${c.cover_file_id}" alt="" loading="lazy">` : html`<div class="card-img card-img-placeholder" aria-hidden="true"><img src="/static/img/logo-192.jpg" alt=""></div>`}
       <div class="card-body"><h3>${c.title}</h3>${c.subtitle ? html`<p>${c.subtitle}</p>` : ''}
-      <div class="btn-row"><a class="btn btn-small" href="${go(`c${c.id}`)}">Scopri il corso</a><a class="btn btn-small btn-outline" href="${go(`p${c.id}`)}">Scopri il prezzo</a></div></div></article>`)}</div></section>` : '';
+      <div class="btn-row"><a class="btn btn-small" href="${go(`c${c.id}`)}">Programma e dettagli</a><a class="btn btn-small btn-outline" href="${go(`p${c.id}`)}">Vedi il prezzo</a></div></div></article>`)}</div></section>` : '';
 
   const benefits = String(k.benefits || '').split('\n').map((x) => x.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
   const benefitsHtml = benefits.length ? html`<section class="lp-section"><h2 class="lp-h2">${T('benefits_title')}</h2><ul class="lp-benefits">${benefits.map((b) => html`<li>${b}</li>`)}</ul></section>` : '';

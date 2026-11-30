@@ -169,7 +169,7 @@ export function registerLandingRoutes(router, { db, config }) {
             ${input(`bl_url_${i}`, 'Link esterno (solo se hai scelto “Link esterno”, deve iniziare con https://)', bl.btn_url, { type: 'url' })}
             ${i < blocks.length - 1 ? checkbox(`bl_del_${i}`, 'Elimina questa sezione', false) : ''}</div>`)}
           <input type="hidden" name="blocks_count" value="${blocks.length}"></fieldset>
-        <fieldset><legend>Corsi in vetrina</legend><p class="help">Scegli i corsi da mostrare come schede con i pulsanti “Dettagli” e “Scopri il prezzo” (il prezzo resta bloccato fino all'invio dei dati). Solo i corsi pubblicati vengono mostrati.</p>
+        <fieldset><legend>Corsi in vetrina</legend><p class="help">Scegli i corsi da mostrare con i pulsanti “Programma e dettagli” e “Vedi il prezzo”. Il prezzo resta riservato fino all’invio del modulo. Sono visibili solo i corsi pubblicati.</p>
           ${input('courses_title', 'Titolo della sezione', k.courses_title, { attrs: `placeholder="${LANDING_HEADINGS.courses_title}"` })}
           ${courses.map((c) => checkbox(`sc_${c.id}`, c.title, (k.courses || []).map(Number).includes(Number(c.id))))}</fieldset>
         <details class="edit-box"><summary>Titoli e testi delle sezioni (facoltativi)</summary>
@@ -179,9 +179,9 @@ export function registerLandingRoutes(router, { db, config }) {
     : html`<input id="a-${key}" name="${key}" value="${k[key] || ''}" placeholder="${LANDING_HEADINGS[key]}">`}</div>`)}
         </details>
         <h3>Pulsanti e contatti</h3>
-        ${select('cta_target', 'Il pulsante principale porta a', [['prezzo', 'Sblocco del prezzo del corso collegato (consigliato)'], ['corso', 'Pagina del corso collegato']], k.cta_target || 'prezzo')}<div class="grid2">${input('cta_label', 'Testo del pulsante principale', k.cta_label, { attrs: 'placeholder="Scopri il prezzo"' })}${input('final_title', 'Titolo della fascia finale', k.final_title, { attrs: `placeholder="${LANDING_HEADINGS.final_title}"` })}</div>
+        ${select('cta_target', 'Il pulsante principale porta a', [['prezzo', 'Sblocco del prezzo del corso collegato (consigliato)'], ['corso', 'Pagina del corso collegato']], k.cta_target || 'prezzo')}<div class="grid2">${input('cta_label', 'Testo del pulsante principale', k.cta_label, { attrs: 'placeholder="Vedi il prezzo"' })}${input('final_title', 'Titolo della fascia finale', k.final_title, { attrs: `placeholder="${LANDING_HEADINGS.final_title}"` })}</div>
         ${input('form_title', 'Titolo del modulo', k.form_title, { attrs: `placeholder="${LANDING_HEADINGS.form_title}"` })}
-        <div class="grid2">${input('call_label', 'Testo pulsante call', k.call_label, { attrs: 'placeholder="Prenota la call gratuita"' })}${input('whatsapp_label', 'Testo pulsante WhatsApp', k.whatsapp_label, { attrs: 'placeholder="Scrivici su WhatsApp"' })}</div>
+        <div class="grid2">${input('call_label', 'Testo pulsante consulenza', k.call_label, { attrs: 'placeholder="Prenota una consulenza gratuita"' })}${input('whatsapp_label', 'Testo pulsante WhatsApp', k.whatsapp_label, { attrs: 'placeholder="Scrivici su WhatsApp"' })}</div>
         <p class="help">Senza corso collegato (es. trattamenti del centro benessere) il modulo diventa “Richiedi informazioni” e le richieste arrivano nel CRM con questa landing come provenienza.</p>
         ${checkbox('show_call', 'Pulsante “Prenota la call gratuita”', k.show_call !== false)}${checkbox('show_whatsapp', 'Pulsante WhatsApp (numero da Impostazioni)', k.show_whatsapp)}
         <fieldset><legend>Prezzo promozionale riservato</legend><p class="help">Visibile solo dopo l'invio del modulo dalla landing. Se vuoto vale il prezzo del corso.</p>

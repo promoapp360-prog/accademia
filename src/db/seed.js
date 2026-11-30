@@ -4,10 +4,10 @@
 export const DEFAULT_SETTINGS = {
   academy: {
     name: 'Mary Beauty Expert Academy',
-    tagline: '[Testo da fornire] Frase di presentazione dell\'Academy',
+    tagline: 'Corsi di laminazione ciglia e sopracciglia, dalle basi alle tecniche avanzate.',
     about: '',
     teacher_name: 'Mariangela Nevola',
-    teacher_bio: "Mariangela è la fondatrice e la docente di Mary Beauty Expert Academy. Lavora nell'estetica da oltre quindici anni e dal 2020 è Master formatrice: insegna alle professioniste del settore le tecniche che applica ogni giorno con le sue clienti, più di mille fino a oggi.\n\nNel 2020 ha partecipato ai campionati internazionali online di estetica, classificandosi ai primi posti. Nel 2025 ha fondato l'Accademia online per portare la sua formazione a chi vuole crescere senza spostarsi: lezioni chiare, un metodo pratico e un percorso seguito passo dopo passo, dalle basi alle tecniche avanzate.\n\nAl centro del suo insegnamento c'è l'aggiornamento continuo, perché un servizio di qualità nasce da una formazione che non si ferma mai.\n\n«Ponetevi un obiettivo, impegnatevi ogni giorno e non smettete mai di formarvi.»",
+    teacher_bio: "Mariangela è la fondatrice e la docente di Mary Beauty Expert Academy. Lavora nell’estetica da oltre quindici anni. Dal 2020 insegna alle professioniste del settore le tecniche che applica ogni giorno con le sue clienti, più di mille fino a oggi.\n\nNel 2020 ha partecipato ai campionati internazionali di estetica a distanza, classificandosi ai primi posti. Nel 2025 ha fondato l’accademia di formazione a distanza. I corsi uniscono teoria, dimostrazioni pratiche e accompagnamento durante lo studio, dalle basi alle tecniche avanzate.\n\n«Ponetevi un obiettivo, impegnatevi ogni giorno e non smettete mai di formarvi.»",
     email: '',
     phone: '',
     whatsapp: '', // numero in formato internazionale, es. 39333...

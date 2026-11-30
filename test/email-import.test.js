@@ -19,7 +19,7 @@ test('email spente di default: nessun invio, solo registro', async () => {
   try {
     assert.equal(off.config.emailEnabled, false);
     const c = new Client(off.base);
-    assert.doesNotMatch((await c.get('/password-dimenticata')).text, /Invia il link/);
+    assert.doesNotMatch((await c.get('/password-dimenticata')).text, /Invia le istruzioni/);
   } finally { await off.close(); }
 });
 

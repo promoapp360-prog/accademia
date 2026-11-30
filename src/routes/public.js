@@ -49,7 +49,7 @@ function courseCard(c) {
     ${c.badge ? html`<span class="card-badge">${c.badge}</span>` : ''}
     ${cover ? html`<img class="card-img" src="${cover}" alt="${c.title}" loading="lazy" ${coverDims(cover)}>` : html`<div class="card-img card-img-placeholder" aria-hidden="true"><img src="/static/img/logo-192.jpg" alt=""></div>`}
     <div class="card-body"><h3><a class="card-title-link" href="/corsi/${c.slug}">${c.title}</a></h3>${c.subtitle ? html`<p>${c.subtitle}</p>` : ''}
-    <div class="card-actions"><a class="btn btn-small" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a><a class="card-more" href="/corsi/${c.slug}">Dettagli del corso</a></div></div>
+    <div class="card-actions"><a class="btn btn-small" href="/corsi/${c.slug}/prezzo">Vedi il prezzo</a><a class="card-more" href="/corsi/${c.slug}">Programma e dettagli</a></div></div>
   </article>`;
 }
 
@@ -68,20 +68,20 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC, id DESC LIMIT 30`)).rows;
     // risultati: foto prima/dopo (autorizzate) dei corsi in evidenza
     const results = courses.flatMap((c) => (Array.isArray(c.before_after) ? c.before_after : [])).slice(0, 6);
-    ctx.html(layout(ctx, { overlayHeader: false, stylesheets: ['/static/css/review-carousel.css?v=1'], description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Formazione online per estetiste: laminazione ciglia, sopracciglia e tinta grafica.',
+    ctx.html(layout(ctx, { overlayHeader: false, stylesheets: ['/static/css/review-carousel.css?v=1'], description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Corsi di laminazione ciglia, sopracciglia e tinta grafica, dalle basi alle tecniche avanzate.',
       body: html`
       <section class="home-hero" aria-labelledby="home-title">
-        <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy — Formazione professionale per Lash &amp; Brow Expert</h1>
+        <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy: formazione in laminazione ciglia e sopracciglia</h1>
         <div class="wrap home-hero-grid${a.teacher_bio ? '' : ' is-single'}">
         <div class="home-poster-art"><div class="home-poster-frame">
           ${ctx.settings.home?.poster_file_id
     ? html`<img src="/file/${ctx.settings.home.poster_file_id}" alt="${ctx.settings.home.poster_alt || 'Mary Beauty Expert Academy'}" fetchpriority="high">`
     : html`<picture>
             <source media="(max-width: 699px)" srcset="/static/img/home-academy-mobile-verticale-561.webp 561w, /static/img/home-academy-mobile-verticale.webp 1122w" sizes="(max-width: 699px) 100vw" width="1122" height="1402">
-            <img src="/static/img/home-academy-online.webp" alt="Formazione professionale in Ciglia e Sopracciglia: corsi online completi, pratici e sempre disponibili per trasformare la tua passione in una vera professione nel settore beauty. Corsi online on demand, formazione certificata, competenze professionali." width="1448" height="1086" fetchpriority="high">
+            <img src="/static/img/home-academy-online.webp" alt="Mary Beauty Expert Academy: corsi di laminazione ciglia e sopracciglia con lezioni teoriche e pratiche." width="1448" height="1086" fetchpriority="high">
           </picture>`}
           ${ctx.settings.home?.poster_file_id ? '' : html`<a class="home-poster-link home-poster-courses" href="/corsi" aria-label="Scopri i corsi"></a>
-          <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota la chiamata: call gratuita con Mariangela"></a>`}
+          <a class="home-poster-link home-poster-call" href="/call" aria-label="Prenota una consulenza gratuita con Mariangela"></a>`}
         </div></div>
           ${a.teacher_bio ? html`<div class="home-intro">
             <h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
@@ -89,20 +89,20 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
               <img class="home-intro-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'La docente'}" width="720" height="720">
               ${paragraphs(String(a.teacher_bio).split(/\n{2,}/)[0])}
             </div>
-            <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota la call gratuita</a></div>
-            <p class="home-intro-more"><a href="/academy">Leggi la sua storia</a></p>
-          </div>` : html`<div class="btn-row center home-poster-ctas"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota la call gratuita</a></div>`}
+            <div class="btn-row"><a class="btn" href="/corsi">Confronta i corsi</a><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></div>
+            <p class="home-intro-more"><a href="/academy">Conosci la docente</a></p>
+          </div>` : html`<div class="btn-row center home-poster-ctas"><a class="btn" href="/corsi">Confronta i corsi</a><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></div>`}
         </div>
       </section>
       ${a.banner ? html`<div class="banner"><div class="wrap">${a.banner}</div></div>` : ''}
-      ${a.about || a.intro_video_url ? html`<section class="wrap block"><h2>L'Academy</h2>${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}${paragraphs(a.about)}<p><a href="/academy">Scopri di più</a></p></section>` : ''}
+      ${a.about || a.intro_video_url ? html`<section class="wrap block"><h2>L'Academy</h2>${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}${paragraphs(a.about)}<p><a href="/academy">Conosci l’Academy e la docente</a></p></section>` : ''}
       ${imageGrid(a.home_gallery) ? html`<section class="wrap block"><h2>Dall'Academy</h2>${imageGrid(a.home_gallery)}</section>` : ''}
       <section class="wrap block home-courses"><h2>Corsi in evidenza</h2>
-        ${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">I corsi saranno pubblicati a breve.</p>`}
+        ${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">Al momento non ci sono corsi pubblicati.</p>`}
         <p class="center"><a class="btn btn-outline" href="/corsi">Tutti i corsi</a></p></section>
       ${reviewCarousel(reviews)}
       ${results.length ? html`<div class="wrap">${beforeAfter(results)}</div>` : ''}
-      <section class="cta-band cta-beauty"><div class="wrap"><div class="cta-beauty-copy"><h2>Hai dubbi sul percorso giusto?</h2><p>Prenota la call gratuita, senza alcun obbligo di acquisto.</p><a class="btn btn-light" href="/call"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1z"/></svg>Prenota la call gratuita</a></div></div></section>` }));
+      <section class="cta-band cta-beauty"><div class="wrap"><div class="cta-beauty-copy"><h2>Da quale corso iniziare?</h2><p>Parla con Mariangela della tua esperienza e del corso che vuoi seguire. La consulenza è gratuita e non richiede un acquisto.</p><a class="btn btn-light" href="/call"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1z"/></svg>Prenota una consulenza</a></div></div></section>` }));
   });
 
   router.get('/academy', async (ctx) => {
@@ -110,7 +110,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     ctx.html(layout(ctx, { title: 'L\'Academy', body: html`<section class="wrap block academy-page">
       <h1>L'Academy</h1>
       ${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}
-      ${a.about ? paragraphs(a.about) : a.teacher_bio ? '' : html`<p class="empty">La presentazione dell'Academy sarà pubblicata a breve.</p>`}
+      ${a.about ? paragraphs(a.about) : a.teacher_bio ? '' : html`<p class="empty">La presentazione dell’Academy non è ancora disponibile.</p>`}
       ${a.teacher_bio ? html`<div class="academy-teacher">
         <h2>La docente${a.teacher_name ? html`<span>${a.teacher_name}</span>` : ''}</h2>
         <div class="teacher-article">
@@ -119,7 +119,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         </div>
       </div>` : ''}
       ${imageGrid(a.home_gallery) ? html`<h2>Galleria</h2>${imageGrid(a.home_gallery)}` : ''}
-      <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota la call gratuita</a></div>
+      <div class="btn-row"><a class="btn" href="/corsi">Confronta i corsi</a><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></div>
     </section>` }));
   });
 
@@ -139,8 +139,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   router.get('/corsi', async (ctx) => {
     const { courses, groups } = await catalogGroups();
     const named = groups.some((g) => g.name);
-    ctx.html(layout(ctx, { title: 'Corsi', description: 'Catalogo dei corsi di formazione Mary Beauty Expert Academy.', body: html`<section class="wrap block">
-      <h1>Corsi</h1>${!courses.length ? html`<p class="empty">Nessun corso disponibile al momento.</p>`
+    ctx.html(layout(ctx, { title: 'Corsi di laminazione', description: 'Confronta i corsi di laminazione ciglia e sopracciglia di Mary Beauty Expert Academy: programmi, requisiti e materiali inclusi.', body: html`<section class="wrap block">
+      <h1>Corsi di laminazione</h1>${!courses.length ? html`<p class="empty">Al momento non ci sono corsi disponibili.</p>`
     : named ? groups.map((g) => html`<h2>${g.name || 'Altri corsi'}</h2><div class="cards">${g.courses.map(courseCard)}</div>`)
       : html`<div class="cards">${courses.map(courseCard)}</div>`}
     </section>` }));
@@ -152,8 +152,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const paths = courses.filter((c) => c.is_bundle);
     const single = courses.filter((c) => !c.is_bundle);
     const certAny = (await db.query(`SELECT 1 FROM courses WHERE status = 'published' AND certificate_mode <> 'disabled' LIMIT 1`)).rows.length;
-    ctx.html(layout(ctx, { title: 'Formazione', description: 'Come funziona la formazione online di Mary Beauty Expert Academy: percorsi, lezioni, materiali e attestato.', body: html`<section class="wrap narrow block">
-      <h1>Formazione</h1>
+    ctx.html(layout(ctx, { title: 'Come seguire i corsi', description: 'Come accedere ai corsi di Mary Beauty Expert Academy, seguire le lezioni e consultare i materiali didattici.', body: html`<section class="wrap narrow block">
+      <h1>Come seguire i corsi</h1>
       ${a.training_text ? paragraphs(a.training_text) : ''}
       <h2>Come si svolge</h2>
       <ul class="list">
@@ -161,11 +161,11 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         <li>Corsi organizzati in moduli e lezioni con video, testi, immagini e materiali scaricabili.</li>
         <li>Avanzamento salvato: riprendi dal punto in cui ti eri fermata.</li>
         ${certAny ? html`<li>Attestato di completamento in PDF al termine del percorso.</li>` : ''}
-        <li>Possibilità di prenotare una call gratuita per scegliere il percorso più adatto.</li>
+        <li>Consulenza gratuita per confrontare i corsi in base alla tua esperienza.</li>
       </ul>
       ${paths.length ? html`<h2>Percorsi formativi</h2><div class="cards">${paths.map(courseCard)}</div>` : ''}
       ${single.length ? html`<h2>Corsi singoli</h2><div class="cards">${single.map(courseCard)}</div>` : ''}
-      <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota la call gratuita</a></div>
+      <div class="btn-row"><a class="btn" href="/corsi">Confronta i corsi</a><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></div>
     </section>` }));
   });
 
@@ -228,8 +228,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         <h1>${c.title}</h1>${priceBox(priceInfo(p), { promo })}${nextSteps(ctx, c)}${await profileForm(ctx, c, landing)}</section>`;
     } else {
       body = html`<section class="wrap narrow block"><p><a href="${back}">← Torna alla presentazione</a></p>
-        <h1>Scopri il prezzo</h1><p class="lead">${c.title}</p>
-        <p>Il prezzo è riservato: lasciaci nome e recapiti e lo vedi subito, in questa pagina. La call gratuita resta un'opportunità in più, non un obbligo.</p>
+        <h1>Accedi al prezzo riservato</h1><p class="lead">${c.title}</p>
+        <p>Compila il modulo con nome e recapiti per visualizzare il prezzo in questa pagina. Non è necessario prenotare una consulenza e l’invio non comporta alcun obbligo di acquisto.</p>
         ${errorSummary(errors)}
         <form method="post" action="${action}" class="form" novalidate>
           ${contactFields(ctx, { values, errors, compact: true })}
@@ -254,11 +254,11 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (!ct || ctx.query.profilo === 'ok') return ctx.query.profilo === 'ok' ? html`<p class="flash">Grazie: Mariangela userà queste informazioni per consigliarti il percorso giusto.</p>` : '';
     const keys = PROFILE_KEYS.filter((k) => fs[k] !== 'off' && fs[k] !== 'required' && !(k !== 'message' && ct[k]));
     if (!keys.length) return '';
-    const labels = { city: 'Città', experience: 'Esperienza nel settore beauty', business: 'Attività / centro (se presente)', message: 'Cosa vorresti imparare?' };
+    const labels = { city: 'Città', experience: 'Esperienza nel settore estetico', business: 'Attività o centro estetico (se presente)', message: 'Cosa vorresti imparare?' };
     return html`<details class="profile-form"><summary><span>Aiutaci a consigliarti meglio <span class="profile-opt">· facoltativo</span></span></summary>
       <form method="post" action="/corsi/${c.slug}/profilo" class="form">${csrfField(ctx)}${landing ? html`<input type="hidden" name="landing" value="${landing.slug}">` : ''}
         ${keys.map((k) => html`<div class="field"><label for="p-${k}">${labels[k]}</label>${k === 'message' ? html`<textarea id="p-${k}" name="${k}" rows="3" maxlength="2000"></textarea>` : html`<input id="p-${k}" name="${k}" maxlength="200">`}</div>`)}
-        <button class="btn btn-outline">Invia</button></form></details>`;
+         <button class="btn btn-outline">Invia le informazioni</button></form></details>`;
   }
   router.post('/corsi/:slug/profilo', async (ctx) => {
     const c = await courseBySlug(db, ctx.params.slug);
@@ -331,7 +331,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const text = String(k.offline_text || '').trim() || 'Questa pagina non è al momento disponibile. Scopri i corsi dell\'Academy oppure prenota una call gratuita: ti aiuteremo a scegliere il percorso più adatto a te.';
     ctx.html(layout(ctx, { title: 'Pagina non disponibile', noindex: true, body: html`<section class="wrap narrow block lp-offline">
       <h1>${k.offline_title || 'Questa offerta non è più attiva'}</h1>${paragraphs(text)}
-      <div class="btn-row"><a class="btn" href="/corsi">Scopri i corsi</a><a class="btn btn-outline" href="/call">Prenota la call gratuita</a></div></section>` }), 410);
+      <div class="btn-row"><a class="btn" href="/corsi">Consulta i corsi</a><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></div></section>` }), 410);
   }
   router.get('/l/:slug', async (ctx) => {
     const l = await findLanding(ctx.params.slug);
@@ -461,15 +461,15 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const minutes = Number(b.slot_minutes) || 30;
     const intro = html`<aside class="call-host">
         <img class="call-host-photo" src="${teacherPhoto(a)}" alt="${a.teacher_name || 'Mariangela'}" width="720" height="720">
-        <h1>Prenota una call conoscitiva${a.teacher_name ? html` con ${a.teacher_name}` : ''}</h1>
-        <p>${minutes} minuti ${modeText}, gratuita e senza impegno. Parliamo della tua esperienza, dei tuoi obiettivi e del percorso più adatto a te.</p>
+        <h1>Prenota una consulenza gratuita${a.teacher_name ? html` con ${a.teacher_name}` : ''}</h1>
+        <p>La consulenza dura ${minutes} minuti e si svolge ${modeText}. Parliamo della tua esperienza e del corso che vuoi seguire, senza obbligo di acquisto.</p>
       </aside>`;
     let main;
     if (!b.enabled || !days.length) {
       const fs = ctx.settings.price_form || {};
       main = html`<section class="call-panel">
-        <h2>${b.enabled ? 'In questo periodo il calendario è al completo' : 'Il calendario delle call aprirà a breve'}</h2>
-        <p>Lascia il tuo numero: ti richiameremo noi per fissare un momento comodo.</p>
+        <h2>${b.enabled ? 'Al momento non ci sono orari disponibili' : 'Concordiamo insieme giorno e orario'}</h2>
+        <p>Lascia il tuo numero e indica quando preferisci essere richiamata. Ti contatteremo per fissare la consulenza.</p>
         ${errorSummary(errors)}
         <form method="post" action="/call/richiamami" class="form" novalidate>${contactFields(ctx, { values, errors, courses })}
           <div class="field"><label for="f-when">Quando preferisci essere richiamata?</label><select id="f-when" name="when">
@@ -520,7 +520,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     : html`<p class="call-hint">Scegli un giorno evidenziato e poi l'orario che preferisci.</p>`}
       </section>`;
     }
-    ctx.html(layout(ctx, { title: 'Prenota la call gratuita', description: `Call conoscitiva gratuita di ${minutes} minuti con Mary Beauty Expert Academy.`, body: html`<div class="wrap call-page">${intro}${main}</div>` }), Object.keys(errors).length ? 422 : 200);
+    ctx.html(layout(ctx, { title: 'Prenota una consulenza gratuita', description: `Consulenza gratuita di ${minutes} minuti con Mary Beauty Expert Academy per scegliere il corso in base alla tua esperienza.`, body: html`<div class="wrap call-page">${intro}${main}</div>` }), Object.keys(errors).length ? 422 : 200);
   }
   router.get('/call', (ctx) => callPage(ctx));
   router.post('/call', async (ctx) => {
@@ -567,12 +567,12 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (!bk) throw new HttpError(404, 'Prenotazione non trovata.');
     if (ctx.cookies.mb_ev === 'lead') { (ctx.trackEvents ||= []).push({ type: 'lead' }); ctx.clearCookie('mb_ev'); }
     const canCancel = Number(ctx.settings.booking?.cancel_hours) > 0 && bk.status !== 'cancelled';
-    ctx.html(layout(ctx, { title: 'Call prenotata', noindex: true, body: html`<section class="wrap narrow block call-done">
-      <h1>${bk.status === 'confirmed' ? 'La tua call è confermata' : 'Richiesta ricevuta'}</h1>
+    ctx.html(layout(ctx, { title: 'Consulenza prenotata', noindex: true, body: html`<section class="wrap narrow block call-done">
+      <h1>${bk.status === 'confirmed' ? 'La tua consulenza è confermata' : 'Richiesta di prenotazione ricevuta'}</h1>
       <p class="call-summary"><strong>${cap(fmtLong(bk.starts_at))}</strong>, dalle ${fmtTime(bk.starts_at)} alle ${fmtTime(bk.ends_at)} · ${bk.mode === 'video' ? 'videochiamata' : 'telefono'}</p>
       <p>${bk.status === 'confirmed' ? 'Ti aspettiamo all\'orario indicato.' : 'Mariangela confermerà l\'appuntamento a breve.'} ${bk.mode === 'video' ? 'Riceverai il link della videochiamata prima dell\'appuntamento.' : 'Ti chiameremo al numero che hai indicato.'}</p>
-      <div class="btn-row"><a class="btn" href="/call/ics/${ctx.params.token}">Aggiungi al calendario</a><a class="btn btn-outline" href="/corsi">Intanto scopri i corsi</a></div>
-      ${canCancel ? html`<p class="small">Un imprevisto? Puoi <a href="/call/annulla/${ctx.params.token}">annullare la call</a>.</p>` : ''}</section>` }));
+      <div class="btn-row"><a class="btn" href="/call/ics/${ctx.params.token}">Aggiungi al calendario</a><a class="btn btn-outline" href="/corsi">Consulta i corsi</a></div>
+      ${canCancel ? html`<p class="small">Un imprevisto? Puoi <a href="/call/annulla/${ctx.params.token}">annullare la consulenza</a>.</p>` : ''}</section>` }));
   });
   // File .ics da aggiungere al calendario del telefono o del computer
   router.get('/call/ics/:token', async (ctx) => {
@@ -583,7 +583,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const name = ctx.settings.academy?.name || 'Mary Beauty Expert Academy';
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mary Beauty Expert Academy//Call//IT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
       `UID:call-${bk.id}@academy`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(bk.starts_at)}`, `DTEND:${z(bk.ends_at)}`,
-      `SUMMARY:${esc(`Call conoscitiva – ${name}`)}`, `DESCRIPTION:${esc(bk.mode === 'video' ? 'Videochiamata: riceverai il link prima dell\'appuntamento.' : 'Ti chiameremo al numero indicato.')}`,
+      `SUMMARY:${esc(`Consulenza conoscitiva – ${name}`)}`, `DESCRIPTION:${esc(bk.mode === 'video' ? 'Videochiamata: riceverai il collegamento prima dell\'appuntamento.' : 'Ti chiameremo al numero indicato.')}`,
       'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     ctx.send(ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="call-mary-beauty.ics"' });
   });
@@ -622,20 +622,20 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const bk = await bookingByCancelToken(ctx.params.token);
     if (!bk) throw new HttpError(404, 'Link non valido.');
     const ok = cancelAllowed(ctx, bk);
-    ctx.html(layout(ctx, { title: 'Annulla la call', noindex: true, body: html`<section class="wrap narrow block"><h1>Annulla la call</h1>
-      <p>Call prevista per <strong>${dateIt(bk.starts_at, true)}</strong>.</p>
-      ${bk.status === 'cancelled' ? html`<p>Questa call è già stata annullata.</p>`
+    ctx.html(layout(ctx, { title: 'Annulla la consulenza', noindex: true, body: html`<section class="wrap narrow block"><h1>Annulla la consulenza</h1>
+      <p>Consulenza prevista per <strong>${dateIt(bk.starts_at, true)}</strong>.</p>
+      ${bk.status === 'cancelled' ? html`<p>Questa consulenza è già stata annullata.</p>`
     : ok ? html`<form method="post" action="/call/annulla/${ctx.params.token}">${csrfField(ctx)}<button class="btn">Conferma annullamento</button></form>`
-      : html`<p>Non è più possibile annullare online questa call. Contatta l'Academy.</p><p><a class="btn btn-outline" href="/contatti">Contatti</a></p>`}</section>` }));
+      : html`<p>Non è più possibile annullare questa consulenza dal sito. Contatta l'Academy.</p><p><a class="btn btn-outline" href="/contatti">Contatta l’Academy</a></p>`}</section>` }));
   });
   router.post('/call/annulla/:token', async (ctx) => {
     const bk = await bookingByCancelToken(ctx.params.token);
     if (!bk) throw new HttpError(404, 'Link non valido.');
-    if (!cancelAllowed(ctx, bk)) throw new HttpError(400, 'Non è più possibile annullare online questa call.');
+    if (!cancelAllowed(ctx, bk)) throw new HttpError(400, 'Non è più possibile annullare questa consulenza dal sito.');
     await db.query(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [bk.id]);
     if (bk.cid) await db.query(`INSERT INTO contact_events(contact_id, kind, message) VALUES ($1,'note',$2)`, [bk.cid, `Call del ${dateIt(bk.starts_at, true)} annullata online dalla persona`]);
     await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'call annullata', who: `${bk.first_name || ''} ${bk.last_name || ''} (${dateIt(bk.starts_at, true)})`, course: '', link: `${baseUrl(ctx, config)}/admin/call/${bk.id}` });
-    ctx.flashNext('Call annullata. Se vuoi puoi prenotarne un\'altra.');
+    ctx.flashNext('Consulenza annullata. Puoi prenotare un nuovo appuntamento.');
     ctx.redirect('/call');
   });
 
@@ -646,9 +646,9 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     ctx.html(layout(ctx, { title: 'Contatti', body: html`<section class="wrap narrow block"><h1>Contatti</h1>
       <ul class="list plain">${a.email ? html`<li>Email: <a href="mailto:${a.email}">${a.email}</a></li>` : ''}${a.phone ? html`<li>Telefono: <a href="tel:${a.phone}">${a.phone}</a></li>` : ''}
       ${wa ? html`<li><a href="https://wa.me/${wa}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></li>` : ''}</ul>
-      <p><a class="btn btn-outline" href="/call">Prenota la call gratuita</a></p>
+      <p><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></p>
       <h2>Richiedi informazioni</h2>${errorSummary(errors)}
-      <form method="post" action="/contatti" class="form" novalidate>${contactFields(ctx, { values, errors, courses })}<button class="btn">Invia</button></form></section>` }), Object.keys(errors).length ? 422 : 200);
+      <form method="post" action="/contatti" class="form" novalidate>${contactFields(ctx, { values, errors, courses })}<button class="btn">Invia la richiesta</button></form></section>` }), Object.keys(errors).length ? 422 : 200);
   }
   router.get('/contatti', (ctx) => contactPage(ctx));
   router.post('/contatti', async (ctx) => {
@@ -661,7 +661,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       return id;
     });
     await notifyAdmin(db, config, ctx.settings, { kind: 'info', what: 'richiesta di informazioni', who: `${data.first_name} ${data.last_name}`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
-    ctx.flashNext('Messaggio inviato. Ti risponderemo al più presto.');
+    ctx.flashNext('Richiesta inviata. Ti risponderemo ai recapiti indicati.');
     ctx.redirect('/contatti');
   });
 
@@ -669,11 +669,11 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   const legal = (key, title) => (ctx) => {
     const text = ctx.settings.legal?.[key] || '';
     ctx.html(layout(ctx, { title, body: html`<section class="wrap narrow block"><h1>${title}</h1>
-      ${text ? paragraphs(text) : html`<p class="empty">Testo in fase di approvazione. Sarà pubblicato a breve.</p>`}</section>` }));
+      ${text ? paragraphs(text) : html`<p class="empty">Il documento non è ancora disponibile. Per informazioni, <a href="/contatti">contatta l’Academy</a>.</p>`}</section>` }));
   };
-  router.get('/privacy', legal('privacy_html', 'Informativa privacy'));
-  router.get('/termini', legal('terms_html', 'Termini e condizioni'));
-  router.get('/cookie', legal('cookie_html', 'Cookie policy'));
+  router.get('/privacy', legal('privacy_html', 'Informativa sulla privacy'));
+  router.get('/termini', legal('terms_html', 'Condizioni di vendita'));
+  router.get('/cookie', legal('cookie_html', 'Informativa sui cookie'));
 
   // Riapre il banner dei cookie per modificare il consenso
   router.get('/consenso/modifica', (ctx) => { ctx.clearCookie('mb_consent'); ctx.redirect('/cookie'); });
@@ -696,7 +696,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     });
     void cid;
     ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
-    ctx.flashNext('Iscrizione completata. Grazie!');
+    ctx.flashNext('Iscrizione agli aggiornamenti sui corsi completata.');
     ctx.redirect(to);
   });
 

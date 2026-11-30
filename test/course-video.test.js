@@ -34,7 +34,7 @@ test('Il video compare una sola volta nel primo blocco, senza foto duplicata o a
   assert.equal((lami.match(/<iframe/g) || []).length, 1);
   assert.ok(lami.indexOf('<iframe') < lami.indexOf('class="lami-content"'));
   assert.doesNotMatch(lami, /href="\/corsi\/corso-prova\/prezzo"/);
-  assert.match(lami, /Prenota una call/);
+  assert.match(lami, /Prenota una consulenza/);
 });
 
 test('Senza video la foto conserva le dimensioni originali; titoli e URL sono sicuri', () => {

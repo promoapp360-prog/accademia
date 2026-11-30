@@ -22,7 +22,7 @@ export function registerStudentRoutes(router, { db, config }) {
       <div class="card-body"><h3>${c.title}</h3>${c.via ? html`<p class="small">Incluso in: ${c.via}</p>` : ''}
       <div class="progress" role="progressbar" aria-valuenow="${c.progress.percent}" aria-valuemin="0" aria-valuemax="100"><span style="width:${c.progress.percent}%"></span></div>
       <p class="small">${c.progress.done}/${c.progress.total} lezioni · ${c.progress.percent}%${c.expires_at ? html` · accesso fino al ${dateIt(c.expires_at)}` : ''}</p>
-      <a class="btn btn-small" href="/area/corsi/${c.id}">${c.progress.state === 'da iniziare' ? 'Inizia' : c.progress.state === 'completato' ? 'Rivedi' : 'Riprendi'}</a></div></article>`;
+      <a class="btn btn-small" href="/area/corsi/${c.id}">${c.progress.state === 'da iniziare' ? 'Inizia il corso' : c.progress.state === 'completato' ? 'Rivedi le lezioni' : 'Riprendi il corso'}</a></div></article>`;
     page(ctx, 'Area allieve', html`<div class="row-between"><h1>Ciao ${ctx.user.first_name}</h1><div class="btn-row"><a class="btn btn-small btn-outline" href="/area/materiali">Materiali</a><a class="btn btn-small btn-outline" href="/area/profilo">Profilo</a>
       <form method="post" action="/esci">${csrfField(ctx)}<button class="btn btn-small btn-outline">Esci</button></form></div></div>
       ${courses.length ? '' : html`<p class="empty">Non hai ancora corsi attivi. I corsi compaiono qui dopo l'acquisto confermato o l'assegnazione da parte dell'Academy. <a href="/corsi">Scopri i corsi</a></p>`}
@@ -45,7 +45,7 @@ export function registerStudentRoutes(router, { db, config }) {
     }
     page(ctx, 'Materiali didattici', html`<p><a href="/area">← I miei corsi</a></p><h1>Materiali didattici</h1>
       ${sections.length ? sections.map((s) => html`<h2>${s.title}</h2><ul class="list plain">${s.rows.map((r) => html`<li><a href="/area/file/${r.file_id}">${r.title || r.name}</a> <span class="small">· ${r.lesson} · ${Math.max(1, Math.round(r.size / 1024))} KB</span></li>`)}</ul>`)
-    : html`<p class="empty">Non ci sono ancora materiali scaricabili nei tuoi corsi.</p>`}`);
+    : html`<p class="empty">Nei corsi a cui hai accesso non ci sono materiali scaricabili disponibili.</p>`}`);
   });
 
   async function requireAccess(ctx, courseId) {
@@ -63,7 +63,7 @@ export function registerStudentRoutes(router, { db, config }) {
     const resume = prog.lastLessonId || first?.id;
     page(ctx, c.title, html`<p><a href="/area">← I miei corsi</a></p><h1>${c.title}</h1>
       <div class="progress"><span style="width:${prog.percent}%"></span></div><p class="small">${prog.state} · ${prog.percent}%</p>
-      ${resume ? html`<p><a class="btn" href="/area/lezioni/${resume}">${prog.lastLessonId ? 'Riprendi da dove eri rimasta' : 'Inizia il corso'}</a></p>` : html`<p class="empty">I contenuti di questo corso saranno disponibili a breve.</p>`}
+      ${resume ? html`<p><a class="btn" href="/area/lezioni/${resume}">${prog.lastLessonId ? 'Riprendi da dove eri rimasta' : 'Inizia il corso'}</a></p>` : html`<p class="empty">Non ci sono ancora lezioni disponibili per questo corso.</p>`}
       ${outline.map((m) => html`<section class="module"><h2>${m.title}</h2><ol class="lessons">${m.lessons.map((l) => html`<li class="${l.completed_at ? 'done' : ''}">${locked.has(l.id) ? html`<span class="locked">${l.title}</span> <span class="badge">si sblocca completando le lezioni precedenti</span>` : html`<a href="/area/lezioni/${l.id}">${l.title}</a>`}${l.completed_at ? html` <span class="badge">completata</span>` : ''}</li>`)}</ol></section>`)}`);
   });
 
@@ -102,8 +102,8 @@ export function registerStudentRoutes(router, { db, config }) {
       ${files.length ? html`<h2>Materiali</h2><ul class="list plain">${files.map((f) => html`<li><a href="/area/file/${f.file_id}?lezione=${id}">${f.title || f.name}</a></li>`)}</ul>` : ''}
       <div class="btn-row">
         ${done ? html`<span class="badge">Lezione completata</span>` : html`<form method="post" action="/area/lezioni/${id}/completa">${csrfField(ctx)}<button class="btn">Segna come completata</button></form>`}
-        ${idx > 0 ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx - 1].id}">← Precedente</a>` : ''}
-        ${idx >= 0 && idx < flat.length - 1 && !locked.has(flat[idx + 1].id) ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx + 1].id}">Successiva →</a>` : ''}
+        ${idx > 0 ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx - 1].id}">← Lezione precedente</a>` : ''}
+        ${idx >= 0 && idx < flat.length - 1 && !locked.has(flat[idx + 1].id) ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx + 1].id}">Lezione successiva →</a>` : ''}
       </div>`);
   });
 

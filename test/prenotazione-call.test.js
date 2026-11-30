@@ -48,7 +48,7 @@ test('flusso pubblico: giorno → orario → dati → conferma, con riepilogo, .
   const c = new Client(ctx.base);
   const p1 = await c.get('/call?corso=1&utm_campaign=ig');
   assert.match(p1.text, /class="cal-cell cal-open[^"]*is-selected/); assert.match(p1.text, /Scegli un giorno evidenziato/);
-  assert.match(p1.text, /Prenota una call conoscitiva/); assert.match(p1.text, /30 minuti al telefono o in videochiamata/);
+  assert.match(p1.text, /Prenota una consulenza gratuita/); assert.match(p1.text, /dura 30 minuti e si svolge al telefono o in videochiamata/);
   const timeLink = /href="(\/call\?[^"]*ora=[^"#]+)#dati"/.exec(p1.text)[1].replace(/&amp;/g, '&');
   assert.match(timeLink, /corso=1/); assert.match(timeLink, /utm_campaign=ig/);
   const p2 = await c.get(timeLink);

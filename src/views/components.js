@@ -2,7 +2,7 @@ import { html, raw, euro, dateIt } from './html.js';
 import { csrfField } from './layout.js';
 import { availableProviders } from '../services/payments.js';
 
-const FIELD_LABELS = { city: 'Città', experience: 'Esperienza nel settore beauty', business: 'Attività / centro (se presente)', message: 'Messaggio' };
+const FIELD_LABELS = { city: 'Città', experience: 'Esperienza nel settore estetico', business: 'Attività o centro estetico (se presente)', message: 'La tua domanda' };
 
 function field(name, label, { type = 'text', value = '', error, required = false, autocomplete = '', textarea = false } = {}) {
   const id = 'f-' + name;
@@ -36,7 +36,7 @@ export function contactFields(ctx, { values = {}, errors = {}, courses = null, i
     <div class="hp" aria-hidden="true"><label>Lascia vuoto<input name="website" tabindex="-1" autocomplete="off"></label></div>
     <div class="check ${errors.privacy ? 'has-error' : ''}">
       <input type="checkbox" id="f-privacy" name="privacy" value="1" ${values.privacy ? raw('checked') : ''} required>
-      <label for="f-privacy">Dichiaro di aver preso visione dell'<a href="/privacy" target="_blank">informativa privacy</a>. <span class="req">*</span></label>
+      <label for="f-privacy">Dichiaro di aver preso visione dell'<a href="/privacy" target="_blank">informativa sulla privacy</a>. <span class="req">*</span></label>
       ${errors.privacy ? html`<p class="error">${errors.privacy}</p>` : ''}
     </div>
     <div class="check">
@@ -53,7 +53,7 @@ export function errorSummary(errors) {
   if (!keys.length) return '';
   if (errors._bot || errors._form) return html`<div class="flash flash-err error-summary" role="alert" tabindex="-1">${errors._bot || errors._form}</div>`;
   return html`<div class="flash flash-err error-summary" role="alert" tabindex="-1">
-    <p><strong>${keys.length === 1 ? 'Manca un dato per continuare:' : `Mancano ${keys.length} dati per continuare:`}</strong></p>
+    <p><strong>${keys.length === 1 ? 'Controlla il campo indicato:' : `Controlla i ${keys.length} campi indicati:`}</strong></p>
     <ul>${keys.map((k) => html`<li><a href="#${k === 'course_id' ? 'f-course' : `f-${k}`}">${ERROR_FIELD_LABELS[k] || k}</a>: ${errors[k]}</li>`)}</ul></div>`;
 }
 
@@ -86,7 +86,7 @@ export function nextSteps(ctx, course) {
     <div class="btn-row">
       ${canBuy ? html`<a class="btn" href="/acquista/${course.slug}">Acquista ora</a>` : ''}
       ${canBuy ? '' : course.sales_open ? html`<form method="post" action="/corsi/${course.slug}/iscrizione">${csrfField(ctx)}<button class="btn">Richiedi l'iscrizione</button></form>` : html`<p class="small">Le iscrizioni a questo corso sono momentaneamente chiuse.</p>`}
-      <a class="btn btn-outline" href="/call?corso=${course.id}">Prenota la call gratuita</a>
+      <a class="btn btn-outline" href="/call?corso=${course.id}">Prenota una consulenza gratuita</a>
       ${waLink ? html`<a class="btn btn-outline" href="${waLink}" target="_blank" rel="noopener">Scrivi su WhatsApp</a>` : ''}
     </div>
   </div>`;

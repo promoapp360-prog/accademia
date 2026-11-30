@@ -14,7 +14,7 @@ const safeAdminNext = (n) => {
 
 export function registerAccountRoutes(router, { db, config, rateLimit }) {
   function loginPage(ctx, { error = '', email = '' } = {}) {
-    ctx.html(layout(ctx, { title: 'Accedi', noindex: true, body: html`<section class="wrap narrow block"><h1>Accedi</h1>
+    ctx.html(layout(ctx, { title: 'Accedi all’area allieve', noindex: true, body: html`<section class="wrap narrow block"><h1>Accedi all’area allieve</h1>
       ${error ? html`<div class="flash flash-err" role="alert">${error}</div>` : ''}
       <form method="post" action="/accedi" class="form">
         ${field('email', 'Email', { type: 'email', value: email, required: true, autocomplete: 'email' })}
@@ -23,7 +23,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
         <button class="btn">Accedi</button>
       </form>
       <p><a href="/password-dimenticata">Hai dimenticato la password?</a></p>
-      ${ctx.settings.accounts?.registration_open ? html`<p>Non hai un account? <a href="/registrati">Registrati</a></p>` : ''}</section>` }), error ? 401 : 200);
+      ${ctx.settings.accounts?.registration_open ? html`<p>Non sei ancora registrata? <a href="/registrati">Registrati all’area allieve</a></p>` : ''}</section>` }), error ? 401 : 200);
   }
   router.get('/accedi', (ctx) => (ctx.user ? ctx.redirect(ctx.user.role === 'admin' ? '/admin' : '/area') : loginPage(ctx)));
   router.post('/accedi', async (ctx) => {
@@ -33,7 +33,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
     }
     const u = (await db.query('SELECT id, role, password_hash, disabled FROM users WHERE lower(email) = $1', [email])).rows[0];
     const ok = await verifyPassword(String(ctx.body.password || ''), u?.password_hash);
-    if (!u || u.role !== 'student' || !ok || u.disabled) return loginPage(ctx, { error: 'Email o password non corretti.', email });
+    if (!u || u.role !== 'student' || !ok || u.disabled) return loginPage(ctx, { error: 'Email o password errate.', email });
     await createSession(ctx, db, u.id);
     ctx.redirect(safeNext(ctx.body.next) || '/area');
   });
@@ -44,7 +44,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
       <p>Accesso riservato al gestionale dell’Academy.</p>
       ${error ? html`<div class="flash flash-err" role="alert">${error}</div>` : ''}
       <form method="post" action="/admin/accedi" class="form">
-        ${field('password', 'Password admin', { type: 'password', required: true, autocomplete: 'current-password' })}
+        ${field('password', 'Password amministrativa', { type: 'password', required: true, autocomplete: 'current-password' })}
         <input type="hidden" name="next" value="${safeAdminNext(ctx.query.next || ctx.body.next) || ''}">${csrfField(ctx)}
         <button class="btn">Accedi al gestionale</button>
       </form>
@@ -75,8 +75,8 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
     if (!ctx.settings.accounts?.registration_open) {
       return ctx.html(layout(ctx, { title: 'Registrazione', body: html`<section class="wrap narrow block"><h1>Registrazione</h1><p>Le registrazioni sono attive su invito: contatta l'Academy per ricevere l'accesso.</p></section>` }));
     }
-    ctx.html(layout(ctx, { title: 'Registrati', noindex: true, body: html`<section class="wrap narrow block"><h1>Crea il tuo account</h1>
-      <p>Con l'account accedi all'area allieve. I corsi compaiono dopo l'acquisto o l'assegnazione da parte dell'Academy.</p>
+    ctx.html(layout(ctx, { title: 'Registrati all’area allieve', noindex: true, body: html`<section class="wrap narrow block"><h1>Registrati all’area allieve</h1>
+      <p>La registrazione ti permette di accedere all’area allieve. I corsi saranno disponibili dopo la conferma dell’acquisto o l’assegnazione da parte dell’Academy.</p>
       ${errorSummary(errors)}
       <form method="post" action="/registrati" class="form" novalidate>
         <div class="grid2">
@@ -87,10 +87,10 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
         </div>
         ${field('password', 'Password (almeno 10 caratteri)', { type: 'password', error: errors.password, required: true, autocomplete: 'new-password' })}
         <div class="check ${errors.privacy ? 'has-error' : ''}"><input type="checkbox" id="f-privacy" name="privacy" value="1" required>
-          <label for="f-privacy">Dichiaro di aver preso visione dell'<a href="/privacy" target="_blank">informativa privacy</a> e dei <a href="/termini" target="_blank">termini</a>. <span class="req">*</span></label>
+          <label for="f-privacy">Dichiaro di aver preso visione dell'<a href="/privacy" target="_blank">informativa sulla privacy</a> e delle <a href="/termini" target="_blank">condizioni di vendita</a>. <span class="req">*</span></label>
           ${errors.privacy ? html`<p class="error">${errors.privacy}</p>` : ''}</div>
         ${csrfField(ctx)}<button class="btn">Registrati</button>
-      </form><p>Hai già un account? <a href="/accedi">Accedi</a></p></section>` }), Object.keys(errors).length ? 422 : 200);
+      </form><p>Sei già registrata? <a href="/accedi">Accedi all’area allieve</a></p></section>` }), Object.keys(errors).length ? 422 : 200);
   }
   router.get('/registrati', (ctx) => registerPage(ctx));
   router.post('/registrati', async (ctx) => {
@@ -105,7 +105,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
     const pwErr = validatePassword(b.password); if (pwErr) errors.password = pwErr;
     if (b.privacy !== '1') errors.privacy = 'È necessario prendere visione dell\'informativa.';
     if (!errors.email && (await db.query('SELECT 1 FROM users WHERE lower(email) = $1', [email])).rows.length) {
-      errors.email = 'Esiste già un account con questa email. Accedi o recupera la password.';
+      errors.email = 'Questa email è già registrata. Accedi o recupera la password.';
     }
     if (Object.keys(errors).length) return registerPage(ctx, { errors, values });
     const id = await db.tx(async (c) => {
@@ -120,16 +120,16 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
       const token = randomToken(32);
       await db.query(`INSERT INTO auth_tokens(token_hash, user_id, purpose, expires_at) VALUES ($1,$2,'verify', now() + interval '7 days')`, [sha256(token), id]);
       await sendTemplate(db, config, ctx.settings, email, 'verify', { name: values.first_name, link: `${baseUrl(ctx, config)}/verifica/${token}` });
-      ctx.flashNext('Account creato. Ti abbiamo inviato un\'email per confermare l\'indirizzo.');
-    } else ctx.flashNext('Account creato. Benvenuta!');
+      ctx.flashNext('Registrazione completata. Ti abbiamo inviato un’email per confermare l’indirizzo.');
+    } else ctx.flashNext('Registrazione completata. Benvenuta!');
     ctx.redirect('/area');
   });
 
   // Recupero password: senza servizio email attivo, il link viene generato dall'Academy (pannello admin → Allieve).
   router.get('/password-dimenticata', (ctx) => ctx.html(layout(ctx, { title: 'Recupero password', noindex: true, body: html`<section class="wrap narrow block"><h1>Recupero password</h1>
     ${emailEnabled(config)
-    ? html`<form method="post" action="/password-dimenticata" class="form">${field('email', 'Email', { type: 'email', required: true })}${csrfField(ctx)}<button class="btn">Invia il link</button></form>`
-    : html`<p>Il recupero automatico via email non è ancora attivo. Contatta l'Academy: riceverai un link personale per impostare una nuova password.</p><p><a class="btn btn-outline" href="/contatti">Contatti</a></p>`}</section>` })));
+    ? html`<form method="post" action="/password-dimenticata" class="form">${field('email', 'Email', { type: 'email', required: true })}${csrfField(ctx)}<button class="btn">Invia le istruzioni</button></form>`
+    : html`<p>Il recupero automatico via email non è attivo. Contatta l’Academy per ricevere le istruzioni per impostare una nuova password.</p><p><a class="btn btn-outline" href="/contatti">Richiedi assistenza</a></p>`}</section>` })));
   router.post('/password-dimenticata', async (ctx) => {
     if (!rateLimit('reset:' + ctx.ip, 5, 60 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova più tardi.');
     // Risposta identica che l'email esista o meno (nessuna enumerazione degli account).
@@ -161,7 +161,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
   }
   const resetForm = (ctx, error = '') => ctx.html(layout(ctx, { title: 'Nuova password', noindex: true, body: html`<section class="wrap narrow block"><h1>Imposta una nuova password</h1>
     ${error ? html`<div class="flash flash-err">${error}</div>` : ''}
-    <form method="post" action="/reimposta/${ctx.params.token}" class="form">${field('password', 'Nuova password (almeno 10 caratteri)', { type: 'password', required: true, autocomplete: 'new-password' })}${csrfField(ctx)}<button class="btn">Salva</button></form></section>` }), error ? 422 : 200);
+    <form method="post" action="/reimposta/${ctx.params.token}" class="form">${field('password', 'Nuova password (almeno 10 caratteri)', { type: 'password', required: true, autocomplete: 'new-password' })}${csrfField(ctx)}<button class="btn">Salva la nuova password</button></form></section>` }), error ? 422 : 200);
   router.get('/reimposta/:token', async (ctx) => {
     if (!(await validResetToken(ctx.params.token))) throw new HttpError(400, 'Il link non è valido o è scaduto. Richiedi un nuovo link all\'Academy.');
     resetForm(ctx);
@@ -197,7 +197,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
         <h2>Cambia password (facoltativo)</h2>
         ${field('current_password', 'Password attuale', { type: 'password', error: errors.current_password, autocomplete: 'current-password' })}
         ${field('new_password', 'Nuova password', { type: 'password', error: errors.new_password, autocomplete: 'new-password' })}
-        ${csrfField(ctx)}<button class="btn">Salva</button></form></section>` }), Object.keys(errors).length ? 422 : 200);
+        ${csrfField(ctx)}<button class="btn">Salva le modifiche</button></form></section>` }), Object.keys(errors).length ? 422 : 200);
   }
   router.post('/area/profilo', async (ctx) => {
     if (!ctx.user) return ctx.redirect('/accedi');

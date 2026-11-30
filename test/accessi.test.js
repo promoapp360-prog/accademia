@@ -73,7 +73,7 @@ test('login errato non rivela se l\'account esiste', async () => {
   const r1 = await c.post('/accedi', { email: anna.email, password: 'sbagliata-xxxxx' });
   const r2 = await c.post('/accedi', { email: 'inesistente@example.test', password: 'sbagliata-xxxxx' });
   assert.equal(r1.status, 401); assert.equal(r2.status, 401);
-  assert.match(r1.text, /Email o password non corretti/); assert.match(r2.text, /Email o password non corretti/);
+  assert.match(r1.text, /Email o password errate/); assert.match(r2.text, /Email o password errate/);
 });
 
 test('l\'allieva vede solo i corsi assegnati e solo i propri acquisti', async () => {

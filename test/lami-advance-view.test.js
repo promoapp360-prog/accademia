@@ -17,7 +17,7 @@ const options = { cover: '/static/img/corso-lami-advance.webp', settings: { acad
 test('Lami Advance presenta le informazioni ordinate con collegamenti reali e prezzi riservati', () => {
   const page = String(renderLamiAdvance({ ...course, list_price_cents: 26900, offer_price_cents: 23900 }, options));
   let previous = -1;
-  for (const heading of ['Descrizione', 'Perché iscriverti', 'Cosa imparerai', 'Il percorso include', 'Domande frequenti', 'A chi è rivolto il percorso']) {
+  for (const heading of ['Descrizione', 'Le competenze che acquisirai', 'Cosa imparerai', 'Il percorso include', 'Domande frequenti', 'A chi è rivolto il percorso']) {
     const index = page.indexOf(`>${heading}</h2>`);
     assert.ok(index > previous, heading);
     previous = index;
@@ -26,7 +26,7 @@ test('Lami Advance presenta le informazioni ordinate con collegamenti reali e pr
   assert.equal((page.match(/class="lami-technique-copy"/g) || []).length, 5);
   assert.doesNotMatch(page, /href="\/corsi\/corso-laminazione-avanzato\/prezzo"/);
   assert.match(page, /href="\/call\?corso=2"/);
-  assert.equal((page.match(/>Prenota una call<\/a>/g) || []).length, 4);
+  assert.equal((page.match(/>Prenota una consulenza<\/a>/g) || []).length, 4);
   assert.match(page, /Due attestati/);
   assert.match(page, /<details class="faq">/);
   assert.doesNotMatch(page, /26900|23900/);

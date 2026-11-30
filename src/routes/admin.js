@@ -45,7 +45,7 @@ export function registerAdminRoutes(router, deps) {
     if (!ctx.settings.academy.about) todo.push(html`<li>Presentazione Academy e biografia da inserire: <a href="/admin/impostazioni">Impostazioni</a>.</li>`);
     if (config.payments.simulation) todo.unshift(html`<li><strong>Simulatore di pagamento attivo</strong> (<code>PAYMENTS_SIMULATION=1</code>): usalo solo per prove. In produzione si disattiva da solo.</li>`);
     const tile = (n, label, href) => html`<a class="tile" href="${href}"><span class="tile-n">${n}</span><span>${label}</span></a>`;
-    ctx.html(adminLayout(ctx, { title: 'Dashboard', body: html`
+    ctx.html(adminLayout(ctx, { title: 'Riepilogo', body: html`
       ${todo.length ? html`<div class="todo"><h2>Da completare</h2><ul>${todo}</ul></div>` : ''}
       <div class="tiles">
         ${tile(s.new_contacts, 'Nuovi contatti (7 gg)', '/admin/crm')}${tile(s.price_requests, 'Richieste prezzo (30 gg)', '/admin/crm')}
@@ -140,7 +140,7 @@ export function registerAdminRoutes(router, deps) {
         ${textarea('training_text', 'Testo introduttivo della pagina “Formazione” (facoltativo)', a.training_text, { rows: 4 })}
         ${input('company_info', 'Dati aziendali nel piè di pagina (es. ragione sociale, P.IVA)', a.company_info)}</fieldset>
       <fieldset id="legale"><legend>Testi legali</legend><p class="help">Inserisci solo testi approvati dalla titolare o dal suo consulente. Finché sono vuoti, le pagine mostrano “testo in fase di approvazione”.</p>
-        ${textarea('privacy_html', 'Informativa privacy', st.legal.privacy_html, { rows: 8 })}${textarea('terms_html', 'Termini e condizioni di vendita', st.legal.terms_html, { rows: 8 })}${textarea('cookie_html', 'Cookie policy', st.legal.cookie_html, { rows: 6 })}
+        ${textarea('privacy_html', 'Informativa sulla privacy', st.legal.privacy_html, { rows: 8 })}${textarea('terms_html', 'Condizioni di vendita', st.legal.terms_html, { rows: 8 })}${textarea('cookie_html', 'Informativa sui cookie', st.legal.cookie_html, { rows: 6 })}
         ${checkbox('withdrawal_button', 'Mostra nel piè di pagina il pulsante “Recedi dal contratto” (funzione di recesso online per i corsi venduti a distanza: verificare con il consulente)', st.legal.withdrawal_button !== false)}</fieldset>
       <fieldset><legend>Regole sblocco prezzi</legend><div class="grid2">
         ${select('unlock_scope', 'Lo sblocco vale per', [['course', 'Solo il corso richiesto'], ['all', 'Tutti i corsi']], pu.scope)}

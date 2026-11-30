@@ -20,9 +20,9 @@ export function renderCourseHero(c, { cover, coverDimensions, callOnly = false }
         ${subtitle ? html`<p class="course-presentation-subtitle">${subtitle}</p>` : ''}
         <nav class="course-presentation-actions" aria-label="Azioni del corso">
           ${callOnly
-            ? html`<a class="btn course-presentation-primary" href="/call?corso=${courseId}">Prenota una call</a>`
-            : html`<a class="btn course-presentation-primary" href="/corsi/${c?.slug}/prezzo">Scopri il prezzo</a>
-              <a class="btn btn-outline course-presentation-secondary" href="/call?corso=${courseId}">Prenota la call gratuita</a>`}
+            ? html`<a class="btn course-presentation-primary" href="/call?corso=${courseId}">Prenota una consulenza</a>`
+            : html`<a class="btn course-presentation-primary" href="/corsi/${c?.slug}/prezzo">Vedi il prezzo</a>
+              <a class="btn btn-outline course-presentation-secondary" href="/call?corso=${courseId}">Prenota una consulenza gratuita</a>`}
         </nav>
       </div>
       ${media}

@@ -38,11 +38,12 @@ test('dopo lo sblocco le domande facoltative aggiornano il contatto senza sovras
   assert.equal(x.status, 303); assert.doesNotMatch(x.headers.get('location'), /profilo=ok/);
 });
 
-test('card con un solo pulsante principale e invito alla call con un solo nome', async () => {
+test('card con un solo pulsante prezzo e invito coerente alla consulenza', async () => {
   const c = new Client(ctx.base);
   const t = (await c.get('/')).text;
-  assert.match(t, /class="card-actions"><a class="btn btn-small" href="\/corsi\/[^"]+\/prezzo">Scopri il prezzo<\/a><a class="card-more"/);
-  assert.doesNotMatch(t, /Prenota una call gratuita|Prenota ora/);
+  assert.match(t, /class="card-actions"><a class="btn btn-small" href="\/corsi\/[^"]+\/prezzo">Vedi il prezzo<\/a><a class="card-more"/);
+  assert.doesNotMatch(t, /Prenota (?:una |la )call|Prenota ora/);
   const corso = (await c.get('/corsi/corso-base-laminazione-ciglia')).text;
-  assert.match(corso, /class="course-sticky"/);
+  assert.equal((corso.match(/>Vedi il prezzo<\/a>/g) || []).length, 1);
+  assert.doesNotMatch(corso, /class="course-sticky"/);
 });

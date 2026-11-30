@@ -40,7 +40,7 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
       </section>` : ''}
 
       ${String(benefits).trim() ? html`<section class="lami-section lami-benefits" aria-labelledby="lami-benefits-title">
-        <div class="lami-section-heading"><h2 id="lami-benefits-title">Perché iscriverti</h2></div>
+        <div class="lami-section-heading"><h2 id="lami-benefits-title">Le competenze che acquisirai</h2></div>
         <div class="lami-prose">${benefits}</div>
       </section>` : ''}
       </div>
@@ -65,8 +65,8 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
       ${String(faqBlock(c.faq)).trim() ? html`<div class="lami-section lami-faq">${faqBlock(c.faq)}</div>` : ''}
 
       <section class="lami-enquiry" aria-labelledby="lami-enquiry-title">
-        <div><h2 id="lami-enquiry-title">Vuoi conoscere i dettagli per iscriverti?</h2><p>Prenota una call gratuita per ricevere tutte le informazioni sul corso e sull’iscrizione.</p></div>
-        <a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una call</a>
+        <div><h2 id="lami-enquiry-title">Lami Advance è adatto alla tua preparazione?</h2><p>Parla con Mariangela dei requisiti del corso e delle modalità di iscrizione. La consulenza è gratuita.</p></div>
+        <a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una consulenza</a>
       </section>
 
       ${(hasAudience || hasRequirements) ? html`<section class="lami-section lami-audience" aria-labelledby="lami-audience-title">
@@ -90,10 +90,10 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
       </section>` : ''}
 
       <section class="lami-last-call" aria-label="Richiesta di iscrizione">
-        <a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una call</a>
+        <a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una consulenza</a>
       </section>
     </div>
 
-    <div class="course-sticky lami-sticky"><a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una call</a></div>
+    <div class="course-sticky lami-sticky"><a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una consulenza</a></div>
   </div>`;
 }

@@ -27,13 +27,13 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
   // ---- Pagina di acquisto ----
   router.get('/acquista/:slug', async (ctx) => {
     if (!ctx.user) return loginFirst(ctx);
-    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per acquistare accedi con un account allieva.');
+    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per acquistare, accedi all’area allieve.');
     const c = await onlineCourse(ctx);
     if (!(await isPriceUnlocked(db, ctx, c.id))) return ctx.redirect(`/corsi/${c.slug}/prezzo`);
     const price = priceOf(c);
     if (price === null || price === undefined) throw new HttpError(404, 'Il prezzo di questo corso non è ancora definito.');
     const sim = providers(ctx).includes('simulazione');
-    page(ctx, `Acquista – ${c.title}`, html`<p><a href="/corsi/${c.slug}/prezzo">← Torna al prezzo</a></p><h1>Acquista</h1><p class="lead">${c.title}</p>
+    page(ctx, `Completa l’acquisto – ${c.title}`, html`<p><a href="/corsi/${c.slug}/prezzo">← Torna al prezzo</a></p><h1>Completa l’acquisto</h1><p class="lead">${c.title}</p>
       ${sim ? html`<div class="flash flash-err">Modalità di prova attiva: puoi usare la simulazione, nessun addebito reale.</div>` : ''}
       <div class="price-box"><p class="price-label">Totale</p><p class="price"><strong>${euro(price)}</strong></p>${c.price_note ? html`<p class="small">${c.price_note}</p>` : ''}</div>
       <form method="post" action="/acquista/${c.slug}" class="form">${csrfField(ctx)}
@@ -46,7 +46,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
 
   router.post('/acquista/:slug', async (ctx) => {
     if (!ctx.user) return loginFirst(ctx);
-    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per acquistare accedi con un account allieva.');
+    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per acquistare, accedi all’area allieve.');
     if (!rateLimit('checkout:' + ctx.user.id, 15, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
     const c = await onlineCourse(ctx);
     if (!(await isPriceUnlocked(db, ctx, c.id))) return ctx.redirect(`/corsi/${c.slug}/prezzo`);
@@ -150,7 +150,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
 
   router.get('/paga/:token', async (ctx) => {
     if (!ctx.user) return loginFirst(ctx);
-    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per pagare accedi con un account allieva.');
+    if (ctx.user.role !== 'student') throw new HttpError(403, 'Per pagare, accedi all’area allieve.');
     const o = await orderByToken(ctx);
     const due = Math.max(0, o.agreed_price_cents - o.received);
     if (o.status === 'paid' || due === 0) {

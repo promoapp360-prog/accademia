@@ -116,7 +116,7 @@ export function registerCourseRoutes(router, { db, config }) {
       </fieldset>
       ${c.is_bundle ? html`<fieldset><legend>Corsi inclusi nel pacchetto</legend>${others.map((o) => checkbox(`inc_${o.id}`, o.title, included.has(o.id)))}<p class="help">L'accesso al pacchetto abilita tutti i corsi inclusi.</p></fieldset>` : ''}
       <fieldset><legend>Prezzi riservati e vendita</legend>
-        <p class="help">Questi dati non compaiono mai nelle pagine pubbliche: sono visibili solo dopo l'invio del modulo “Scopri il prezzo”.</p>
+        <p class="help">Questi dati non compaiono nelle pagine pubbliche: sono visibili solo dopo l’invio del modulo “Vedi il prezzo”.</p>
         <div class="grid2">${money('list_price', 'Prezzo di listino', c.list_price_cents)}${money('offer_price', 'Prezzo in offerta', c.offer_price_cents)}
         ${input('offer_ends_at', 'Fine offerta', dateTimeInput(c.offer_ends_at), { type: 'datetime-local' })}${input('price_note', 'Nota al prezzo (es. rateizzazione)', c.price_note)}
         ${select('sale_mode', 'Modalità dopo lo sblocco', SALE_MODES, c.sale_mode)}
