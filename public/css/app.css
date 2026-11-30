@@ -667,8 +667,8 @@ body:not(.admin) .lp-teacher { display: block; }
 /* Immagine di apertura (orizzontale da computer, verticale da telefono): zone cliccabili sui pulsanti disegnati */
 .home-poster-art picture, .home-poster-art picture img { display: block; width: 100%; height: auto; }
 .home-hero .home-poster-art picture img { border-radius: 18px; box-shadow: 0 24px 60px -30px rgba(60, 10, 25, .55); }
-.home-hero .home-poster-art { max-width: 640px; }
-@media (min-width: 900px) { .home-hero .home-poster-art { width: 100%; } .home-hero-grid:not(.is-single) { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); } }
+.home-hero .home-poster-art { max-width: 576px; }
+@media (min-width: 900px) { .home-hero .home-poster-art { width: 100%; } .home-hero-grid:not(.is-single) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .home-poster-link { position: absolute; border-radius: 999px; }
 .home-poster-courses { left: 3.87%; top: 69.06%; width: 18.09%; height: 5.89%; }
 .home-poster-call { left: 23.2%; top: 69.06%; width: 22.58%; height: 5.89%; }
@@ -682,17 +682,26 @@ body:not(.admin) .lp-teacher { display: block; }
 @media (max-width: 699px) {
   .home-hero { padding: 0 0 1.25rem; }
   .home-hero-grid { gap: 1rem; }
-  /* fascia scura a tutta larghezza, nei colori della grafica: niente bande bianche ai lati */
+  /* Grafica leggermente più compatta, senza fasce aggiunte intorno. */
   .home-hero .home-hero-grid > .home-poster-art {
-    width: auto; max-width: none; margin: 0 -1rem;
-    padding: .75rem 0;
-    background: radial-gradient(120% 90% at 50% 30%, #4a2f36 0%, #33212a 55%, #22161a 100%);
+    width: 100%; max-width: 576px; margin: 0 auto;
+    padding: 0;
+    background: transparent;
   }
   /* l'immagine non supera il 65% dello schermo e mantiene le proporzioni */
   .home-poster-frame { width: min(100%, calc(65vh * 1122 / 1402)); width: min(100%, calc(65svh * 1122 / 1402)); margin: 0 auto; }
   .home-hero .home-poster-art .home-poster-frame img { max-height: 65vh; max-height: 65svh; object-fit: contain; border-radius: 0; box-shadow: none; }
   .home-poster-courses { left: 10.25%; top: 90.3%; width: 36.19%; height: 6.56%; }
   .home-poster-call { left: 48.31%; top: 90.3%; width: 41.35%; height: 6.56%; }
+}
+
+/* Home: immagini e rispettivi box ridotti insieme, senza cambiare la forma. */
+.home-intro .teacher-article > img { width: 40%; }
+@media (min-width: 900px) { .home-intro .teacher-article > img { width: 36%; } }
+body:not(.admin) .home-courses .cards { grid-template-columns: minmax(0, 1fr); max-width: 320px; margin-inline: auto; }
+@media (min-width: 760px) {
+  body:not(.admin) .home-courses .cards { max-width: none; grid-template-columns: repeat(auto-fit, minmax(0, 240px)); justify-content: center; }
+  body:not(.admin) .home-courses .cards > .card-featured { grid-template-columns: minmax(0, 300px) 1fr; }
 }
 
 /* Nome dell'Academy accanto al logo nella barra nera (coordinato con il logo) */

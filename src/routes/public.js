@@ -95,7 +95,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       ${a.banner ? html`<div class="banner"><div class="wrap">${a.banner}</div></div>` : ''}
       ${a.about || a.intro_video_url ? html`<section class="wrap block"><h2>L'Academy</h2>${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}${paragraphs(a.about)}<p><a href="/academy">Scopri di più</a></p></section>` : ''}
       ${imageGrid(a.home_gallery) ? html`<section class="wrap block"><h2>Dall'Academy</h2>${imageGrid(a.home_gallery)}</section>` : ''}
-      <section class="wrap block"><h2>Corsi in evidenza</h2>
+      <section class="wrap block home-courses"><h2>Corsi in evidenza</h2>
         ${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">I corsi saranno pubblicati a breve.</p>`}
         <p class="center"><a class="btn btn-outline" href="/corsi">Tutti i corsi</a></p></section>
       ${reviewsBlock(reviews) ? html`<div class="wrap">${reviewsBlock(reviews)}</div>` : ''}
