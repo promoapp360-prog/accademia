@@ -5,8 +5,8 @@ import { requireAdmin, normalizeEmail, isEmail } from '../../services/auth.js';
 import { normalizePhone, upsertContact } from '../../services/contacts.js';
 import { int, str, idParam, input, textarea, select, checkbox, money, postButton, toCsv, pager, dateTimeInput } from './common.js';
 
-const KIND = { price_request: 'Richiesta prezzo', call_booked: 'Call prenotata', note: 'Nota', status: 'Cambio stato', manual: 'Inserimento manuale', order: 'Ordine', info_request: 'Richiesta informazioni' };
-const ORIGINS = [['web', 'Sito / landing'], ['manuale', 'Manuale'], ['whatsapp', 'WhatsApp'], ['telefono', 'Telefono'], ['social', 'Social'], ['altro', 'Altro']];
+const KIND = { price_request: 'Richiesta prezzo', call_booked: 'Consulenza prenotata', note: 'Nota', status: 'Cambio stato', manual: 'Inserimento manuale', order: 'Ordine', info_request: 'Richiesta informazioni' };
+const ORIGINS = [['web', 'Sito / pagina promozionale'], ['manuale', 'Manuale'], ['whatsapp', 'WhatsApp'], ['telefono', 'Telefono'], ['social', 'Social'], ['altro', 'Altro']];
 
 function romeLocalToDate(v) {
   // "YYYY-MM-DDTHH:MM" ora italiana -> Date
@@ -141,9 +141,9 @@ export function registerCrmRoutes(router, { db }) {
           <h2>Aggiungi nota</h2><form method="post" action="/admin/crm/${id}/nota" class="form">${csrfField(ctx)}${textarea('message', 'Nota interna', '', { rows: 3 })}<button class="btn btn-small">Aggiungi</button></form>
           <h2>Ordini</h2>${orders.length ? html`<ul class="list plain">${orders.map((o) => html`<li><a href="/admin/vendite/${o.id}">${o.title}</a> – ${euro(o.agreed_price_cents)} (${o.status})</li>`)}</ul>` : html`<p class="small">Nessun ordine.</p>`}
           <p><a class="btn btn-small btn-outline" href="/admin/vendite/nuovo?contatto=${id}">+ Registra ordine</a></p>
-          <h2>Call</h2><p><a class="btn btn-small btn-outline" href="/admin/call/nuova?contatto=${id}">+ Fissa una call</a></p>${bookings.length ? html`<ul class="list plain">${bookings.map((b) => html`<li><a href="/admin/call/${b.id}">${dateIt(b.starts_at, true)}</a> – ${b.status}${b.outcome ? ` – ${b.outcome}` : ''}</li>`)}</ul>` : html`<p class="small">Nessuna call.</p>`}
+          <h2>Consulenze</h2><p><a class="btn btn-small btn-outline" href="/admin/call/nuova?contatto=${id}">+ Fissa una consulenza</a></p>${bookings.length ? html`<ul class="list plain">${bookings.map((b) => html`<li><a href="/admin/call/${b.id}">${dateIt(b.starts_at, true)}</a> – ${({ pending: 'Da confermare', confirmed: 'Confermata', cancelled: 'Annullata', done: 'Effettuata' })[b.status] || b.status}${b.outcome ? ` – ${b.outcome}` : ''}</li>`)}</ul>` : html`<p class="small">Nessuna consulenza.</p>`}
           <h2>Storico</h2>${events.length ? html`<ul class="timeline">${events.map((e) => html`<li><span class="small">${dateIt(e.created_at, true)}</span> <strong>${KIND[e.kind] || e.kind}</strong>
-            ${e.course_title ? html` · ${e.course_title}` : ''}${e.landing_title ? html` · landing “${e.landing_title}”` : ''}${e.source_page ? html` · <span class="small">${e.source_page}</span>` : ''}${e.campaign ? html` · campagna ${e.campaign}` : ''}
+            ${e.course_title ? html` · ${e.course_title}` : ''}${e.landing_title ? html` · pagina promozionale “${e.landing_title}”` : ''}${e.source_page ? html` · <span class="small">${e.source_page}</span>` : ''}${e.campaign ? html` · campagna ${e.campaign}` : ''}
             ${e.message ? html`<br>${e.message}` : ''}</li>`)}</ul>` : html`<p class="small">Nessun evento.</p>`}
         </div></div>` }));
   });

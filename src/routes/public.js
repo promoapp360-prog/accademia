@@ -328,7 +328,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (mode === 'catalogo') return ctx.redirect('/corsi', 302);
     if (mode === 'call') return ctx.redirect('/call', 302);
     if (mode === 'home') return ctx.redirect('/', 302);
-    const text = String(k.offline_text || '').trim() || 'Questa pagina non è al momento disponibile. Scopri i corsi dell\'Academy oppure prenota una call gratuita: ti aiuteremo a scegliere il percorso più adatto a te.';
+    const text = String(k.offline_text || '').trim() || 'Questa pagina non è al momento disponibile. Scopri i corsi dell\'Academy oppure prenota una consulenza gratuita: ti aiuteremo a scegliere il percorso più adatto a te.';
     ctx.html(layout(ctx, { title: 'Pagina non disponibile', noindex: true, body: html`<section class="wrap narrow block lp-offline">
       <h1>${k.offline_title || 'Questa offerta non è più attiva'}</h1>${paragraphs(text)}
       <div class="btn-row"><a class="btn" href="/corsi">Consulta i corsi</a><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></div></section>` }), 410);

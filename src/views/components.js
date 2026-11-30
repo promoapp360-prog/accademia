@@ -46,7 +46,7 @@ export function contactFields(ctx, { values = {}, errors = {}, courses = null, i
     ${csrfField(ctx)}`;
 }
 
-const ERROR_FIELD_LABELS = { first_name: 'Nome', last_name: 'Cognome', email: 'Email', phone: 'Cellulare', course_id: 'Corso di interesse', privacy: 'Informativa privacy', ...FIELD_LABELS };
+const ERROR_FIELD_LABELS = { first_name: 'Nome', last_name: 'Cognome', email: 'Email', phone: 'Cellulare', course_id: 'Corso di interesse', privacy: 'Informativa privacy', course: 'Corso', confirm: 'Conferma della richiesta', slot: 'Orario', mode: 'Modalità', password: 'Password', current_password: 'Password attuale', new_password: 'Nuova password', ...FIELD_LABELS };
 // Riepilogo errori: riceve il focus all'apertura e porta con un tocco al campo da correggere
 export function errorSummary(errors) {
   const keys = Object.keys(errors || {});

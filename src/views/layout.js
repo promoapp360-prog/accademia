@@ -188,7 +188,7 @@ function orgJsonLd(ctx, site) {
 export function adminLayout(ctx, { title, body }) {
   const links = [
     ['/admin', 'Riepilogo'], ['/admin/crm', 'Contatti CRM'], ['/admin/call/calendario', 'Calendario consulenze'], ['/admin/vendite', 'Vendite'],
-    ['/admin/corsi', 'Corsi'], ['/admin/allieve', 'Allieve'], ['/admin/attestati', 'Attestati'], ['/admin/landing', 'Landing'],
+    ['/admin/corsi', 'Corsi'], ['/admin/allieve', 'Allieve'], ['/admin/attestati', 'Attestati'], ['/admin/landing', 'Pagine promozionali'],
     ['/admin/recensioni', 'Recensioni'], ['/admin/sconti', 'Codici sconto'], ['/admin/statistiche', 'Statistiche'], ['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'],
   ];
   const p = ctx.url.pathname;

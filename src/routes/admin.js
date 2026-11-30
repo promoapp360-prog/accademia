@@ -41,7 +41,7 @@ export function registerAdminRoutes(router, deps) {
     const courseGaps = (await db.query(`SELECT count(*)::int n FROM courses WHERE status = 'published' AND list_price_cents IS NULL`)).rows[0].n;
     if (courseGaps) todo.push(html`<li>${courseGaps} corsi pubblicati senza prezzo: <a href="/admin/corsi">completa i prezzi</a> (fino ad allora dopo lo sblocco si vede “prezzo in definizione”).</li>`);
     if (!ctx.settings.legal.privacy_html) todo.push(html`<li>Informativa privacy non inserita: <a href="/admin/impostazioni#legale">aggiungi il testo approvato</a>.</li>`);
-    if (!ctx.settings.booking.enabled) todo.push(html`<li>Prenotazione call disattivata: <a href="/admin/call">imposta disponibilità</a>.</li>`);
+    if (!ctx.settings.booking.enabled) todo.push(html`<li>Prenotazione consulenze disattivata: <a href="/admin/call">imposta disponibilità</a>.</li>`);
     if (!ctx.settings.academy.about) todo.push(html`<li>Presentazione Academy e biografia da inserire: <a href="/admin/impostazioni">Impostazioni</a>.</li>`);
     if (config.payments.simulation) todo.unshift(html`<li><strong>Simulatore di pagamento attivo</strong> (<code>PAYMENTS_SIMULATION=1</code>): usalo solo per prove. In produzione si disattiva da solo.</li>`);
     const tile = (n, label, href) => html`<a class="tile" href="${href}"><span class="tile-n">${n}</span><span>${label}</span></a>`;
@@ -49,19 +49,19 @@ export function registerAdminRoutes(router, deps) {
       ${todo.length ? html`<div class="todo"><h2>Da completare</h2><ul>${todo}</ul></div>` : ''}
       <div class="tiles">
         ${tile(s.new_contacts, 'Nuovi contatti (7 gg)', '/admin/crm')}${tile(s.price_requests, 'Richieste prezzo (30 gg)', '/admin/crm')}
-        ${tile(s.calls, `Call in programma${s.calls_pending ? ` (${s.calls_pending} da confermare)` : ''}`, '/admin/call/calendario')}${tile(s.followups, 'Da ricontattare', '/admin/crm?ricontatto=1')}
+        ${tile(s.calls, `Consulenze in programma${s.calls_pending ? ` (${s.calls_pending} da confermare)` : ''}`, '/admin/call/calendario')}${tile(s.followups, 'Da ricontattare', '/admin/crm?ricontatto=1')}
         ${tile(s.deals, 'Trattative aperte', '/admin/crm')}${tile(s.students, 'Allieve', '/admin/allieve')}
         ${tile(s.published, 'Corsi pubblicati', '/admin/corsi')}${tile(s.sold, 'Ordini pagati', '/admin/vendite?stato=paid')}
         ${tile(euro(s.revenue_month), 'Incassi del mese', '/admin/vendite')}${tile(euro(s.revenue_total), 'Incassi totali registrati', '/admin/vendite')}
         ${tile(s.certs_pending, 'Attestati da approvare', '/admin/attestati')}
       </div>
       <div class="cols">
-        <div><h2>Prossime call</h2>${nextCalls.length ? html`<ul class="list plain">${nextCalls.map((c) => html`<li><a href="/admin/call/${c.id}">${dateIt(c.starts_at, true)}</a> – ${c.first_name} ${c.last_name}${c.status === 'pending' ? ' (da confermare)' : ''}</li>`)}</ul>` : html`<p class="small">Nessuna call in programma.</p>`}
+        <div><h2>Prossime consulenze</h2>${nextCalls.length ? html`<ul class="list plain">${nextCalls.map((c) => html`<li><a href="/admin/call/${c.id}">${dateIt(c.starts_at, true)}</a> – ${c.first_name} ${c.last_name}${c.status === 'pending' ? ' (da confermare)' : ''}</li>`)}</ul>` : html`<p class="small">Nessuna consulenza in programma.</p>`}
           <h2>Da ricontattare</h2>${followups.length ? html`<ul class="list plain">${followups.map((c) => html`<li><a href="/admin/crm/${c.id}">${c.first_name} ${c.last_name}</a> – ${dateIt(c.next_followup_at, true)}</li>`)}</ul>` : html`<p class="small">Nessun ricontatto in scadenza.</p>`}</div>
-        <div><h2>Ultime richieste prezzo</h2>${recentReq.length ? html`<ul class="list plain">${recentReq.map((r) => html`<li><a href="/admin/crm/${r.id}">${r.first_name} ${r.last_name}</a> – ${r.title || '—'}${r.landing ? html` <span class="small">(landing ${r.landing})</span>` : ''} <span class="small">${dateIt(r.created_at, true)}</span></li>`)}</ul>` : html`<p class="small">Nessuna richiesta.</p>`}
+        <div><h2>Ultime richieste prezzo</h2>${recentReq.length ? html`<ul class="list plain">${recentReq.map((r) => html`<li><a href="/admin/crm/${r.id}">${r.first_name} ${r.last_name}</a> – ${r.title || '—'}${r.landing ? html` <span class="small">(pagina promozionale ${r.landing})</span>` : ''} <span class="small">${dateIt(r.created_at, true)}</span></li>`)}</ul>` : html`<p class="small">Nessuna richiesta.</p>`}
           <h2>Ultimi contatti</h2>${recentContacts.length ? html`<ul class="list plain">${recentContacts.map((r) => html`<li><a href="/admin/crm/${r.id}">${r.first_name} ${r.last_name}</a> – ${r.label || '—'} <span class="small">${r.origin} · ${dateIt(r.created_at)}</span></li>`)}</ul>` : html`<p class="small">Nessun contatto.</p>`}
           <h2>Richieste prezzo per corso (30 gg)</h2>${byCourse.length ? html`<ul class="list plain">${byCourse.map((r) => html`<li>${r.title}: ${r.n}</li>`)}</ul>` : html`<p class="small">Nessuna richiesta.</p>`}
-          <h2>Landing</h2>${landings.length ? html`<ul class="list plain">${landings.map((l) => html`<li><a href="/admin/landing/${l.id}">${l.title}</a>: ${l.views} visite, ${l.req} richieste</li>`)}</ul>` : html`<p class="small">Nessuna landing pubblicata.</p>`}</div>
+          <h2>Pagine promozionali</h2>${landings.length ? html`<ul class="list plain">${landings.map((l) => html`<li><a href="/admin/landing/${l.id}">${l.title}</a>: ${l.views} visite, ${l.req} richieste</li>`)}</ul>` : html`<p class="small">Nessuna pagina promozionale pubblicata.</p>`}</div>
       </div>` }));
   });
 
@@ -108,17 +108,17 @@ export function registerAdminRoutes(router, deps) {
       <div class="tiles">
         <div class="tile"><span class="tile-n">${tot.contacts}</span><span>Nuovi contatti</span></div>
         <div class="tile"><span class="tile-n">${tot.price_requests}</span><span>Richieste prezzo (${tot.requesters} persone)</span></div>
-        <div class="tile"><span class="tile-n">${tot.bookings}</span><span>Call prenotate</span></div>
+        <div class="tile"><span class="tile-n">${tot.bookings}</span><span>Consulenze prenotate</span></div>
         <div class="tile"><span class="tile-n">${tot.orders}</span><span>Ordini creati (${tot.paid_orders} pagati)</span></div>
         <div class="tile"><span class="tile-n">${euro(tot.revenue)}</span><span>Incassi netti registrati</span></div>
         <div class="tile"><span class="tile-n">${pct(tot.converted, tot.requesters)}</span><span>Conversione richiesta prezzo → ordine pagato</span></div>
       </div>
-      <h2>Per corso</h2>${table(['Corso', 'Richieste prezzo', 'Call', 'Ordini pagati', 'Valore ordini pagati'], byCourse.map((r) => [r.title, r.req, r.calls, r.sold, euro(r.value)]))}
-      <h2>Landing</h2>${table(['Landing', 'Richieste nel periodo', 'Vendite nel periodo', 'Visite totali', 'Clic totali'], byLanding.map((r) => [r.title, r.req, r.sales, r.views, Object.values(r.clicks || {}).reduce((a, b) => a + b, 0)]))}
-      <p class="help">Visite e clic delle landing sono totali complessivi (non suddivisi per periodo). Meta e Google, se attivati, misurano solo chi ha dato il consenso.</p>
+      <h2>Per corso</h2>${table(['Corso', 'Richieste prezzo', 'Consulenze', 'Ordini pagati', 'Valore ordini pagati'], byCourse.map((r) => [r.title, r.req, r.calls, r.sold, euro(r.value)]))}
+      <h2>Pagine promozionali</h2>${table(['Pagina promozionale', 'Richieste nel periodo', 'Vendite nel periodo', 'Visite totali', 'Clic totali'], byLanding.map((r) => [r.title, r.req, r.sales, r.views, Object.values(r.clicks || {}).reduce((a, b) => a + b, 0)]))}
+      <p class="help">Visite e clic delle pagine promozionali sono totali complessivi (non suddivisi per periodo). Meta e Google, se attivati, misurano solo chi ha dato il consenso.</p>
       <h2>Campagne (utm_campaign)</h2>${table(['Campagna', 'Richieste'], byCampaign.map((r) => [r.campaign, r.n]))}
       <h2>Origine nuovi contatti</h2>${table(['Origine', 'Contatti'], byOrigin.map((r) => [r.origin, r.n]))}
-      <h2>Call nel periodo</h2>${table(['Stato', 'Numero'], callStatus.map((r) => [CALL[r.status] || r.status, r.n]))}` }));
+      <h2>Consulenze nel periodo</h2>${table(['Stato', 'Numero'], callStatus.map((r) => [CALL[r.status] || r.status, r.n]))}` }));
   });
 
   // ---- Impostazioni ----
@@ -135,7 +135,7 @@ export function registerAdminRoutes(router, deps) {
         ${input('email', 'Email pubblica', a.email, { type: 'email' })}${input('phone', 'Telefono pubblico', a.phone)}
         ${input('whatsapp', 'Numero WhatsApp (con prefisso, es. 39333...)', a.whatsapp)}${input('instagram', 'Instagram (link completo)', a.instagram, { type: 'url' })}
         ${input('facebook', 'Facebook (link completo)', a.facebook, { type: 'url' })}${input('tiktok', 'TikTok (link completo)', a.tiktok, { type: 'url' })}</div>
-        ${input('tagline', 'Frase di presentazione (homepage)', a.tagline)}${input('banner', 'Banner homepage (testo breve, vuoto = nascosto)', a.banner)}
+        ${input('tagline', 'Frase di presentazione (pagina iniziale)', a.tagline)}${input('banner', 'Avviso nella pagina iniziale (testo breve, vuoto = nascosto)', a.banner)}
         ${textarea('about', 'Presentazione Academy', a.about, { rows: 6 })}${textarea('teacher_bio', 'Biografia ed esperienza della docente', a.teacher_bio, { rows: 6 })}
         ${textarea('training_text', 'Testo introduttivo della pagina “Formazione” (facoltativo)', a.training_text, { rows: 4 })}
         ${input('company_info', 'Dati aziendali nel piè di pagina (es. ragione sociale, P.IVA)', a.company_info)}</fieldset>
@@ -150,10 +150,10 @@ export function registerAdminRoutes(router, deps) {
         <h3>Campi del modulo (nome, cognome, email e cellulare sono sempre obbligatori)</h3><div class="grid2">
         ${fieldMode('city', 'Città')}${fieldMode('experience', 'Esperienza beauty')}${fieldMode('business', 'Attività')}${fieldMode('message', 'Messaggio')}</div></fieldset>
       <fieldset><legend>Avvisi email a Mariangela</legend><p class="help">Inviati all'email pubblica dell'Academy${config.emailEnabled ? '' : ' quando le email di servizio saranno attive'}.</p>
-        ${checkbox('n_price_request', 'Nuova richiesta prezzo', st.notifications?.price_request !== false)}${checkbox('n_call', 'Nuova call prenotata o annullata', st.notifications?.call !== false)}
+        ${checkbox('n_price_request', 'Nuova richiesta prezzo', st.notifications?.price_request !== false)}${checkbox('n_call', 'Nuova consulenza prenotata o annullata', st.notifications?.call !== false)}
         ${checkbox('n_info', 'Nuova richiesta di informazioni', st.notifications?.info !== false)}${checkbox('n_sale', 'Nuova vendita online', st.notifications?.sale !== false)}</fieldset>
       <fieldset><legend>Account allieve</legend>${checkbox('registration_open', 'Registrazione libera dal sito (se disattivata, gli account si creano su invito)', st.accounts.registration_open)}</fieldset>
-      <fieldset><legend>Tracciamento (facoltativo)</legend><p class="help">Gli strumenti vengono caricati solo se configurati qui e solo dopo il consenso della visitatrice al banner cookie. Aggiorna la cookie policy prima di attivarli.</p>
+      <fieldset><legend>Tracciamento (facoltativo)</legend><p class="help">Gli strumenti vengono caricati solo se configurati qui e solo dopo il consenso della visitatrice al banner cookie. Aggiorna l’informativa sui cookie prima di attivarli.</p>
         <div class="grid2">${input('meta_pixel_id', 'ID Pixel Meta', st.tracking.meta_pixel_id)}${input('google_tag_id', 'ID Google (G-... / AW-...)', st.tracking.google_tag_id)}</div></fieldset>
       <button class="btn">Salva impostazioni</button></form>
       <h2 id="pagamenti">Metodi di pagamento sul sito</h2>
@@ -165,9 +165,9 @@ export function registerAdminRoutes(router, deps) {
         <div class="grid2">${input('bank_holder', 'Intestatario del conto', st.bank?.holder)}${input('bank_iban', 'IBAN', st.bank?.iban)}
         ${input('bank_name', 'Banca (facoltativo)', st.bank?.bank_name)}${input('bank_instructions', 'Istruzioni aggiuntive (facoltativo)', st.bank?.instructions)}</div>
         <button class="btn btn-small">Salva metodi di pagamento</button></form>
-      <h2>Copertina della homepage</h2>
+      <h2>Copertina della pagina iniziale</h2>
       <form method="post" action="/admin/impostazioni/copertina" enctype="multipart/form-data" class="form">${csrfField(ctx)}
-        <p class="help">${st.home?.poster_file_id ? 'È in uso una copertina caricata dal gestionale.' : 'È in uso la grafica predefinita del sito.'} Formato consigliato verticale (circa 1100×1400 px). I pulsanti “Scopri i corsi” e “Prenota una call” restano sotto l'immagine.</p>
+        <p class="help">${st.home?.poster_file_id ? 'È in uso una copertina caricata dal gestionale.' : 'È in uso la grafica predefinita del sito.'} Formato consigliato verticale (circa 1100×1400 px). I pulsanti “Scopri i corsi” e “Prenota una consulenza” restano sotto l'immagine.</p>
         ${st.home?.poster_file_id ? html`<img class="thumb" src="/file/${st.home.poster_file_id}" alt="Copertina attuale"> ${checkbox('remove_poster', 'Torna alla grafica predefinita', false)}` : ''}
         <div class="field"><label for="a-poster">Nuova copertina</label><input id="a-poster" type="file" name="poster" accept="image/*"></div>
         ${input('poster_alt', 'Descrizione della copertina (per accessibilità e Google)', st.home?.poster_alt)}
@@ -179,7 +179,7 @@ export function registerAdminRoutes(router, deps) {
       <form method="post" action="/admin/impostazioni/media" enctype="multipart/form-data" class="form">${csrfField(ctx)}
         <div class="field"><label for="a-tp">Foto della docente</label>${st.academy.teacher_photo_file_id ? html`<img class="thumb" src="/file/${st.academy.teacher_photo_file_id}" alt="Foto attuale"> ${checkbox('remove_teacher_photo', 'Rimuovi e torna alla foto predefinita', false)}` : html`<img class="thumb" src="/static/img/mariangela-nevola-360.webp" alt="Foto predefinita"><span class="hint">Foto predefinita del sito. Caricane una nuova per sostituirla.</span>`}<input id="a-tp" type="file" name="teacher_photo" accept="image/*"></div>
         ${input('intro_video_url', 'Video introduttivo (YouTube o Vimeo)', st.academy.intro_video_url, { type: 'url' })}
-        <h3>Galleria homepage</h3><div class="thumbs">${(st.academy.home_gallery || []).map((g) => html`<label class="thumb-item"><img class="thumb" src="/file/${g.id}" alt=""><span><input type="checkbox" name="remove_gallery[]" value="${g.id}"> rimuovi</span></label>`)}</div>
+        <h3>Galleria della pagina iniziale</h3><div class="thumbs">${(st.academy.home_gallery || []).map((g) => html`<label class="thumb-item"><img class="thumb" src="/file/${g.id}" alt=""><span><input type="checkbox" name="remove_gallery[]" value="${g.id}"> rimuovi</span></label>`)}</div>
         <div class="field"><label for="a-hg">Aggiungi foto (solo fotografie autorizzate)</label><input id="a-hg" type="file" name="gallery_new" accept="image/*"></div>
         <button class="btn btn-small">Salva foto e video</button></form>
       <h2>Modello dell'attestato</h2>

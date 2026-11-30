@@ -1,19 +1,19 @@
 // Stato di una landing: online solo se pubblicata e dentro l'eventuale finestra di date.
 export function landingState(l, now = new Date()) {
   if (!l || l.status === 'draft') return { online: false, reason: 'draft', label: 'Bozza' };
-  if (l.status !== 'published') return { online: false, reason: 'off', label: 'Offline' };
+  if (l.status !== 'published') return { online: false, reason: 'off', label: 'Disattivata' };
   if (l.online_from && new Date(l.online_from) > now) return { online: false, reason: 'scheduled', label: 'Programmata' };
   if (l.online_until && new Date(l.online_until) <= now) return { online: false, reason: 'expired', label: 'Scaduta' };
-  return { online: true, reason: 'online', label: 'Online' };
+  return { online: true, reason: 'online', label: 'Pubblicata' };
 }
 
 // Cosa vede chi apre il link di una landing offline
 export const OFFLINE_MODES = {
-  messaggio: 'Una pagina con un messaggio e i pulsanti verso corsi e call',
+  messaggio: 'Una pagina con un messaggio e i pulsanti verso corsi e consulenze',
   corso: 'Va alla pagina del corso collegato',
   catalogo: 'Va al catalogo dei corsi',
-  call: 'Va alla prenotazione della call gratuita',
-  home: 'Va alla home del sito',
+  call: 'Va alla prenotazione della consulenza gratuita',
+  home: 'Va alla pagina iniziale del sito',
 };
 
 export const LANDING_ACCENTS = {

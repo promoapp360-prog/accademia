@@ -258,14 +258,14 @@ export function registerSalesRoutes(router, { db, config }) {
     const back = { back: base };
     const minutes = Number(b.slot_minutes) || 30;
     const rulesCount = (await db.query('SELECT count(*)::int n FROM availability_rules')).rows[0].n;
-    ctx.html(adminLayout(ctx, { title: 'Calendario call', body: html`
+    ctx.html(adminLayout(ctx, { title: 'Calendario consulenze', body: html`
       <div class="call-status ${b.enabled ? 'is-open' : 'is-closed'}">
-        <p><strong>${b.enabled ? 'Prenotazioni online aperte' : 'Prenotazioni online chiuse'}</strong> ${b.enabled ? `Le persone vedono gli orari liberi e prenotano da sole (call da ${minutes} minuti).` : 'Il pulsante “Prenota una call” mostra il modulo “Ti richiamiamo noi”.'}</p>
+        <p><strong>${b.enabled ? 'Prenotazioni online aperte' : 'Prenotazioni online chiuse'}</strong> ${b.enabled ? `Le persone vedono gli orari liberi e prenotano da sole (consulenze da ${minutes} minuti).` : 'Il pulsante “Prenota una consulenza” mostra il modulo “Ti richiamiamo noi”.'}</p>
         ${postButton(ctx, '/admin/call/apertura', b.enabled ? 'Chiudi le prenotazioni' : 'Apri le prenotazioni', { cls: b.enabled ? 'btn btn-small btn-outline' : 'btn btn-small', hidden: back })}
       </div>
       ${!rulesCount ? html`<p class="flash flash-err">Non hai ancora orari settimanali. Aggiungili da <a href="/admin/call#orari">Orari e impostazioni</a> oppure apri orari per singole giornate qui sotto.</p>` : ''}
       <div class="btn-row"><a class="btn btn-small btn-outline" href="?da=${isoShift(-7)}">‹ Settimana precedente</a><a class="btn btn-small btn-outline" href="?">Questa settimana</a><a class="btn btn-small btn-outline" href="?da=${isoShift(7)}">Settimana successiva ›</a>
-        <a class="btn btn-small" href="/admin/call/nuova">Fissa una call</a><a class="btn btn-small btn-outline" href="/admin/call">Elenco, orari e impostazioni</a></div>
+        <a class="btn btn-small" href="/admin/call/nuova">Fissa una consulenza</a><a class="btn btn-small btn-outline" href="/admin/call">Elenco, orari e impostazioni</a></div>
       <div class="admin-week">${days.map((p, i) => {
     const sc = schedules[i];
     const inSlots = new Set(sc.slots.filter((x) => x.bookingId).map((x) => x.bookingId));
@@ -285,18 +285,18 @@ export function registerSalesRoutes(router, { db, config }) {
     if (x.state === 'past') return '';
     return html`<li class="aw-slot is-free"><span class="aw-time">${t(x.start)}</span> Libero ${postButton(ctx, '/admin/call/blocca', 'Chiudi', { hidden: { start: x.start.toISOString(), end: x.end.toISOString(), ...back } })}</li>`;
   })}
-        ${extraBookings.map((r) => html`<li class="aw-slot is-booked ${r.status}"><a href="/admin/call/${r.id}"><span class="aw-time">${t(r.starts_at)}</span> ${r.first_name ? `${r.first_name} ${r.last_name}` : 'Call'}</a></li>`)}
+        ${extraBookings.map((r) => html`<li class="aw-slot is-booked ${r.status}"><a href="/admin/call/${r.id}"><span class="aw-time">${t(r.starts_at)}</span> ${r.first_name ? `${r.first_name} ${r.last_name}` : 'Consulenza'}</a></li>`)}
         ${!sc.slots.some((x) => x.state !== 'past') && !extraBookings.length ? html`<li class="aw-empty">${isPast || sc.slots.length ? 'Nessun orario ancora disponibile' : 'Nessun orario'}</li>` : ''}
       </ul>
       ${isPast ? '' : html`<div class="aw-actions">
-        ${postButton(ctx, '/admin/call/giorno', sc.closed ? 'Riapri giornata' : 'Chiudi giornata', { hidden: { day: p.iso, action: sc.closed ? 'riapri' : 'chiudi', ...back }, confirm: sc.closed ? '' : 'Chiudere la giornata? Le call già prenotate restano valide.' })}
+        ${postButton(ctx, '/admin/call/giorno', sc.closed ? 'Riapri giornata' : 'Chiudi giornata', { hidden: { day: p.iso, action: sc.closed ? 'riapri' : 'chiudi', ...back }, confirm: sc.closed ? '' : 'Chiudere la giornata? Le consulenze già prenotate restano valide.' })}
         <details><summary>Aggiungi orari</summary><form method="post" action="/admin/call/extra" class="aw-extra">${csrfField(ctx)}
           <input type="hidden" name="day" value="${p.iso}"><input type="hidden" name="back" value="${base}">
           <label>Dalle <input type="time" name="start_time" required></label><label>Alle <input type="time" name="end_time" required></label><button class="btn btn-small">Apri</button></form>
           ${sc.extras.map((e) => html`<p class="small">Straordinario ${e.start_time}–${e.end_time} ${postButton(ctx, `/admin/call/extra/${e.id}/elimina`, 'Rimuovi', { hidden: back })}</p>`)}</details>
       </div>`}</section>`;
   })}</div>
-      <p class="help">Libero: prenotabile online. Chiuso: non visibile alle persone. Le call già prenotate non vengono mai cancellate chiudendo un orario o una giornata.</p>` }));
+      <p class="help">Libero: prenotabile online. Chiuso: non visibile alle persone. Le consulenze già prenotate non vengono mai cancellate chiudendo un orario o una giornata.</p>` }));
   });
   const backTo = (ctx) => `/admin/call/calendario${/^\d{4}-\d{2}-\d{2}$/.test(ctx.body.back || '') ? `?da=${ctx.body.back}` : ''}`;
   router.post('/admin/call/apertura', A, async (ctx) => {
@@ -332,7 +332,7 @@ export function registerSalesRoutes(router, { db, config }) {
     const r = (await db.query(`UPDATE bookings b SET status = $2 FROM contacts c WHERE b.id = $1 AND c.id = b.contact_id RETURNING b.starts_at, c.email, c.first_name`, [id, status])).rows[0]
       || (await db.query('UPDATE bookings SET status = $2 WHERE id = $1 RETURNING starts_at', [id, status])).rows[0];
     if (r?.email && status !== 'done') await sendTemplate(db, config, ctx.settings, r.email, 'callUpdated', { name: r.first_name, when: dateIt(r.starts_at, true), status });
-    ctx.flashNext(status === 'confirmed' ? 'Call confermata.' : status === 'cancelled' ? 'Call annullata.' : 'Call segnata come effettuata.');
+    ctx.flashNext(status === 'confirmed' ? 'Consulenza confermata.' : status === 'cancelled' ? 'Consulenza annullata.' : 'Consulenza segnata come effettuata.');
     ctx.redirect(backTo(ctx));
   });
 
@@ -342,14 +342,14 @@ export function registerSalesRoutes(router, { db, config }) {
     const contacts = cid ? (await db.query('SELECT id, first_name, last_name, email FROM contacts WHERE id = $1', [cid])).rows : (await db.query('SELECT id, first_name, last_name, email FROM contacts ORDER BY created_at DESC LIMIT 500')).rows;
     const courses = (await db.query('SELECT id, title FROM courses ORDER BY position')).rows;
     const b = ctx.settings.booking;
-    ctx.html(adminLayout(ctx, { title: 'Fissa una call', body: html`<p><a href="/admin/call/calendario">← Calendario</a></p>
+    ctx.html(adminLayout(ctx, { title: 'Fissa una consulenza', body: html`<p><a href="/admin/call/calendario">← Calendario</a></p>
       ${contacts.length ? html`<form method="post" action="/admin/call/nuova" class="form">${csrfField(ctx)}
         ${select('contact_id', 'Contatto', contacts.map((c) => [c.id, `${c.first_name} ${c.last_name}${c.email ? ` (${c.email})` : ''}`]), cid)}
         ${select('course_id', 'Corso di interesse', [['', '—'], ...courses.map((c) => [c.id, c.title])], '')}
         <div class="grid2">${input('starts_at', 'Data e ora (ora italiana)', '', { type: 'datetime-local', required: true })}${input('minutes', 'Durata (minuti)', b.slot_minutes || 30, { type: 'number', attrs: 'min="10" max="240"' })}</div>
         ${input('mode', 'Modalità o link videochiamata', 'telefono')}${textarea('notes', 'Note', '')}
         ${checkbox('notify', 'Invia email di conferma al contatto (se le email sono attive)', true)}
-        <button class="btn">Fissa la call</button></form>` : html`<p class="empty">Nessun contatto: crealo prima nel CRM.</p>`}` }));
+        <button class="btn">Fissa la consulenza</button></form>` : html`<p class="empty">Nessun contatto: crealo prima nel CRM.</p>`}` }));
   });
   router.post('/admin/call/nuova', A, async (ctx) => {
     const b = ctx.body; const cid = int(b.contact_id);
@@ -363,12 +363,12 @@ export function registerSalesRoutes(router, { db, config }) {
       id = (await db.query(`INSERT INTO bookings(contact_id, course_id, starts_at, ends_at, status, mode, notes) VALUES ($1,$2,$3,$4,'confirmed',$5,$6) RETURNING id`,
         [cid, int(b.course_id), start, end, str(b.mode, 300) || 'telefono', str(b.notes, 3000)])).rows[0].id;
     } catch (e) {
-      if (isSlotConflict(e)) { ctx.flashNext('In quell\'orario c\'è già un\'altra call.', 'err'); return ctx.redirect(`/admin/call/nuova?contatto=${cid}`); }
+      if (isSlotConflict(e)) { ctx.flashNext('In quell\'orario c\'è già un\'altra consulenza.', 'err'); return ctx.redirect(`/admin/call/nuova?contatto=${cid}`); }
       throw e;
     }
     await db.query(`INSERT INTO contact_events(contact_id, kind, course_id, message, data) VALUES ($1,'call_booked',$2,'Call fissata dal gestionale',$3)`, [cid, int(b.course_id), { booking_id: id }]);
     if (b.notify === '1' && contact.email) await sendTemplate(db, config, ctx.settings, contact.email, 'callRequested', { name: contact.first_name, when: dateIt(start, true), confirmed: true });
-    ctx.flashNext('Call fissata.'); ctx.redirect(`/admin/call/${id}`);
+    ctx.flashNext('Consulenza fissata.'); ctx.redirect(`/admin/call/${id}`);
   });
 
   router.get('/admin/call', A, async (ctx) => {
@@ -379,23 +379,23 @@ export function registerSalesRoutes(router, { db, config }) {
     const rules = (await db.query('SELECT * FROM availability_rules ORDER BY weekday, start_time')).rows;
     const blackout = (await db.query(`SELECT to_char(day,'YYYY-MM-DD') AS day, reason FROM blackout_days WHERE day >= current_date ORDER BY day`)).rows;
     const free = b.enabled ? (await availableSlots(db, b)).reduce((n, d) => n + d.slots.length, 0) : 0;
-    ctx.html(adminLayout(ctx, { title: 'Call gratuite', body: html`
-      <p>${b.enabled ? `Prenotazioni online attive · ${free} slot liberi nei prossimi ${b.days_ahead} giorni.` : 'Prenotazioni online disattivate: attivale dopo aver impostato le disponibilità.'}</p>
-      <div class="btn-row"><a class="btn btn-small" href="/admin/call/calendario">Calendario settimanale</a><a class="btn btn-small btn-outline" href="/admin/call/nuova">+ Fissa una call</a></div>
+    ctx.html(adminLayout(ctx, { title: 'Consulenze gratuite', body: html`
+      <p>${b.enabled ? `Prenotazioni online attive · ${free} orari liberi nei prossimi ${b.days_ahead} giorni.` : 'Prenotazioni online disattivate: attivale dopo aver impostato le disponibilità.'}</p>
+      <div class="btn-row"><a class="btn btn-small" href="/admin/call/calendario">Calendario settimanale</a><a class="btn btn-small btn-outline" href="/admin/call/nuova">+ Fissa una consulenza</a></div>
       <p><a href="?">Prossime</a> · <a href="?passate=1">Passate</a></p>
       ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Quando</th><th>Contatto</th><th>Corso</th><th>Modalità</th><th>Stato</th></tr></thead><tbody>
       ${rows.map((r) => html`<tr><td><a href="/admin/call/${r.id}">${dateIt(r.starts_at, true)}</a></td><td>${r.contact_id ? html`<a href="/admin/crm/${r.contact_id}">${r.first_name} ${r.last_name}</a><br><span class="small">${r.phone}</span>` : '—'}</td>
-        <td>${r.title || '—'}</td><td>${r.mode}</td><td>${BOOKING_STATUS[r.status]}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessuna call.</p>`}
+        <td>${r.title || '—'}</td><td>${r.mode}</td><td>${BOOKING_STATUS[r.status]}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessuna consulenza.</p>`}
       <h2>Impostazioni prenotazione</h2>
       <form method="post" action="/admin/call/impostazioni" class="form">${csrfField(ctx)}
         ${checkbox('enabled', 'Prenotazione online attiva', b.enabled)}
-        <div class="grid2">${input('slot_minutes', 'Durata call (minuti)', b.slot_minutes, { type: 'number', attrs: 'min="10" max="240"' })}
-        ${input('buffer_minutes', 'Pausa tra le call (minuti)', b.buffer_minutes, { type: 'number', attrs: 'min="0" max="120"' })}
+        <div class="grid2">${input('slot_minutes', 'Durata consulenza (minuti)', b.slot_minutes, { type: 'number', attrs: 'min="10" max="240"' })}
+        ${input('buffer_minutes', 'Pausa tra le consulenze (minuti)', b.buffer_minutes, { type: 'number', attrs: 'min="0" max="120"' })}
         ${input('days_ahead', 'Giorni prenotabili in avanti', b.days_ahead, { type: 'number', attrs: 'min="1" max="90"' })}
         ${input('min_notice_hours', 'Preavviso minimo (ore)', b.min_notice_hours, { type: 'number', attrs: 'min="0" max="336"' })}
         ${select('confirmation', 'Conferma', [['manual', 'Manuale (da confermare in gestionale)'], ['auto', 'Automatica']], b.confirmation)}</div>
         <fieldset><legend>Modalità offerte</legend>${checkbox('mode_telefono', 'Telefono', (b.modes || []).includes('telefono'))}${checkbox('mode_video', 'Videochiamata (link inviato da Mariangela)', (b.modes || []).includes('video'))}</fieldset>
-        <div class="grid2">${input('reminder_hours', 'Promemoria email: ore prima della call (0 = nessuno)', b.reminder_hours || 0, { type: 'number', attrs: 'min="0" max="72"', help: config.emailEnabled ? 'Inviato alle call confermate.' : 'Richiede le email di servizio attive.' })}
+        <div class="grid2">${input('reminder_hours', 'Promemoria email: ore prima della consulenza (0 = nessuno)', b.reminder_hours || 0, { type: 'number', attrs: 'min="0" max="72"', help: config.emailEnabled ? 'Inviato per le consulenze confermate.' : 'Richiede le email di servizio attive.' })}
         ${input('cancel_hours', 'Annullamento online consentito fino a ore prima (0 = non consentito)', b.cancel_hours || 0, { type: 'number', attrs: 'min="0" max="336"', help: 'Il link per annullare viene incluso nell\'email di conferma.' })}</div>
         <button class="btn btn-small">Salva impostazioni</button></form>
       <h2 id="orari">Orari settimanali ricorrenti (ora italiana)</h2>
@@ -432,19 +432,19 @@ export function registerSalesRoutes(router, { db, config }) {
   router.get('/admin/call/:id', A, async (ctx) => {
     const id = idParam(ctx);
     const r = (await db.query(`SELECT b.*, c.first_name, c.last_name, c.phone, c.email FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.id = $1`, [id])).rows[0];
-    if (!r) throw new HttpError(404, 'Call non trovata.');
-    ctx.html(adminLayout(ctx, { title: `Call del ${dateIt(r.starts_at, true)}`, body: html`<p><a href="/admin/call">← Call</a></p>
+    if (!r) throw new HttpError(404, 'Consulenza non trovata.');
+    ctx.html(adminLayout(ctx, { title: `Consulenza del ${dateIt(r.starts_at, true)}`, body: html`<p><a href="/admin/call">← Consulenze</a></p>
       <p>${r.contact_id ? html`<a href="/admin/crm/${r.contact_id}">${r.first_name} ${r.last_name}</a> · ${r.phone} · ${r.email}` : 'Contatto eliminato'}</p>
       <form method="post" action="/admin/call/${id}" class="form">${csrfField(ctx)}
         ${select('status', 'Stato', Object.entries(BOOKING_STATUS), r.status)}
-        ${input('starts_at', 'Riprogramma (data e ora italiana)', dateTimeInput(r.starts_at), { type: 'datetime-local', help: 'La durata resta invariata. Il sistema impedisce sovrapposizioni con altre call.' })}
+        ${input('starts_at', 'Riprogramma (data e ora italiana)', dateTimeInput(r.starts_at), { type: 'datetime-local', help: 'La durata resta invariata. Il sistema impedisce sovrapposizioni con altre consulenze.' })}
         ${input('mode', 'Modalità / link videochiamata', r.mode)}
         ${textarea('notes', 'Note', r.notes)}${textarea('outcome', 'Esito', r.outcome)}<button class="btn">Salva</button></form>` }));
   });
   router.post('/admin/call/:id', A, async (ctx) => {
     const id = idParam(ctx); const b = ctx.body;
     const cur = (await db.query('SELECT b.starts_at, b.ends_at, b.contact_id, b.status, c.email, c.first_name FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id WHERE b.id = $1', [id])).rows[0];
-    if (!cur) throw new HttpError(404, 'Call non trovata.');
+    if (!cur) throw new HttpError(404, 'Consulenza non trovata.');
     let start = new Date(cur.starts_at); let end = new Date(cur.ends_at);
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(b.starts_at || '');
     if (m) { const ns = romeToUtc(+m[1], +m[2], +m[3], +m[4], +m[5]); end = new Date(ns.getTime() + (end - start)); start = ns; }
@@ -463,7 +463,7 @@ export function registerSalesRoutes(router, { db, config }) {
       // Solo nota nello storico: lo stato commerciale resta una scelta di Mariangela
       await db.query(`INSERT INTO contact_events(contact_id, kind, message) VALUES ($1,'note',$2)`, [cur.contact_id, `Call effettuata${b.outcome ? ': ' + str(b.outcome, 500) : ''}`]);
     }
-    ctx.flashNext('Call aggiornata.'); ctx.redirect(`/admin/call/${id}`);
+    ctx.flashNext('Consulenza aggiornata.'); ctx.redirect(`/admin/call/${id}`);
   });
   void romeToUtc;
 }
