@@ -40,7 +40,7 @@ function consentBanner(ctx) {
   </form>`;
 }
 
-export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '', ogTitle = '', overlayHeader = false, minimal = false }) {
+export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '', ogTitle = '', overlayHeader = false, minimal = false, stylesheets = [] }) {
   const a = ctx.settings.academy || {};
   const site = a.name || 'Mary Beauty Expert Academy';
   const fullTitle = title ? `${title} | ${site}` : site;
@@ -65,6 +65,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
 <link rel="stylesheet" href="/static/css/app.css?v=37">
+${stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
 </head><body>

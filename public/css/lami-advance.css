@@ -1,0 +1,187 @@
+.lami-course {
+  --lami-ink: #21191c;
+  --lami-muted: #66585d;
+  --lami-rose: #f2aab8;
+  --lami-rose-deep: #884454;
+  --lami-line: #e7d5da;
+  --lami-paper: #fff9fa;
+  color: var(--lami-ink);
+  padding-bottom: 1rem;
+}
+
+.lami-course ::selection { background: #f2aab8; color: #21191c; }
+.lami-course a { text-underline-offset: .2em; }
+.lami-course :is(a, summary):focus-visible { outline: 3px solid var(--lami-rose-deep); outline-offset: 4px; border-radius: 3px; }
+.lami-course .lami-hero {
+  color: #f8eef0;
+  background: #100d0e;
+  overflow: hidden;
+  padding: clamp(2.4rem, 6vw, 5.6rem) 0;
+}
+.lami-course .lami-hero-inner {
+  width: min(1120px, 100% - 2rem);
+  margin: 0 auto;
+  display: grid;
+  align-items: center;
+  gap: clamp(1.8rem, 5vw, 4rem);
+}
+.lami-course .lami-hero-copy { max-width: 690px; }
+.lami-course .lami-hero h1 {
+  margin: 0;
+  color: var(--lami-rose);
+  font-size: clamp(2.5rem, 6vw, 4.2rem);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.lami-course .lami-lead {
+  margin: 1.1rem 0 0;
+  max-width: 58ch;
+  color: #e9dfe2;
+  font-size: clamp(1rem, 1.7vw, 1.18rem);
+  line-height: 1.65;
+}
+.lami-course .lami-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.6rem; }
+.lami-course .lami-primary { background: var(--lami-rose); border-color: var(--lami-rose); color: #20171a; }
+.lami-course .lami-primary:hover { background: #f7c1cb; border-color: #f7c1cb; }
+.lami-course .lami-secondary { color: #fff4f6; border-color: #d8c8cd; }
+.lami-course .lami-cover { margin: 0; justify-self: center; width: min(100%, 320px); }
+.lami-course .lami-cover img {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 3px;
+}
+.lami-course .lami-content { width: min(1000px, 100% - 2rem); margin: 0 auto; }
+.lami-course .lami-overview { display: grid; gap: 0 3rem; }
+.lami-course .lami-section { padding: clamp(2.2rem, 5vw, 4rem) 0 0; }
+.lami-course .lami-section-heading { max-width: 720px; margin-bottom: 1.1rem; }
+.lami-course .lami-section h2,
+.lami-course .lami-enquiry h2 {
+  margin: 0;
+  color: var(--lami-ink);
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.lami-course .lami-prose { max-width: 70ch; }
+.lami-course .lami-prose p,
+.lami-course .lami-prose li,
+.lami-course .lami-enquiry p,
+.lami-course .lami-audience-item p { line-height: 1.75; }
+.lami-course .lami-prose p { margin: 0 0 .85rem; }
+.lami-course .lami-prose p:last-child { margin-bottom: 0; }
+.lami-course .lami-benefits .list { margin: 0; padding: 0; list-style: none; }
+.lami-course .lami-benefits .list li { padding: .72rem 0 .72rem 1.65rem; border-bottom: 1px solid var(--lami-line); position: relative; }
+.lami-course .lami-benefits .list li::before {
+  content: "";
+  position: absolute;
+  top: 1.23rem;
+  left: .15rem;
+  width: .55rem;
+  height: .32rem;
+  border-left: 1.5px solid var(--lami-rose-deep);
+  border-bottom: 1.5px solid var(--lami-rose-deep);
+  transform: rotate(-45deg);
+}
+.lami-course .lami-techniques { list-style: none; padding: 0; margin: 1.35rem 0 0; counter-reset: technique; }
+.lami-course .lami-techniques li {
+  counter-increment: technique;
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  align-items: start;
+  gap: .7rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--lami-line);
+}
+.lami-course .lami-techniques li::before {
+  content: counter(technique, decimal-leading-zero);
+  color: var(--lami-rose-deep);
+  font: 600 1.25rem/1.35 'Cormorant Garamond', Georgia, serif;
+  font-variant-numeric: lining-nums;
+}
+.lami-course .lami-technique-copy { max-width: 68ch; line-height: 1.7; }
+.lami-course .lami-included { background: var(--lami-paper); padding: clamp(1.5rem, 4vw, 2.4rem); margin-top: clamp(2.2rem, 5vw, 4rem); border: 1px solid var(--lami-line); }
+.lami-course .lami-included .lami-section-heading { margin-bottom: .6rem; }
+.lami-course .lami-included .list { margin: 0; padding-left: 1.2rem; }
+.lami-course .lami-included .list li { padding: .35rem 0 .35rem .2rem; line-height: 1.7; }
+.lami-course .lami-included-layout { display: grid; gap: 1.5rem 2.5rem; }
+.lami-course .lami-certificates { color: var(--lami-rose-deep); padding-top: 1.3rem; border-top: 1px solid var(--lami-line); }
+.lami-course .lami-certificates h3 { font-size: 1.5rem; margin: .6rem 0; }
+.lami-course .lami-certificates p { color: var(--lami-ink); line-height: 1.7; margin-bottom: 0; }
+.lami-course .lami-faq { max-width: 760px; }
+.lami-course .lami-faq > .block { padding: 0; }
+.lami-course .lami-faq .block h2 { margin: 0 0 .5rem; }
+.lami-course .lami-faq .faq { border-color: var(--lami-line); padding: .95rem 0; }
+.lami-course .lami-faq .faq summary { line-height: 1.5; }
+.lami-course .lami-faq .faq p { color: var(--lami-muted); line-height: 1.7; margin-bottom: .2rem; }
+.lami-course .lami-enquiry {
+  margin: clamp(2.5rem, 6vw, 4.5rem) 0 0;
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  background: #171113;
+  color: #f8eef0;
+}
+.lami-course .lami-enquiry h2 { color: var(--lami-rose); font-size: clamp(1.7rem, 3.5vw, 2.2rem); max-width: 20ch; }
+.lami-course .lami-enquiry p { color: #e9dfe2; max-width: 56ch; margin: .7rem 0 0; }
+.lami-course .lami-enquiry .btn { flex: none; }
+.lami-course .lami-audience-grid { display: grid; gap: 1.5rem; }
+.lami-course .lami-audience-item { padding-top: .9rem; border-top: 1px solid var(--lami-line); }
+.lami-course .lami-audience-item h3 { margin: 0; font-size: 1.18rem; }
+.lami-course .lami-audience-item p { margin: .4rem 0 0; color: var(--lami-muted); max-width: 60ch; }
+.lami-course .lami-gallery .gallery { grid-template-columns: repeat(auto-fit, minmax(125px, 190px)); }
+.lami-course .lami-gallery .gallery img { border-radius: 2px; }
+.lami-course .lami-reviews .block,
+.lami-course .lami-before-after > .block { padding: 0; }
+.lami-course .lami-reviews .reviews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: .8rem; }
+.lami-course .lami-reviews .review { margin: 0; background: var(--lami-paper); border: 1px solid var(--lami-line); border-radius: 2px; }
+.lami-course .lami-reviews .review p { line-height: 1.7; }
+.lami-course .lami-reviews .review cite { color: var(--lami-rose-deep); }
+.lami-course .lami-before-after .ba-list { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.lami-course .lami-before-after .ba { margin: 0; }
+.lami-course .lami-before-after .ba-pair img { border-radius: 2px; }
+.lami-course .lami-before-after figcaption { color: var(--lami-muted); margin-top: .4rem; }
+.lami-course .lami-teacher-layout { display: grid; gap: 1.2rem; align-items: start; }
+.lami-course .lami-teacher-photo { display: block; width: min(100%, 220px); height: auto; object-fit: contain; margin: 0; border-radius: 2px; }
+.lami-course .lami-last-call { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.4rem; padding: 2.4rem 0 1rem; }
+.lami-course .lami-call-link { color: var(--lami-rose-deep); }
+.lami-course .lami-sticky { display: none; }
+
+@media (min-width: 760px) {
+  .lami-course .lami-overview { grid-template-columns: 1fr 1fr; }
+  .lami-course .lami-included-layout { grid-template-columns: 1.35fr 1fr; }
+  .lami-course .lami-certificates { padding-top: 0; border-top: 0; }
+  .lami-course .lami-hero-inner { grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); }
+  .lami-course .lami-cover { justify-self: end; }
+  .lami-course .lami-audience-grid { grid-template-columns: 1fr 1fr; gap: 2rem; }
+  .lami-course .lami-teacher-layout { grid-template-columns: 190px minmax(0, 1fr); gap: 2rem; }
+  .lami-course .lami-teacher-photo { width: 190px; }
+}
+@media (max-width: 759px) {
+  .lami-course { padding-bottom: 5rem; }
+  .lami-course .lami-hero-inner { grid-template-columns: 1fr; }
+  .lami-course .lami-cover { width: 100%; justify-self: stretch; }
+  .lami-course .lami-cover img { height: 210px; max-height: 210px; object-fit: cover; object-position: center 65%; }
+  .lami-course .lami-actions { align-items: stretch; flex-direction: column; max-width: 340px; }
+  .lami-course .lami-actions .btn { width: 100%; }
+  .lami-course .lami-enquiry { align-items: flex-start; flex-direction: column; }
+  .lami-course .lami-enquiry .btn { width: 100%; }
+  .lami-course .lami-sticky {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 15;
+    display: block;
+    padding: .65rem 1rem calc(.65rem + env(safe-area-inset-bottom));
+    background: #100d0ef5;
+    border-top: 1px solid #52343c;
+  }
+  .lami-course .lami-sticky .btn { display: block; width: min(100%, 520px); margin: 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lami-course *, .lami-course *::before, .lami-course *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}

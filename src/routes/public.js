@@ -6,6 +6,7 @@ import { landingState, OFFLINE_MODES } from '../services/landings.js';
 import { validateContactForm, recordPriceRequest, isPriceUnlocked, priceInfo, upsertContact } from '../services/contacts.js';
 import { availableSlots, bookSlot, SlotTakenError, romeToUtc, romeParts } from '../services/booking.js';
 import { renderLanding } from '../views/landing.js';
+import { renderLamiAdvance } from '../views/lami-advance.js';
 import { sendTemplate, notifyAdmin, baseUrl, queueEmail } from '../services/email.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
@@ -171,9 +172,20 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const isLamiAdvance = c.slug === 'corso-laminazione-avanzato';
     const reviews = (await db.query('SELECT author, body FROM reviews WHERE course_id = $1 AND published AND authorized ORDER BY created_at DESC', [c.id])).rows;
     const included = c.is_bundle ? (await db.query(`SELECT c.slug, c.title FROM bundle_items b JOIN courses c ON c.id = b.course_id WHERE b.bundle_id = $1 ORDER BY c.position`, [c.id])).rows : [];
+    const courseSchema = ctx.siteBase ? raw(`<script type="application/ld+json" nonce="${ctx.nonce}">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Course', name: c.title, description: c.subtitle || c.title,
+      url: `${ctx.siteBase}/corsi/${c.slug}`, inLanguage: 'it', provider: { '@type': 'EducationalOrganization', name: ctx.settings.academy.name, url: ctx.siteBase + '/' } }).replace(/</g, '\\u003c')}</script>`) : '';
+    if (isLamiAdvance) {
+      ctx.html(layout(ctx, {
+        title: c.title, description: c.subtitle, ogImage: courseCover(c),
+        stylesheets: ['/static/css/lami-advance.css?v=2'],
+        body: html`${courseSchema}${renderLamiAdvance(c, {
+          cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), settings: ctx.settings, reviews,
+        })}`,
+      }));
+      return;
+    }
     ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), body: html`
-      ${ctx.siteBase ? raw(`<script type="application/ld+json" nonce="${ctx.nonce}">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Course', name: c.title, description: c.subtitle || c.title,
-    url: `${ctx.siteBase}/corsi/${c.slug}`, inLanguage: 'it', provider: { '@type': 'EducationalOrganization', name: ctx.settings.academy.name, url: ctx.siteBase + '/' } }).replace(/</g, '\\u003c')}</script>`) : ''}
+      ${courseSchema}
       <section class="course-hero"><div class="wrap">
         <h1>${c.title}</h1>${c.subtitle ? html`<p class="lead">${c.subtitle}</p>` : ''}
         <div class="btn-row"><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo</a><a class="btn btn-light" href="/call?corso=${c.id}">Prenota la call gratuita</a></div>
@@ -183,15 +195,6 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         ${c.video_url ? html`<section class="block">${videoBlock(c.video_url, 'Presentazione del corso')}</section>` : ''}
         ${section('Descrizione', paragraphs(c.description))}
         ${included.length ? html`<section class="block"><h2>Corsi inclusi</h2><ul class="list">${included.map((i) => html`<li><a href="/corsi/${i.slug}">${i.title}</a></li>`)}</ul></section>` : ''}
-        ${isLamiAdvance ? html`
-        ${section('Perché iscriverti', bulletList(c.objectives))}
-        ${section('Cosa imparerai', bulletList(c.program))}
-        ${section('Il percorso include', bulletList([c.duration, c.materials, c.certificate_info].filter(Boolean).join('\n')))}
-        ${faqBlock(c.faq, 'Iscrizione anticipata')}
-        <p><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo e richiedi l’iscrizione</a></p>
-        ${section('A chi è rivolto', bulletList(c.audience))}
-        ${section('Requisiti', bulletList(c.requirements))}
-        ` : html`
         ${section('Programma', bulletList(c.program))}
         ${section('Durata', paragraphs(c.duration))}
         ${section('Obiettivi', bulletList(c.objectives))}
@@ -199,11 +202,10 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         ${section('Requisiti', bulletList(c.requirements))}
         ${section('Materiali inclusi', bulletList(c.materials))}
         ${section('Attestato', paragraphs(c.certificate_info))}
-        `}
         ${imageGrid(c.gallery, c.title) ? html`<section class="block"><h2>Galleria</h2>${imageGrid(c.gallery, c.title)}</section>` : ''}
         ${reviewsBlock(reviews)}
         ${beforeAfter(c.before_after)}
-        ${isLamiAdvance ? '' : faqBlock(c.faq)}
+        ${faqBlock(c.faq)}
         ${ctx.settings.academy?.teacher_bio ? html`<section class="block course-teacher"><h2>Con chi impari</h2>
           <div class="teacher-article"><img class="teacher-photo" src="${teacherPhoto(ctx.settings.academy)}" alt="${ctx.settings.academy.teacher_name || 'La docente'}" width="720" height="720" loading="lazy">
           ${paragraphs(String(ctx.settings.academy.teacher_bio).split(/\n{2,}/)[0])}<p><a href="/academy">Leggi la sua storia</a></p></div></section>` : ''}
