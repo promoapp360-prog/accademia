@@ -68,6 +68,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <link rel="icon" href="/static/img/logo-192.jpg">
 <link rel="stylesheet" href="/static/css/app.css?v=43">
 ${stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
+<link rel="stylesheet" href="/static/css/mobile.css?v=1">
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
 </head><body>

@@ -1,0 +1,78 @@
+/* Mobile refinements using the existing design tokens, fonts and full-width grids. */
+@media (max-width: 600px) {
+  body:not(.admin) {
+    --touch-target: 44px;
+    --touch-gap: .5rem;
+    --mobile-h1: clamp(1.9rem, 7.8vw, 2.1rem);
+    --mobile-h2: clamp(1.6rem, 6.8vw, 1.85rem);
+  }
+
+  body:not(.admin) :is(h1, h2, h3, p, legend, .btn) {
+    overflow-wrap: anywhere;
+  }
+  body:not(.admin) h1 { font-size: var(--mobile-h1); line-height: 1.15; }
+  body:not(.admin) h2 { font-size: var(--mobile-h2); line-height: 1.2; }
+
+  body:not(.admin) .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--touch-target);
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.4;
+  }
+  body:not(.admin) .f-box .btn { justify-content: flex-start; }
+  body:not(.admin) :is(.course-sticky, .lami-sticky) .btn { min-height: 48px; }
+  body:not(.admin) :is(.btn-row, .f-social) { gap: var(--touch-gap); }
+  body:not(.admin) .f-legal-links { gap: var(--touch-gap) 1rem; }
+
+  body:not(.admin) :is(.field, .grid2 > *, .card-body) { min-width: 0; }
+  body:not(.admin) :is(.field, .filters, .f-news-row) :is(input, select, textarea) {
+    font-size: 1rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+  body:not(.admin) summary {
+    min-height: var(--touch-target);
+    padding-block: .5rem;
+  }
+  body:not(.admin) .check > label {
+    display: block;
+    min-height: var(--touch-target);
+    padding-block: .5rem;
+    cursor: pointer;
+  }
+  body:not(.admin) .check > input { margin-top: .65rem; }
+  body:not(.admin) .f-check {
+    min-height: var(--touch-target);
+    padding-block: .4rem;
+    cursor: pointer;
+  }
+
+  body:not(.admin) .card-body h3,
+  body:not(.admin) .cards > .card-featured .card-body h3 {
+    font-size: clamp(1.1rem, 4.4vw, 1.2rem);
+    line-height: 1.2;
+  }
+  body:not(.admin) .card-body > p,
+  body:not(.admin) .cards > .card-featured .card-body > p {
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+  body:not(.admin) .card-actions,
+  body:not(.admin) .cards > .card-featured .card-actions,
+  body:not(.admin) .card-body .btn-row {
+    gap: var(--touch-gap);
+  }
+
+  body:not(.admin) .student-reviews__controls { flex-wrap: wrap; }
+  body:not(.admin) .student-reviews__toggle,
+  body:not(.admin) .student-reviews__quote p,
+  body:not(.admin) .student-reviews__promise { font-size: 1rem; }
+
+  /* Seven comfortable day targets still fit inside a 375px viewport. */
+  body:not(.admin) .call-panel { padding: 1rem .75rem; }
+  body:not(.admin) .cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; }
+  body:not(.admin) .cal-cell { min-height: var(--touch-target); aspect-ratio: auto; }
+}
