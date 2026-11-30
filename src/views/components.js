@@ -92,10 +92,10 @@ export function nextSteps(ctx, course) {
   </div>`;
 }
 
-export function faqBlock(faq) {
+export function faqBlock(faq, title = 'Domande frequenti') {
   const items = (Array.isArray(faq) ? faq : []).filter((f) => f && f.q && f.a);
   if (!items.length) return '';
-  return html`<section class="block"><h2>Domande frequenti</h2>${items.map((f) => html`<details class="faq"><summary>${f.q}</summary><p>${f.a}</p></details>`)}</section>`;
+  return html`<section class="block"><h2>${title}</h2>${items.map((f) => html`<details class="faq"><summary>${f.q}</summary><p>${f.a}</p></details>`)}</section>`;
 }
 
 export function imageGrid(ids, alt = '') {

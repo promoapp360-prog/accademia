@@ -168,6 +168,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
 
   router.get('/corsi/:slug', async (ctx) => {
     const c = await courseBySlug(db, ctx.params.slug);
+    const isLamiAdvance = c.slug === 'corso-laminazione-avanzato';
     const reviews = (await db.query('SELECT author, body FROM reviews WHERE course_id = $1 AND published AND authorized ORDER BY created_at DESC', [c.id])).rows;
     const included = c.is_bundle ? (await db.query(`SELECT c.slug, c.title FROM bundle_items b JOIN courses c ON c.id = b.course_id WHERE b.bundle_id = $1 ORDER BY c.position`, [c.id])).rows : [];
     ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), body: html`
@@ -182,6 +183,15 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         ${c.video_url ? html`<section class="block">${videoBlock(c.video_url, 'Presentazione del corso')}</section>` : ''}
         ${section('Descrizione', paragraphs(c.description))}
         ${included.length ? html`<section class="block"><h2>Corsi inclusi</h2><ul class="list">${included.map((i) => html`<li><a href="/corsi/${i.slug}">${i.title}</a></li>`)}</ul></section>` : ''}
+        ${isLamiAdvance ? html`
+        ${section('Perché iscriverti', bulletList(c.objectives))}
+        ${section('Cosa imparerai', bulletList(c.program))}
+        ${section('Il percorso include', bulletList([c.duration, c.materials, c.certificate_info].filter(Boolean).join('\n')))}
+        ${faqBlock(c.faq, 'Iscrizione anticipata')}
+        <p><a class="btn" href="/corsi/${c.slug}/prezzo">Scopri il prezzo e richiedi l’iscrizione</a></p>
+        ${section('A chi è rivolto', bulletList(c.audience))}
+        ${section('Requisiti', bulletList(c.requirements))}
+        ` : html`
         ${section('Programma', bulletList(c.program))}
         ${section('Durata', paragraphs(c.duration))}
         ${section('Obiettivi', bulletList(c.objectives))}
@@ -189,10 +199,11 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         ${section('Requisiti', bulletList(c.requirements))}
         ${section('Materiali inclusi', bulletList(c.materials))}
         ${section('Attestato', paragraphs(c.certificate_info))}
+        `}
         ${imageGrid(c.gallery, c.title) ? html`<section class="block"><h2>Galleria</h2>${imageGrid(c.gallery, c.title)}</section>` : ''}
         ${reviewsBlock(reviews)}
         ${beforeAfter(c.before_after)}
-        ${faqBlock(c.faq)}
+        ${isLamiAdvance ? '' : faqBlock(c.faq)}
         ${ctx.settings.academy?.teacher_bio ? html`<section class="block course-teacher"><h2>Con chi impari</h2>
           <div class="teacher-article"><img class="teacher-photo" src="${teacherPhoto(ctx.settings.academy)}" alt="${ctx.settings.academy.teacher_name || 'La docente'}" width="720" height="720" loading="lazy">
           ${paragraphs(String(ctx.settings.academy.teacher_bio).split(/\n{2,}/)[0])}<p><a href="/academy">Leggi la sua storia</a></p></div></section>` : ''}
