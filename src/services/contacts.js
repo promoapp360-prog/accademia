@@ -89,7 +89,6 @@ export async function recordPriceRequest(db, { data, courseId, landingId = null,
 
 // Verifica lato server se il browser (cookie) ha sbloccato i prezzi del corso.
 export async function isPriceUnlocked(db, ctx, courseId) {
-  if (ctx.user && ctx.user.role === 'admin') return true;
   const token = ctx.cookies.mb_unlock;
   if (!token || !/^[\w-]{30,60}$/.test(token) || !courseId) return false;
   const r = await db.query(`SELECT 1 FROM price_unlocks WHERE token_hash = $1 AND (course_id IS NULL OR course_id = $2)
