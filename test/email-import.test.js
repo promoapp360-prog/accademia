@@ -28,7 +28,8 @@ test('registrazione con email di conferma e link funzionante', async () => {
   const r = await c.post('/registrati', { first_name: 'Elena', last_name: 'Test', email: 'elena@example.test', password: 'password-elena-1', privacy: '1' });
   assert.equal(r.status, 303);
   const m = smtp.messages.find((x) => x.to === 'elena@example.test');
-  assert.equal(m.subject, 'Conferma il tuo indirizzo email');
+  assert.equal(m.subject, 'Benvenuta in Academy: conferma la tua email');
+  assert.match(m.html, /Conferma la mia email/); assert.match(m.raw, /Content-ID: <logo>/);
   const link = /https:\/\/academy\.example\.test(\/verifica\/[\w-]+)/.exec(m.text)[1];
   assert.equal((await c.get(link)).status, 303);
   assert.ok((await ctx.db.query(`SELECT email_verified_at FROM users WHERE email = 'elena@example.test'`)).rows[0].email_verified_at);
@@ -60,7 +61,7 @@ test('richiesta prezzo e call: avviso a Mariangela e conferma alla persona', asy
   const slot = (await availableSlots(ctx.db, { enabled: true, slot_minutes: 30, days_ahead: 7, min_notice_hours: 0 }))[1].slots[0];
   const r = await new Client(ctx.base).post('/call', { ...VALID_FORM, email: 'call@example.test', phone: '3337778888', slot: slot.start.toISOString(), mode: 'telefono' });
   assert.equal(r.status, 303);
-  assert.equal(smtp.messages.find((x) => x.to === 'call@example.test').subject, 'Call confermata');
+  assert.equal(smtp.messages.find((x) => x.to === 'call@example.test').subject, 'Consulenza confermata');
 });
 
 test('invito allieva con invio del link via email', async () => {

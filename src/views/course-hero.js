@@ -1,6 +1,6 @@
 import { html, raw, videoEmbed, videoBlock } from './html.js';
 
-export function renderCourseHero(c, { cover, coverDimensions, callOnly = false } = {}) {
+export function renderCourseHero(c, { cover, coverDimensions, callOnly = false, giftable = false } = {}) {
   const title = String(c?.title || '').trim();
   const subtitle = String(c?.subtitle || '').trim();
   const courseId = c?.id;
@@ -24,6 +24,7 @@ export function renderCourseHero(c, { cover, coverDimensions, callOnly = false }
             : html`<a class="btn course-presentation-primary" href="/corsi/${c?.slug}/prezzo">Vedi il prezzo</a>
               <a class="btn btn-outline course-presentation-secondary" href="/call?corso=${courseId}">Prenota una consulenza gratuita</a>`}
         </nav>
+        ${giftable ? html`<p class="course-gift-link"><a href="/regala?corso=${c.slug}">Vuoi regalarlo? Regala questo corso</a></p>` : ''}
       </div>
       ${media}
     </div>

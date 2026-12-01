@@ -15,23 +15,26 @@ export async function recomputeOrder(db, orderId) {
   return status;
 }
 
-// Registra un pagamento confermato dal fornitore (idempotente) e, se l'ordine risulta pagato,
-// attiva l'accesso al corso. Restituisce { status, granted, duplicate }.
-export async function recordOnlinePayment(db, { orderId, provider, providerRef, amountCents }) {
-  return db.tx(async (c) => {
-    const o = (await c.query('SELECT o.*, co.access_days FROM orders o JOIN courses co ON co.id = o.course_id WHERE o.id = $1 FOR UPDATE OF o', [orderId])).rows[0];
-    if (!o) throw new Error('Ordine inesistente');
-    if (o.status === 'cancelled') return { status: 'cancelled', granted: false };
-    const ins = await c.query(`INSERT INTO payments(order_id, kind, amount_cents, method, note, provider, provider_ref)
-      VALUES ($1,'payment',$2,$3,$4,$3,$5) ON CONFLICT (provider, provider_ref) WHERE provider_ref IS NOT NULL DO NOTHING`,
-    [orderId, amountCents, provider, provider === 'simulazione' ? 'PAGAMENTO SIMULATO (nessun incasso reale)' : 'Pagamento online confermato', providerRef]);
-    const status = await recomputeOrder({ query: (s, p) => c.query(s, p) }, orderId);
-    let granted = false;
-    if (status === 'paid' && o.user_id && !o.access_granted_at) {
-      await grantAccess(c, { userId: o.user_id, courseId: o.course_id, source: 'purchase', orderId, accessDays: o.access_days });
-      await c.query('UPDATE orders SET access_granted_at = now() WHERE id = $1', [orderId]);
-      granted = true;
-    }
-    return { status, granted, duplicate: ins.rowCount === 0 };
-  });
+// Registra un pagamento dentro una transazione già aperta (idempotente per provider + riferimento)
+// e, se l'ordine risulta pagato, attiva l'accesso al corso. Restituisce { status, granted, duplicate }.
+export async function recordPaymentTx(c, { orderId, provider, providerRef, amountCents, method = provider, note = '' }) {
+  const o = (await c.query('SELECT o.*, co.access_days FROM orders o JOIN courses co ON co.id = o.course_id WHERE o.id = $1 FOR UPDATE OF o', [orderId])).rows[0];
+  if (!o) throw new Error('Ordine inesistente');
+  if (o.status === 'cancelled') return { status: 'cancelled', granted: false };
+  const ins = await c.query(`INSERT INTO payments(order_id, kind, amount_cents, method, note, provider, provider_ref)
+    VALUES ($1,'payment',$2,$3,$4,$5,$6) ON CONFLICT (provider, provider_ref) WHERE provider_ref IS NOT NULL DO NOTHING`,
+  [orderId, amountCents, method, note || (provider === 'simulazione' ? 'PAGAMENTO SIMULATO (nessun incasso reale)' : 'Pagamento online confermato'), provider, providerRef]);
+  const status = await recomputeOrder({ query: (s, p) => c.query(s, p) }, orderId);
+  let granted = false;
+  if (status === 'paid' && o.user_id && !o.access_granted_at) {
+    await grantAccess(c, { userId: o.user_id, courseId: o.course_id, source: 'purchase', orderId, accessDays: o.access_days });
+    await c.query('UPDATE orders SET access_granted_at = now() WHERE id = $1', [orderId]);
+    granted = true;
+  }
+  return { status, granted, duplicate: ins.rowCount === 0 };
+}
+
+// Registra un pagamento confermato dal fornitore (transazione propria).
+export async function recordOnlinePayment(db, args) {
+  return db.tx((c) => recordPaymentTx(c, args));
 }

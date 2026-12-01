@@ -289,7 +289,7 @@ export function registerStudentAdminRoutes(router, { db, config }) {
   router.post('/admin/attestati/:id/rilascia', A, async (ctx) => {
     const r = (await db.query(`UPDATE certificates ce SET status = 'issued', issued_at = now() FROM users u, courses c
       WHERE ce.id = $1 AND u.id = ce.user_id AND c.id = ce.course_id RETURNING u.email, u.first_name, c.title`, [idParam(ctx)])).rows[0];
-    if (r) await sendTemplate(db, config, ctx.settings, r.email, 'certificate', { name: r.first_name, course: r.title });
+    if (r) await sendTemplate(db, config, ctx.settings, r.email, 'certificate', { name: r.first_name, course: r.title, site: baseUrl(ctx, config) });
     ctx.flashNext('Attestato rilasciato.'); ctx.redirect('/admin/attestati');
   });
   router.post('/admin/attestati/:id/revoca', A, async (ctx) => {

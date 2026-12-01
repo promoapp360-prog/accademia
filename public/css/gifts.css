@@ -1,0 +1,123 @@
+/* Regala un corso / gift card / riscatto: stessa palette del sito (nero, rosa cipria, serif nei titoli) */
+.gift-eyebrow { margin: 0 0 .4rem; font-size: .78rem; letter-spacing: .24em; text-transform: uppercase; color: var(--pink-dark); font-weight: 600; }
+
+/* Hero */
+.gift-hero { background: var(--black); color: #fff; overflow: hidden; }
+.gift-hero-inner { display: grid; gap: 2rem; align-items: center; padding: clamp(2rem, 6vw, 4.5rem) 0; }
+@media (min-width: 900px) { .gift-hero-inner { grid-template-columns: 1.1fr .9fr; } }
+.gift-hero h1 { color: #fff; margin: .1em 0 .4em; }
+.gift-hero .gift-eyebrow { color: var(--pink); }
+.gift-hero .lead { color: #e9e3e6; max-width: 34rem; }
+.gift-perks { list-style: none; padding: 0; margin: 1.4rem 0 0; display: grid; gap: .7rem; }
+.gift-perks li { display: flex; gap: .7rem; align-items: center; color: #f3eef0; }
+.gift-perks .ui-icon { color: var(--pink); }
+
+/* Biglietto regalo (anteprima grafica, coerente con l'email) */
+.gift-visual { background: var(--black); border-radius: 22px; padding: 8px; box-shadow: 0 24px 60px rgba(160, 74, 96, .28); max-width: 420px; width: 100%; justify-self: center; transform: rotate(-2deg); }
+.gift-hero .gift-visual { box-shadow: 0 30px 80px rgba(242, 170, 184, .22); }
+.gift-visual-inner { border: 1px solid var(--pink); border-radius: 16px; padding: 2rem 1.5rem 1.6rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: .3rem;
+  background: radial-gradient(120% 90% at 100% 0%, rgba(242, 170, 184, .16), transparent 55%), radial-gradient(90% 70% at 0% 100%, rgba(216, 180, 122, .12), transparent 60%); }
+.gift-visual-label { font-size: .7rem; letter-spacing: .34em; text-transform: uppercase; color: var(--pink); }
+.gift-visual-brand { font-family: 'Cormorant Garamond', Georgia, serif; color: #d8b47a; letter-spacing: .06em; font-size: 1.05rem; }
+.gift-visual-value { font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(2.6rem, 6vw, 3.4rem); font-weight: 600; color: #fff; line-height: 1.05; margin-top: .6rem; }
+.gift-visual-title { font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(1.5rem, 3.4vw, 2rem); font-weight: 600; color: #fff; line-height: 1.15; margin-top: .6rem; }
+.gift-visual-to { color: #cfc8cb; font-size: .9rem; font-style: italic; }
+.gift-visual-code { margin-top: 1.2rem; border: 1px dashed var(--pink); border-radius: 10px; padding: .55rem 1.1rem; font-family: 'Courier New', monospace; font-weight: 700; letter-spacing: .14em; color: #fff; font-size: 1.05rem; display: flex; flex-direction: column; }
+.gift-visual-code small { font-family: 'Jost', sans-serif; font-size: .6rem; letter-spacing: .28em; text-transform: uppercase; color: var(--pink); font-weight: 500; }
+.gift-visual.is-small { transform: none; box-shadow: none; padding: 4px; border-radius: 14px; max-width: none; }
+.gift-visual.is-small .gift-visual-inner { padding: 1rem .6rem; border-radius: 10px; }
+.gift-visual.is-small .gift-visual-brand { font-size: .78rem; }
+.gift-visual.is-small .gift-visual-value { font-size: 2.2rem; margin-top: .2rem; }
+.gift-visual.is-small .gift-visual-code { display: none; }
+
+/* Modulo */
+.gift-main { display: grid; gap: 2rem; padding: clamp(1.5rem, 5vw, 3rem) 0 3rem; align-items: start; }
+@media (min-width: 1000px) { .gift-main { grid-template-columns: minmax(0, 1fr) 300px; } .gift-faq { position: sticky; top: 90px; } }
+.gift-main > .flash, .gift-main > .error-summary { grid-column: 1 / -1; margin: 0; max-width: none; }
+.gift-form { background: #fff; border-radius: 22px; padding: clamp(1.2rem, 4vw, 2.4rem); box-shadow: 0 10px 40px rgba(13, 13, 13, .06); gap: 0; margin: 0; }
+.gift-step { padding: 0 0 1.8rem; margin: 0 0 1.8rem; border-bottom: 1px solid var(--line); display: grid; gap: .9rem; }
+.gift-step-last { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.gift-step h2 { margin: 0; display: flex; align-items: center; gap: .7rem; font-size: 1.7rem; }
+.gift-num { flex: none; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--black); color: var(--pink); display: inline-grid; place-items: center; font-family: 'Jost', sans-serif; font-size: 1rem; font-weight: 600; }
+
+.gift-options { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.gift-option { position: relative; cursor: pointer; display: block; }
+.gift-option input { position: absolute; opacity: 0; inset: 0; pointer-events: none; }
+.gift-option-card { display: flex; flex-direction: column; height: 100%; border: 2px solid var(--line); border-radius: 16px; overflow: hidden; background: #fff; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.gift-option:hover .gift-option-card { border-color: var(--pink); transform: translateY(-2px); }
+.gift-option input:checked + .gift-option-card { border-color: var(--pink-dark); box-shadow: 0 0 0 4px var(--pink-soft); }
+.gift-option input:focus-visible + .gift-option-card { outline: 3px solid var(--pink-dark); outline-offset: 2px; }
+.gift-option-card img, .gift-option-ph { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; background: var(--pink-soft); }
+.gift-option-ph { display: grid; place-items: center; color: var(--pink-dark); }
+.gift-option-giftcard { display: block; background: var(--pink-soft); padding: .9rem; aspect-ratio: 16 / 10; }
+.gift-option-giftcard .gift-visual { height: 100%; }
+.gift-option-giftcard .gift-visual-inner { height: 100%; justify-content: center; }
+.gift-option-body { padding: .8rem 1rem 1rem; display: flex; flex-direction: column; gap: .2rem; position: relative; }
+.gift-option-body strong { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.35rem; line-height: 1.15; font-weight: 600; color: var(--ink); }
+.gift-option-kicker { font-size: .7rem; letter-spacing: .18em; text-transform: uppercase; color: var(--pink-dark); }
+.gift-option-sub { font-size: .85rem; color: var(--muted); line-height: 1.45; }
+.gift-option input:checked + .gift-option-card .gift-option-body::before { content: "✓"; position: absolute; top: -1.05rem; right: .8rem; width: 2rem; height: 2rem; line-height: 2rem; border-radius: 50%; background: var(--pink-dark); color: #fff; text-align: center; font-weight: 700; box-shadow: 0 0 0 3px #fff; }
+
+.gift-amounts { display: flex; flex-wrap: wrap; gap: .6rem; }
+.gift-chip { position: relative; cursor: pointer; }
+.gift-chip input { position: absolute; opacity: 0; inset: 0; pointer-events: none; }
+.gift-chip span { display: inline-block; min-width: 5.2rem; text-align: center; padding: .7rem 1.2rem; border: 2px solid var(--line); border-radius: 999px; background: #fff; font-weight: 600; font-size: 1.05rem; transition: all .15s; }
+.gift-chip:hover span { border-color: var(--pink); }
+.gift-chip input:checked + span { background: var(--black); color: #fff; border-color: var(--black); }
+.gift-chip input:focus-visible + span { outline: 3px solid var(--pink-dark); outline-offset: 2px; }
+.gift-custom { max-width: 320px; }
+/* Con i browser moderni l'importo compare solo se è scelta la gift card */
+@supports selector(:has(*)) {
+  .gift-form:not(:has(input[name="choice"][value="card"]:checked)) .gift-step-amount { display: none; }
+  .gift-form:has(input[name="choice"][value="card"]:checked) .gift-only-card { display: none; }
+  .gift-form:not(:has(input[name="amount"][value="altro"]:checked)) .gift-custom:not(.has-error) { display: none; }
+}
+.gift-options.has-error .gift-option-card, .gift-amounts.has-error .gift-chip span { border-color: var(--err); }
+
+.gift-faq { background: #fff; border-radius: 22px; padding: 1.4rem 1.4rem .6rem; }
+.gift-faq h2 { margin: 0 0 .6rem; font-size: 1.6rem; }
+.gift-faq details { border-top: 1px solid var(--line); padding: .8rem 0; }
+.gift-faq summary { cursor: pointer; font-weight: 500; }
+.gift-faq p { margin: .5rem 0 0; color: var(--muted); font-size: .95rem; }
+
+/* Riepilogo e pagamento */
+.gift-checkout { display: grid; gap: 2rem; padding: clamp(1.5rem, 5vw, 3rem) 0 3rem; align-items: start; }
+@media (min-width: 900px) { .gift-checkout { grid-template-columns: 1.1fr .9fr; } .gift-checkout-pay { position: sticky; top: 90px; } }
+.gift-checkout-preview h1, .gift-done h1, .gift-redeem h1 { margin-top: 0; }
+.gift-checkout-preview .gift-visual { margin: 1.5rem auto 2rem; justify-self: start; }
+.gift-checkout-pay { background: #fff; border-radius: 22px; padding: clamp(1.2rem, 4vw, 2rem); box-shadow: 0 10px 40px rgba(13, 13, 13, .06); }
+.gift-checkout-pay .price-box { margin-top: 0; text-align: center; }
+.gift-checkout-pay .price strong { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 2.6rem; }
+.gift-dl { display: grid; grid-template-columns: max-content 1fr; gap: .7rem 1.2rem; background: #fff; border-radius: 16px; padding: 1.2rem 1.4rem; margin: 0 0 1rem; }
+.gift-dl dt { font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; color: var(--pink-dark); padding-top: .2rem; }
+.gift-dl dd { margin: 0; }
+.gift-msg { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: 1.2rem; }
+@media (max-width: 520px) { .gift-dl { grid-template-columns: 1fr; gap: .1rem; } .gift-dl dd { margin-bottom: .6rem; } }
+
+.gift-done { display: grid; gap: 2.5rem; padding: clamp(1.5rem, 5vw, 3.5rem) 0; align-items: center; }
+@media (min-width: 900px) { .gift-done { grid-template-columns: .8fr 1.2fr; } }
+
+/* Riscatto */
+.gift-redeem { display: grid; gap: 2.5rem; padding: clamp(1.5rem, 5vw, 3.5rem) 0; align-items: start; }
+@media (min-width: 900px) { .gift-redeem { grid-template-columns: 1fr 1fr; } }
+.gift-code-form { background: #fff; border-radius: 18px; padding: 1.2rem 1.4rem; grid-template-columns: 1fr; }
+.gift-code-form input { font-family: 'Courier New', monospace; font-size: 1.3rem; letter-spacing: .12em; text-transform: uppercase; }
+.gift-redeem-card { display: grid; gap: 1.5rem; }
+.gift-redeem-info { background: #fff; border-radius: 18px; padding: 1.4rem; }
+.gift-redeem-info h2 { margin-top: 0; }
+
+/* Link "Regala questo corso" nella pagina del corso */
+.course-gift-link { margin: .8rem 0 0; font-size: .95rem; }
+/* Numerazione automatica dei passaggi (salta quello nascosto dell'importo) */
+.gift-form { counter-reset: gstep; }
+.gift-step h2 { counter-increment: gstep; }
+.gift-num::before { content: counter(gstep); }
+@media (max-width: 560px) {
+  .gift-options { grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .gift-option-sub { display: none; }
+  .gift-option-body { padding: .6rem .7rem .8rem; }
+  .gift-option-body strong { font-size: 1.1rem; }
+  .gift-option-kicker { font-size: .6rem; letter-spacing: .12em; }
+  .gift-option-giftcard { padding: .5rem; }
+  .gift-step h2 { font-size: 1.45rem; }
+}

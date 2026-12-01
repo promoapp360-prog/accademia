@@ -3,7 +3,7 @@
 // interrogando il fornitore (mai fidandosi dei parametri di ritorno nel browser).
 import crypto from 'node:crypto';
 
-export const PROVIDER_LABEL = { stripe: 'Carta di credito/debito (Stripe)', paypal: 'PayPal', bonifico: 'Bonifico bancario', simulazione: 'Simulazione di pagamento (nessun addebito)' };
+export const PROVIDER_LABEL = { stripe: 'Carta di credito/debito (Stripe)', paypal: 'PayPal', bonifico: 'Bonifico bancario', simulazione: 'Simulazione di pagamento (nessun addebito)', giftcard: 'Gift card' };
 
 // Metodi disponibili: configurati nei Secrets (Stripe/PayPal) E attivi nelle impostazioni del gestionale.
 // Il bonifico non usa servizi esterni: basta attivarlo e inserire l'IBAN.
@@ -35,10 +35,10 @@ async function stripeApi(cfg, method, path, body) {
   return data;
 }
 
-export async function stripeCreateSession(cfg, { orderId, amountCents, title, email, successUrl, cancelUrl }) {
+export async function stripeCreateSession(cfg, { orderId, amountCents, title, email, successUrl, cancelUrl, metadata }) {
   const s = await stripeApi(cfg, 'POST', '/v1/checkout/sessions', {
     mode: 'payment', client_reference_id: String(orderId), customer_email: email || undefined,
-    success_url: successUrl, cancel_url: cancelUrl, locale: 'it', metadata: { order_id: String(orderId) },
+    success_url: successUrl, cancel_url: cancelUrl, locale: 'it', metadata: metadata || { order_id: String(orderId) },
     line_items: { 0: { quantity: 1, price_data: { currency: 'eur', unit_amount: amountCents, product_data: { name: title } } } },
   });
   return { id: s.id, url: s.url };

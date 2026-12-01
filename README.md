@@ -132,8 +132,28 @@ Come provarlo:
 - Migrazione da **Stan Store**: non effettuata; nessun dato di clienti toccato. Gli accessi possono essere inseriti manualmente (origine “migrazione” prevista nel database) dopo verifica.
 - Landing per il centro benessere (non inclusa, da confermare).
 
+## Regala un corso / Gift card
+
+Pagina pubblica **`/regala`** (nel menu “Regala”, nel piè di pagina e con il link “Regala questo corso” nelle schede dei corsi regalabili):
+
+1. **Cosa regalare**: uno dei corsi pubblicati con vendite aperte e prezzo definito, oppure una **gift card** con importi proposti o importo libero (limiti in *Gestionale → Regali*).
+2. **Dati di chi regala** (nome, cognome, email, cellulare: la scheda entra nel CRM con l'evento “regalo”).
+3. **Dati della destinataria**: nome, cognome facoltativo, **email obbligatoria e ripetuta**, messaggio personale (max 400 caratteri), **data di consegna** facoltativa (fino a un anno).
+4. **Riepilogo** `/regalo/<token>`: il prezzo compare solo qui, dopo l'invio dei dati (stessa regola dei prezzi riservati); anteprima dell'email che riceverà; “Modifica i dati”.
+5. **Pagamento** con gli stessi metodi del sito (Stripe, PayPal, bonifico, simulatore). Il regalo si attiva solo con pagamento verificato dal server (anche via webhook Stripe) o, per il bonifico, quando l'Academy registra l'incasso in *Gestionale → Regali*.
+
+Dopo il pagamento: email grafica alla destinataria con il **codice** (`MB-XXXX-XXXX`), conferma a chi regala, avviso a Mariangela. Con una data futura la consegna parte in automatico quel giorno (controllo ogni 10 minuti nel server, solo con email attive).
+
+**Riscatto** `/riscatta`: la destinataria inserisce il codice (o apre il link dell'email). Corso in regalo → accede o si registra e il corso si attiva sul suo account (accesso con origine “regalo”). Gift card → al checkout di qualsiasi corso compare il campo “Gift card”: l'importo viene scalato, l'eventuale residuo resta sulla card, se copre tutto il corso si attiva subito; funziona anche sui link di pagamento `/paga/...`.
+
+**Gestionale → Regali**: elenco con filtri e totali, codice, stato, credito residuo, utilizzi, “Registra pagamento ricevuto (bonifico)”, reinvio dell'email, correzione dell'email della destinataria, annullamento; impostazioni (sezione attiva, importi, minimo/massimo, validità del codice, default 365 giorni). I codici non vengono mai salvati nel registro email.
+
+## Email di servizio (grafica)
+
+Tutte le email automatiche hanno una versione HTML coordinata con il sito (intestazione nera con logo incorporato, titoli serif, dettagli su fondo cipria, pulsanti) più la versione solo testo: registrazione (benvenuto + conferma email), recupero password, invito allieva, consulenza richiesta/confermata/promemoria/annullata, acquisto confermato, **istruzioni per il bonifico** (nuova), attestato disponibile, recesso, regalo (destinataria, chi regala, regalo riscattato), avvisi a Mariangela. Anteprima con dati di esempio in *Gestionale → Email → Anteprima dei modelli email*.
+
 ## Decisioni aperte per Mariangela
-Prezzi, programmi, durata e materiali dei quattro percorsi (in particolare le **cinque tecniche** del corso avanzato); campi obbligatori del modulo; sblocco per corso o per tutti e sua durata; acquisto diretto o contatto per ciascun corso; durata, giorni e fasce delle call, telefono o video, conferma automatica/manuale, regole di cancellazione e promemoria; durata degli accessi; rilascio attestati (automatico/manuale) e firma; lezioni libere o progressive; dove archiviare i video; eventuali corsi in presenza; biografia, foto, recensioni e prima/dopo autorizzate; testi privacy, termini e cookie approvati; dati aziendali; dominio; account Stripe/PayPal ed email di servizio; elenco allieve Stan Store da riconoscere.
+Validità dei codici regalo e testo sulle gift card nelle condizioni di vendita; prezzi, programmi, durata e materiali dei quattro percorsi (in particolare le **cinque tecniche** del corso avanzato); campi obbligatori del modulo; sblocco per corso o per tutti e sua durata; acquisto diretto o contatto per ciascun corso; durata, giorni e fasce delle call, telefono o video, conferma automatica/manuale, regole di cancellazione e promemoria; durata degli accessi; rilascio attestati (automatico/manuale) e firma; lezioni libere o progressive; dove archiviare i video; eventuali corsi in presenza; biografia, foto, recensioni e prima/dopo autorizzate; testi privacy, termini e cookie approvati; dati aziendali; dominio; account Stripe/PayPal ed email di servizio; elenco allieve Stan Store da riconoscere.
 
 Dati di esempio: il catalogo iniziale contiene solo titoli e sottotitoli confermati nel documento operativo. Nessun utente, recensione, prezzo o testo legale inventato.
 

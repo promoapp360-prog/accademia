@@ -87,10 +87,17 @@ export async function fakeSmtp() {
           const end = buf.indexOf('\r\n.\r\n');
           if (end < 0) return;
           data += buf.slice(0, end); buf = buf.slice(end + 5);
-          const [head, body] = data.split('\r\n\r\n');
+          const [head, ...rest] = data.split('\r\n\r\n');
           const subj = /Subject: (.*)/.exec(head)[1];
           const subject = subj.startsWith('=?UTF-8?B?') ? Buffer.from(subj.slice(10, -2), 'base64').toString('utf8') : subj;
-          messages.push({ to: rcpt, subject, text: Buffer.from(body.replace(/\r\n/g, ''), 'base64').toString('utf8') });
+          const dec = (b) => Buffer.from(String(b || '').split(/\r\n--/)[0].replace(/\r\n/g, ''), 'base64').toString('utf8');
+          let text; let html = '';
+          if (/multipart\//i.test(head)) {
+            // estrae le parti text/plain e text/html del messaggio multipart
+            const partBody = (type) => { const i = data.indexOf(`Content-Type: ${type}`); return i < 0 ? '' : dec(data.slice(data.indexOf('\r\n\r\n', i) + 4)); };
+            text = partBody('text/plain'); html = partBody('text/html');
+          } else text = dec(rest.join('\r\n\r\n'));
+          messages.push({ to: rcpt, subject, text, html, raw: data });
           data = null; sock.write('250 OK\r\n'); continue;
         }
         const i = buf.indexOf('\r\n'); if (i < 0) return;

@@ -24,7 +24,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
         <button class="btn">Accedi</button>
       </form>
       <p><a href="/password-dimenticata">Hai dimenticato la password?</a></p>
-      ${ctx.settings.accounts?.registration_open ? html`<p>Non sei ancora registrata? <a href="/registrati">Registrati all’area allieve</a></p>` : ''}</section>` }), error ? 401 : 200);
+      ${ctx.settings.accounts?.registration_open ? html`<p>Non sei ancora registrata? <a href="/registrati${safeNext(ctx.query.next || ctx.body.next) ? `?next=${encodeURIComponent(safeNext(ctx.query.next || ctx.body.next))}` : ''}">Registrati all’area allieve</a></p>` : ''}</section>` }), error ? 401 : 200);
   }
   router.get('/accedi', (ctx) => (ctx.user ? ctx.redirect(ctx.user.role === 'admin' ? '/admin' : '/area') : loginPage(ctx)));
   router.post('/accedi', async (ctx) => {
@@ -90,8 +90,9 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
         <div class="check ${errors.privacy ? 'has-error' : ''}"><input type="checkbox" id="f-privacy" name="privacy" value="1" required>
           <label for="f-privacy">Dichiaro di aver preso visione dell'<a href="/privacy" target="_blank">informativa sulla privacy</a> e delle <a href="/termini" target="_blank">condizioni di vendita</a>. <span class="req">*</span></label>
           ${errors.privacy ? html`<p class="error">${errors.privacy}</p>` : ''}</div>
+        <input type="hidden" name="next" value="${safeNext(ctx.query.next || ctx.body.next) || ''}">
         ${csrfField(ctx)}<button class="btn">Registrati</button>
-      </form><p>Sei già registrata? <a href="/accedi">Accedi all’area allieve</a></p></section>` }), Object.keys(errors).length ? 422 : 200);
+      </form><p>Sei già registrata? <a href="/accedi${safeNext(ctx.query.next || ctx.body.next) ? `?next=${encodeURIComponent(safeNext(ctx.query.next || ctx.body.next))}` : ''}">Accedi all’area allieve</a></p></section>` }), Object.keys(errors).length ? 422 : 200);
   }
   router.get('/registrati', (ctx) => registerPage(ctx));
   router.post('/registrati', async (ctx) => {
@@ -123,7 +124,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
       await sendTemplate(db, config, ctx.settings, email, 'verify', { name: values.first_name, link: `${baseUrl(ctx, config)}/verifica/${token}` });
       ctx.flashNext('Registrazione completata. Ti abbiamo inviato un’email per confermare l’indirizzo.');
     } else ctx.flashNext('Registrazione completata. Benvenuta!');
-    ctx.redirect('/area');
+    ctx.redirect(safeNext(b.next) || '/area');
   });
 
   // Recupero password: senza servizio email attivo, il link viene generato dall'Academy (pannello admin → Allieve).

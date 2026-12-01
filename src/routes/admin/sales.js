@@ -215,7 +215,7 @@ export function registerSalesRoutes(router, { db, config }) {
         await grantAccess(c, { userId: o.user_id, courseId: o.course_id, source: 'purchase', orderId: id, accessDays: o.access_days });
         await c.query('UPDATE orders SET access_granted_at = now() WHERE id = $1', [id]);
       });
-      await sendTemplate(db, config, ctx.settings, o.email, 'purchase', { name: o.first_name, course: o.title, amount: euro(o.agreed_price_cents), simulated: false });
+      await sendTemplate(db, config, ctx.settings, o.email, 'purchase', { name: o.first_name, course: o.title, amount: euro(o.agreed_price_cents), simulated: false, method: o.method || '', site: baseUrl(ctx, config) });
       msg = 'Pagamento registrato: ordine saldato e corso attivato per l\'allieva.';
     }
     ctx.flashNext(msg);
@@ -332,7 +332,7 @@ export function registerSalesRoutes(router, { db, config }) {
     if (!status) throw new HttpError(400, 'Stato non valido.');
     const r = (await db.query(`UPDATE bookings b SET status = $2 FROM contacts c WHERE b.id = $1 AND c.id = b.contact_id RETURNING b.starts_at, c.email, c.first_name`, [id, status])).rows[0]
       || (await db.query('UPDATE bookings SET status = $2 WHERE id = $1 RETURNING starts_at', [id, status])).rows[0];
-    if (r?.email && status !== 'done') await sendTemplate(db, config, ctx.settings, r.email, 'callUpdated', { name: r.first_name, when: dateIt(r.starts_at, true), status });
+    if (r?.email && status !== 'done') await sendTemplate(db, config, ctx.settings, r.email, 'callUpdated', { name: r.first_name, when: dateIt(r.starts_at, true), status, site: baseUrl(ctx, config) });
     ctx.flashNext(status === 'confirmed' ? 'Consulenza confermata.' : status === 'cancelled' ? 'Consulenza annullata.' : 'Consulenza segnata come effettuata.');
     ctx.redirect(backTo(ctx));
   });
@@ -458,7 +458,7 @@ export function registerSalesRoutes(router, { db, config }) {
     }
     const moved = start.getTime() !== new Date(cur.starts_at).getTime();
     if (cur.email && ((status !== cur.status && ['confirmed', 'cancelled'].includes(status)) || (moved && status === 'confirmed'))) {
-      await sendTemplate(db, config, ctx.settings, cur.email, 'callUpdated', { name: cur.first_name, when: dateIt(start, true), status });
+      await sendTemplate(db, config, ctx.settings, cur.email, 'callUpdated', { name: cur.first_name, when: dateIt(start, true), status, site: baseUrl(ctx, config) });
     }
     if (status === 'done' && cur.contact_id) {
       // Solo nota nello storico: lo stato commerciale resta una scelta di Mariangela

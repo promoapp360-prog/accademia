@@ -10,7 +10,8 @@ import { renderLanding } from '../views/landing.js';
 import { renderLamiAdvance } from '../views/lami-advance.js';
 import { renderCourseHero } from '../views/course-hero.js';
 import { reviewCarousel } from '../views/review-carousel.js';
-import { sendTemplate, notifyAdmin, baseUrl, queueEmail } from '../services/email.js';
+import { giftableCourses } from '../services/gifts.js';
+import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
 export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, video_url, description,
@@ -26,7 +27,7 @@ async function courseBySlug(db, slug) {
   return c;
 }
 
-function courseCover(c) {
+export function courseCover(c) {
   if (c.cover_file_id) return `/file/${c.cover_file_id}`;
   if (c.slug === 'corso-base-laminazione-ciglia') return '/static/img/corso-base-laminazione-ciglia.webp';
   if (c.slug === 'laminazione-ciglia-no-colla-coreana') return '/static/img/corso-laminazione-avanzato.webp';
@@ -189,7 +190,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     }
     ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), stylesheets: ['/static/css/course-hero.css?v=2'], body: html`
       ${courseSchema}
-      ${renderCourseHero(c, { cover: courseCover(c), coverDimensions: coverDims(courseCover(c)) })}
+      ${renderCourseHero(c, { cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), giftable: ctx.settings.gifts?.enabled !== false && (await giftableCourses(db)).some((x) => x.id === c.id) })}
       <div class="wrap narrow">
         ${section('Descrizione', paragraphs(c.description))}
         ${included.length ? html`<section class="block"><h2>Corsi inclusi</h2><ul class="list">${included.map((i) => html`<li><a href="/corsi/${i.slug}">${i.title}</a></li>`)}</ul></section>` : ''}
@@ -553,7 +554,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const when = dateIt(ctx.body.slot, true);
     const canCancel = Number(b.cancel_hours) > 0;
     await sendTemplate(db, config, ctx.settings, data.email, 'callRequested', { name: data.first_name, when, confirmed: booked.status === 'confirmed',
-      cancelLink: canCancel ? `${baseUrl(ctx, config)}/call/annulla/${booked.token}` : '' });
+      cancelLink: canCancel ? `${baseUrl(ctx, config)}/call/annulla/${booked.token}` : '', mode, site: baseUrl(ctx, config) });
     await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'richiesta di call', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/call/calendario` });
     ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
     ctx.redirect(`/call/prenotata/${booked.token}`);
@@ -742,8 +743,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       await c.query(`INSERT INTO contact_events(contact_id, kind, message, data) VALUES ($1,'manual',$2,$3)`, [id, text, { type: 'recesso', order: v.order, course: v.course, at: now.toISOString() }]);
       return id;
     });
-    await queueEmail(db, config, { to: v.email, subject: 'Conferma di ricezione della richiesta di recesso',
-      body: `Ciao ${v.first_name},\n\nconfermiamo di aver ricevuto la tua richiesta di recesso il ${dateIt(now, true)}.\nCorso: ${v.course}${v.order ? `\nOrdine: ${v.order}` : ''}\n\nTi contatteremo per completare la procedura.\n\n${ctx.settings.academy?.name || ''}` });
+    await sendTemplate(db, config, ctx.settings, v.email, 'withdrawal', { name: v.first_name, at: dateIt(now, true), course: v.course, order: v.order });
     await notifyAdmin(db, config, ctx.settings, { kind: 'sale', what: 'richiesta di recesso', who: `${v.first_name} ${v.last_name}`, course: v.course, link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
     ctx.html(layout(ctx, { title: 'Recesso ricevuto', noindex: true, body: html`<section class="wrap narrow block"><h1>Richiesta di recesso ricevuta</h1>
       <p>Abbiamo registrato la tua richiesta il <strong>${dateIt(now, true)}</strong> per il corso <strong>${v.course}</strong>${v.order ? html` (ordine n. ${v.order})` : ''}.</p>
