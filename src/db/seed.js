@@ -80,6 +80,14 @@ export const DEFAULT_SETTINGS = {
     bank_name: '',
     instructions: '',
   },
+  gifts: {
+    // sezione "Regala un corso": corso in regalo o gift card a importo
+    enabled: true,
+    amounts: [50, 100, 150, 250], // importi proposti per la gift card (euro)
+    min_euro: 25, // importo libero: minimo e massimo
+    max_euro: 1000,
+    validity_days: 365, // validità del codice dal pagamento (0 = senza scadenza)
+  },
   notifications: {
     // avvisi email a Mariangela (all'email pubblica dell'Academy)
     price_request: true,

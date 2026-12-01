@@ -5,7 +5,7 @@ import { layout, csrfField } from '../views/layout.js';
 import { requireStudent } from '../services/auth.js';
 import { accessibleCourses, hasCourseAccess, courseProgress, courseOutline, afterLessonCompleted } from '../services/access.js';
 import { buildCertificate } from '../services/certificates.js';
-import { sendTemplate } from '../services/email.js';
+import { sendTemplate, baseUrl } from '../services/email.js';
 
 const STATUS_LABEL = { pending: 'In attesa', partial: 'Parzialmente pagato', paid: 'Pagato', refunded: 'Rimborsato', cancelled: 'Annullato' };
 
@@ -119,7 +119,7 @@ export function registerStudentRoutes(router, { db, config }) {
     if (p.state === 'completato') ctx.flashNext('Complimenti, hai completato il corso!');
     if (p.certificateIssued) {
       const title = (await db.query('SELECT title FROM courses WHERE id = $1', [l.course_id])).rows[0].title;
-      await sendTemplate(db, config, ctx.settings, ctx.user.email, 'certificate', { name: ctx.user.first_name, course: title });
+      await sendTemplate(db, config, ctx.settings, ctx.user.email, 'certificate', { name: ctx.user.first_name, course: title, site: baseUrl(ctx, config) });
     }
     const flat = (await courseOutline(db, l.course_id, ctx.user.id)).flatMap((m) => m.lessons);
     const next = flat[flat.findIndex((x) => x.id === id) + 1];

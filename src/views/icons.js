@@ -3,7 +3,7 @@ import { esc, raw } from './html.js';
 
 // Official, pre-optimized Lucide SVGs; ISC/MIT attribution lives with the assets.
 // Brand marks are Simple Icons (CC0), deliberately not generic UI substitutes.
-const uiNames = new Set(['phone', 'mail', 'calendar-days', 'book-open', 'heart', 'credit-card', 'award', 'star', 'arrow-left', 'arrow-right', 'external-link', 'chevron-left', 'chevron-right', 'check', 'plus']);
+const uiNames = new Set(['phone', 'mail', 'calendar-days', 'book-open', 'heart', 'credit-card', 'award', 'star', 'arrow-left', 'arrow-right', 'external-link', 'chevron-left', 'chevron-right', 'check', 'plus', 'gift', 'lock']);
 const brandNames = new Set(['facebook', 'instagram', 'whatsapp', 'tiktok']);
 const sizes = new Set([16, 18, 20, 24, 32, 36, 40]);
 const shapes = new Map();

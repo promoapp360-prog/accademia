@@ -12,6 +12,7 @@ import { registerAccountRoutes } from '../routes/account.js';
 import { registerStudentRoutes } from '../routes/student.js';
 import { registerAdminRoutes } from '../routes/admin.js';
 import { registerCheckoutRoutes } from '../routes/checkout.js';
+import { registerGiftRoutes } from '../routes/gifts.js';
 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const MIME = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -45,6 +46,7 @@ export function createApp({ db, config, log = console }) {
   registerStudentRoutes(router, deps);
   registerAdminRoutes(router, deps);
   registerCheckoutRoutes(router, deps);
+  registerGiftRoutes(router, deps);
 
   return async function handler(req, res) {
     const url = new URL(req.url, 'http://localhost');

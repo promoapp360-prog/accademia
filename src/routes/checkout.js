@@ -8,6 +8,8 @@ import { redeemCode, discountedPrice, describeCode, DiscountError } from '../ser
 import { availableProviders, PROVIDER_LABEL, PaymentError, stripeCreateSession, stripeGetSession, stripeVerifySignature, paypalCreateOrder, paypalCapture } from '../services/payments.js';
 import { recordOnlinePayment } from '../services/orders.js';
 import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
+import { applyGiftCard, GiftError } from '../services/gifts.js';
+import { confirmGiftStripe } from './gifts.js';
 
 const TOKEN_RE = /^[\w-]{30,60}$/;
 
@@ -25,6 +27,31 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
 
   function priceOf(c) { const p = priceInfo(c); return p.offer ?? p.list; }
 
+  const giftField = () => html`<div class="field"><label for="f-gift">Gift card (facoltativo)</label><input id="f-gift" name="gift_code" placeholder="MB-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <p class="help small">Hai ricevuto una gift card? Inserisci il codice: l’importo viene scalato dal totale.</p></div>`;
+
+  // Applica la gift card all'ordine. Restituisce una risposta se il percorso si chiude qui (errore o ordine saldato), altrimenti null.
+  async function useGiftCard(ctx, token, backUrl) {
+    const code = String(ctx.body.gift_code || '').trim();
+    if (!code) return null;
+    if (!rateLimit('giftcard:' + ctx.user.id, 10, 10 * 60_000)) throw new HttpError(429, 'Troppi tentativi. Riprova tra qualche minuto.');
+    const o0 = (await db.query('SELECT id FROM orders WHERE checkout_token = $1', [token])).rows[0];
+    let r;
+    try { r = await applyGiftCard(db, { code, orderId: o0.id, userId: ctx.user.id }); } catch (e) {
+      if (e instanceof GiftError) { ctx.flashNext(e.message, 'err'); return ctx.redirect(backUrl); }
+      throw e;
+    }
+    if (r.applied && r.firstUse && r.gift.buyer_email) {
+      await sendTemplate(db, config, ctx.settings, r.gift.buyer_email, 'giftRedeemed', { name: r.gift.buyer_first_name, to: r.gift.recipient_first_name || ctx.user.first_name, kind: 'card' });
+    }
+    if (r.status !== 'paid') { ctx.flashNext(`Gift card applicata: ${euro(r.applied)} scalati dal totale. Completa il pagamento del residuo.`); return null; }
+    await db.query(`UPDATE orders SET provider = 'giftcard', method = 'gift card', simulated = false WHERE id = $1`, [o0.id]);
+    ctx.params.token = token;
+    const o = await orderByToken(ctx);
+    await afterPaid(ctx, o, r.applied, { status: 'paid', duplicate: false });
+    return resultPage(ctx, true, o, `Pagato con la gift card${r.gift.balance_cents > 0 ? ` (credito residuo ${euro(r.gift.balance_cents)})` : ''}. Il corso è attivo nella tua area allieve.`);
+  }
+
   // ---- Pagina di acquisto ----
   router.get('/acquista/:slug', async (ctx) => {
     if (!ctx.user) return loginFirst(ctx);
@@ -39,6 +66,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
       <div class="price-box"><p class="price-label">Totale</p><p class="price"><strong>${euro(price)}</strong></p>${c.price_note ? html`<p class="small">${c.price_note}</p>` : ''}</div>
       <form method="post" action="/acquista/${c.slug}" class="form">${csrfField(ctx)}
         <div class="field"><label for="f-code">Codice sconto (facoltativo)</label><input id="f-code" name="discount_code" autocomplete="off"></div>
+        ${giftField()}
         <fieldset><legend>Metodo di pagamento</legend>${providers(ctx).map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
         <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto i <a href="/termini" target="_blank">termini e condizioni di vendita</a>. <span class="req">*</span></label></div>
         <button class="btn">Procedi al pagamento</button></form>
@@ -95,6 +123,8 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
       if (e instanceof DiscountError) { ctx.flashNext(e.message, 'err'); return ctx.redirect(`/acquista/${c.slug}`); }
       throw e;
     }
+    const done = await useGiftCard(ctx, token, `/acquista/${c.slug}`);
+    if (done !== null) return done;
     return startPayment(ctx, token, provider);
   });
 
@@ -133,6 +163,9 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
       if (provider === 'bonifico') {
         await db.query(`UPDATE orders SET provider = 'bonifico', method = 'bonifico', simulated = false WHERE id = $1`, [o.id]);
         if (!o.provider || o.provider !== 'bonifico') {
+          const bk = ctx.settings.bank || {};
+          await sendTemplate(db, config, ctx.settings, ctx.user.email, 'bankPending', { name: ctx.user.first_name, what: `il corso “${o.title}”`, amount: euro(amount),
+            holder: bk.holder || '', iban: String(bk.iban || '').replace(/\s/g, '').toUpperCase(), bankName: bk.bank_name || '', reason: `Ordine ${o.id} - ${o.title}`.slice(0, 120), instructions: bk.instructions || '' });
           await notifyAdmin(db, config, ctx.settings, { kind: 'sale', what: 'ordine con bonifico in attesa', who: `${ctx.user.first_name} ${ctx.user.last_name}`, course: o.title, link: `${site}/admin/vendite/${o.id}` });
         }
         return ctx.redirect(`/paga/${token}/bonifico`);
@@ -163,6 +196,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
       ${ctx.query.annullato ? html`<div class="flash flash-err">Pagamento annullato: nessun addebito. Puoi riprovare quando vuoi.</div>` : ''}
       <div class="price-box"><p class="price-label">Importo da pagare</p><p class="price"><strong>${euro(due)}</strong></p>${o.discount_note ? html`<p class="small">${o.discount_note}</p>` : ''}</div>
       ${list.length ? html`<form method="post" action="/paga/${ctx.params.token}/avvia" class="form">${csrfField(ctx)}
+        ${giftField()}
         <fieldset><legend>Metodo di pagamento</legend>${list.map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
         <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto i <a href="/termini" target="_blank">termini e condizioni di vendita</a>. <span class="req">*</span></label></div>
         <button class="btn">Paga ora</button></form>` : html`<p>Il pagamento online non è al momento disponibile. Contatta l'Academy.</p>`}`);
@@ -174,13 +208,17 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     if (ctx.body.terms !== '1') { ctx.flashNext('Per procedere è necessario accettare i termini di vendita.', 'err'); return ctx.redirect(`/paga/${ctx.params.token}`); }
     const provider = providers(ctx).includes(ctx.body.provider) ? ctx.body.provider : null;
     if (!provider) throw new HttpError(400, 'Metodo di pagamento non disponibile.');
-    return startPayment(ctx, ctx.params.token, provider);
+    const token = ctx.params.token;
+    await orderByToken(ctx);
+    const done = await useGiftCard(ctx, token, `/paga/${token}`);
+    if (done !== null) return done;
+    return startPayment(ctx, token, provider);
   });
 
   async function afterPaid(ctx, o, amount, result) {
     if (result.duplicate) return;
     const u = (await db.query('SELECT email, first_name, last_name FROM users WHERE id = $1', [o.user_id])).rows[0];
-    if (u && result.status === 'paid') await sendTemplate(db, config, ctx.settings, u.email, 'purchase', { name: u.first_name, course: o.title, amount: euro(amount), simulated: o.simulated });
+    if (u && result.status === 'paid') await sendTemplate(db, config, ctx.settings, u.email, 'purchase', { name: u.first_name, course: o.title, amount: euro(o.agreed_price_cents), simulated: o.simulated, method: PROVIDER_LABEL[o.provider] || '', site: baseUrl(ctx, config) });
     await notifyAdmin(db, config, ctx.settings, { kind: 'sale', what: o.simulated ? 'vendita online (SIMULAZIONE)' : 'vendita online', who: u ? `${u.first_name} ${u.last_name}` : `ordine #${o.id}`, course: o.title, link: `${baseUrl(ctx, config)}/admin/vendite/${o.id}` });
   }
 
@@ -269,6 +307,10 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     if (!cfg || !cfg.webhookSecret) return ctx.send('disattivato', { 'Content-Type': 'text/plain' }, 404);
     if (!stripeVerifySignature(cfg.webhookSecret, ctx.rawBody || '', ctx.req.headers['stripe-signature'])) return ctx.send('firma non valida', { 'Content-Type': 'text/plain' }, 400);
     let ev; try { ev = JSON.parse(ctx.rawBody); } catch { return ctx.send('json non valido', { 'Content-Type': 'text/plain' }, 400); }
+    if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(ev.type) && ev.data?.object?.metadata?.gift_id) {
+      await confirmGiftStripe({ db, config, settings: ctx.settings, siteBase: baseUrl(ctx, config) }, ev.data.object);
+      return ctx.json({ received: true });
+    }
     if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(ev.type)) {
       const s = ev.data?.object || {};
       const o = (await db.query(`SELECT o.*, c.title FROM orders o JOIN courses c ON c.id = o.course_id WHERE o.id = $1 AND o.provider_session = $2`, [Number(s.metadata?.order_id) || 0, String(s.id || '')])).rows[0];

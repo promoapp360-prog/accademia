@@ -53,6 +53,7 @@ export function layout(ctx, { title, description = '', body, noindex = false, ba
     <a href="/formazione">Come funziona</a>
     <a href="/#dicono-di-noi">Dicono di noi</a>
     <a href="/call">Consulenza gratuita</a>
+    ${ctx.settings.gifts?.enabled === false ? '' : html`<a href="/regala">Regala</a>`}
     <a href="/contatti">Contatti</a>
     ${user ? (user.role === 'admin' ? html`<a href="/admin">Gestionale</a>` : html`<a href="/area">Area allieve</a>`) : html`<a href="/accedi">Area allieve</a>`}`;
   return raw(`<!doctype html>` + html`<html lang="it"><head>
@@ -161,6 +162,7 @@ function siteFooter(ctx, site, wa, minimal = false) {
         ${groups.map((g, gi) => html`<div><h2 class="f-title">${g.name}</h2><ul>${g.items.map((i) => html`<li><a href="${i.href}">${i.label}</a></li>`)}${gi === groups.length - 1 ? html`<li><a href="/corsi">Tutti i corsi</a></li>` : ''}</ul></div>`)}
         <div><h2 class="f-title">L'Academy</h2><ul>
           <li><a href="/academy">L'Academy</a></li><li><a href="/formazione">Come seguire i corsi</a></li><li><a href="/call">Consulenza gratuita</a></li>
+          ${ctx.settings.gifts?.enabled === false ? '' : html`<li><a href="/regala">Regala un corso o una gift card</a></li><li><a href="/riscatta">Riscatta un regalo</a></li>`}
           <li><a href="/contatti">Contatti</a></li><li><a href="/accedi">Area allieve</a></li>${ctx.settings.accounts?.registration_open ? html`<li><a href="/registrati">Registrati all’area allieve</a></li>` : ''}</ul></div>
       </nav>
     </div>
@@ -179,7 +181,7 @@ function orgJsonLd(ctx, site) {
 
 export function adminLayout(ctx, { title, body }) {
   const links = [
-    ['/admin', 'Riepilogo'], ['/admin/crm', 'Contatti CRM'], ['/admin/call/calendario', 'Calendario consulenze'], ['/admin/vendite', 'Vendite'],
+    ['/admin', 'Riepilogo'], ['/admin/crm', 'Contatti CRM'], ['/admin/call/calendario', 'Calendario consulenze'], ['/admin/vendite', 'Vendite'], ['/admin/regali', 'Regali'],
     ['/admin/corsi', 'Corsi'], ['/admin/allieve', 'Allieve'], ['/admin/attestati', 'Attestati'], ['/admin/landing', 'Pagine promozionali'],
     ['/admin/recensioni', 'Recensioni'], ['/admin/sconti', 'Codici sconto'], ['/admin/statistiche', 'Statistiche'], ['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'],
   ];

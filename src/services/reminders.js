@@ -3,6 +3,7 @@
 import { getSettings } from './settings.js';
 import { sendTemplate } from './email.js';
 import { dateIt } from '../views/html.js';
+import { sendDueGifts } from './gifts.js';
 
 export async function sendDueReminders(db, config, { now = new Date() } = {}) {
   if (!config.emailEnabled) return 0;
@@ -20,7 +21,10 @@ export async function sendDueReminders(db, config, { now = new Date() } = {}) {
 
 export function startReminderLoop(db, config, log) {
   if (!config.emailEnabled) return null;
-  const run = () => sendDueReminders(db, config).catch((e) => log(`Promemoria call non inviati: ${e.message}`));
+  const run = () => {
+    sendDueReminders(db, config).catch((e) => log(`Promemoria call non inviati: ${e.message}`));
+    getSettings(db).then((s) => sendDueGifts(db, config, s)).catch((e) => log(`Regali programmati non inviati: ${e.message}`));
+  };
   const t = setInterval(run, 10 * 60_000); t.unref();
   setTimeout(run, 30_000).unref();
   return t;

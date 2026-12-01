@@ -3,14 +3,25 @@
 import net from 'node:net';
 import tls from 'node:tls';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const encHeader = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`);
 
-export function buildMessage({ from, fromName, to, subject, text, replyTo }) {
+// Logo incorporato nelle email HTML (riferito come cid:logo)
+const LOGO_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public/img/logo-192.jpg');
+let logoB64 = null;
+function logo() {
+  if (logoB64 === null) { try { logoB64 = fs.readFileSync(LOGO_PATH).toString('base64'); } catch { logoB64 = ''; } }
+  return logoB64;
+}
+const wrap76 = (b) => b.replace(/.{1,76}/g, '$&\r\n');
+
+export function buildMessage({ from, fromName, to, subject, text, html, replyTo }) {
   const domain = (from.split('@')[1] || 'localhost').replace(/[^\w.-]/g, '');
-  const body = b64(text).replace(/.{1,76}/g, '$&\r\n');
-  return [
+  const headers = [
     `From: ${fromName ? `${encHeader(fromName)} ` : ''}<${from}>`,
     `To: <${to}>`,
     replyTo ? `Reply-To: <${replyTo}>` : null,
@@ -18,10 +29,22 @@ export function buildMessage({ from, fromName, to, subject, text, replyTo }) {
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomUUID()}@${domain}>`,
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '', body,
-  ].filter((l) => l !== null).join('\r\n');
+  ].filter((l) => l !== null);
+  if (!html) {
+    return [...headers, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64(text))].join('\r\n');
+  }
+  // multipart/related → (multipart/alternative: testo + HTML) + logo
+  const rel = `rel_${crypto.randomUUID()}`; const alt = `alt_${crypto.randomUUID()}`;
+  const withLogo = html.includes('cid:logo') && logo();
+  const parts = [
+    `--${rel}`, `Content-Type: multipart/alternative; boundary="${alt}"`, '',
+    `--${alt}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64(text)),
+    `--${alt}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64(html)),
+    `--${alt}--`, '',
+  ];
+  if (withLogo) parts.push(`--${rel}`, 'Content-Type: image/jpeg; name="logo.jpg"', 'Content-Transfer-Encoding: base64', 'Content-ID: <logo>', 'Content-Disposition: inline; filename="logo.jpg"', '', wrap76(logo()));
+  parts.push(`--${rel}--`, '');
+  return [...headers, `Content-Type: multipart/related; boundary="${rel}"; type="multipart/alternative"`, '', 'This is a multi-part message in MIME format.', ...parts].join('\r\n');
 }
 
 class SmtpSession {
@@ -51,7 +74,7 @@ class SmtpSession {
   }
 }
 
-export async function sendSmtp(cfg, { to, subject, text }) {
+export async function sendSmtp(cfg, { to, subject, text, html }) {
   const port = cfg.port || 587;
   const implicit = cfg.secure || port === 465;
   const timeoutMs = 20000;
@@ -88,7 +111,7 @@ export async function sendSmtp(cfg, { to, subject, text }) {
     await s.cmd(`MAIL FROM:<${cfg.from}>`, [250]);
     await s.cmd(`RCPT TO:<${to}>`, [250, 251]);
     await s.cmd('DATA', [354]);
-    const msg = buildMessage({ from: cfg.from, fromName: cfg.fromName, to, subject, text, replyTo: cfg.replyTo });
+    const msg = buildMessage({ from: cfg.from, fromName: cfg.fromName, to, subject, text, html, replyTo: cfg.replyTo });
     await s.cmd(msg + '\r\n.', [250]);
     await s.cmd('QUIT', [221]).catch(() => {});
   } finally { s.sock.destroy(); sock.destroy(); }

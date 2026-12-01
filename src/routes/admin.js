@@ -7,6 +7,7 @@ import { registerStudentAdminRoutes } from './admin/students.js';
 import { registerSalesRoutes } from './admin/sales.js';
 import { registerCourseRoutes } from './admin/courses.js';
 import { registerLandingRoutes } from './admin/landings.js';
+import { registerGiftAdminRoutes } from './admin/gifts.js';
 import { int, str, input, textarea, select, checkbox, postButton, saveUpload } from './admin/common.js';
 
 export function registerAdminRoutes(router, deps) {
@@ -300,7 +301,7 @@ export function registerAdminRoutes(router, deps) {
 
   router.get('/admin/email', A, async (ctx) => {
     const rows = (await db.query('SELECT * FROM email_outbox ORDER BY created_at DESC LIMIT 100')).rows;
-    ctx.html(adminLayout(ctx, { title: 'Email di servizio', body: html`<p class="help">${config.emailEnabled ? 'Invio email attivo. Registro degli ultimi messaggi.' : 'Invio email spento: qui trovi i messaggi che il sistema avrebbe inviato (nessuna email è partita). Contatta le persone manualmente se necessario.'} I messaggi con link personali non vengono salvati nel registro.</p>
+    ctx.html(adminLayout(ctx, { title: 'Email di servizio', body: html`<p><a class="btn btn-small btn-outline" href="/admin/email/modelli">Anteprima dei modelli email</a></p><p class="help">${config.emailEnabled ? 'Invio email attivo. Registro degli ultimi messaggi.' : 'Invio email spento: qui trovi i messaggi che il sistema avrebbe inviato (nessuna email è partita). Contatta le persone manualmente se necessario.'} I messaggi con link personali non vengono salvati nel registro.</p>
       ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Destinatario</th><th>Oggetto</th><th>Stato</th><th>Testo</th></tr></thead><tbody>${rows.map((r) => html`<tr><td>${dateIt(r.created_at, true)}</td><td>${r.to_email}</td><td>${r.subject}</td><td>${({ not_sent: 'non inviata', pending: 'in invio', sent: 'inviata', failed: 'errore' })[r.status] || r.status}</td><td class="small">${r.body}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">Nessun messaggio.</p>`}` }));
   });
 
@@ -309,5 +310,6 @@ export function registerAdminRoutes(router, deps) {
   registerSalesRoutes(router, deps);
   registerCourseRoutes(router, deps);
   registerLandingRoutes(router, deps);
+  registerGiftAdminRoutes(router, deps);
   void postButton;
 }
