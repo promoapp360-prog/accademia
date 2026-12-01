@@ -14,7 +14,7 @@ import {
 } from '../services/gifts.js';
 import { courseCover } from './public.js';
 
-const CSS = ['/static/css/gifts.css?v=1'];
+const CSS = ['/static/css/gifts.css?v=2'];
 const clip = (v, n = 200) => String(v ?? '').trim().slice(0, n);
 const romeIso = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 
@@ -84,7 +84,7 @@ export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
               <label class="gift-option gift-option-card-choice">
                 <input type="radio" name="choice" value="card" ${kind === 'card' ? raw('checked') : ''}>
                 <span class="gift-option-card is-card">
-                  <span class="gift-option-giftcard">${giftCardVisual({ label: 'Gift card', value: '€', small: true })}</span>
+                  <span class="gift-option-giftcard" aria-hidden="true"><span class="gift-mini"><span class="gift-mini-label">Gift card</span><span class="gift-mini-brand">Mary Beauty</span><span class="gift-mini-value">€</span></span></span>
                   <span class="gift-option-body"><span class="gift-option-kicker">Libera scelta</span><strong>Gift card</strong><span class="gift-option-sub">Scegli tu l’importo: sarà lei a decidere il corso.</span></span>
                 </span></label>
             </div>${err('kind')}
