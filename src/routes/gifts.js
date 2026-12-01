@@ -14,7 +14,7 @@ import {
 } from '../services/gifts.js';
 import { courseCover } from './public.js';
 
-const CSS = ['/static/css/gifts.css?v=1'];
+const CSS = ['/static/css/gifts.css?v=3'];
 const clip = (v, n = 200) => String(v ?? '').trim().slice(0, n);
 const romeIso = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 
@@ -79,16 +79,16 @@ export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
                 <input type="radio" name="choice" value="course:${c.id}" ${kind === 'course' && courseId === String(c.id) ? raw('checked') : ''}>
                 <span class="gift-option-card">
                   ${courseCover(c) ? html`<img src="${courseCover(c)}" alt="" loading="lazy" width="320" height="200">` : html`<span class="gift-option-ph">${uiIcon('gift', { size: 32 })}</span>`}
-                  <span class="gift-option-body"><span class="gift-option-kicker">${c.is_bundle ? 'Percorso completo' : 'Corso online'}</span><strong>${c.title}</strong>${c.subtitle ? html`<span class="gift-option-sub">${c.subtitle}</span>` : ''}</span>
+                  <span class="gift-option-body"><span class="gift-option-kicker">${c.is_bundle ? 'Percorso completo' : 'Corso online'}${c.price ? '' : ' · su richiesta'}</span><strong>${c.title}</strong>${c.subtitle ? html`<span class="gift-option-sub">${c.subtitle}</span>` : ''}</span>
                 </span></label>`)}
               <label class="gift-option gift-option-card-choice">
                 <input type="radio" name="choice" value="card" ${kind === 'card' ? raw('checked') : ''}>
                 <span class="gift-option-card is-card">
-                  <span class="gift-option-giftcard">${giftCardVisual({ label: 'Gift card', value: '€', small: true })}</span>
+                  <span class="gift-option-giftcard" aria-hidden="true"><span class="gift-mini"><span class="gift-mini-label">Gift card</span><span class="gift-mini-brand">Mary Beauty</span><span class="gift-mini-value">€</span></span></span>
                   <span class="gift-option-body"><span class="gift-option-kicker">Libera scelta</span><strong>Gift card</strong><span class="gift-option-sub">Scegli tu l’importo: sarà lei a decidere il corso.</span></span>
                 </span></label>
             </div>${err('kind')}
-            ${courses.length ? html`<p class="small">Il prezzo del corso scelto compare nel riepilogo, dopo l’inserimento dei tuoi dati.</p>` : ''}
+            ${courses.length ? html`<p class="small">Il prezzo del corso scelto compare nel riepilogo, dopo l’inserimento dei tuoi dati. Per i corsi “su richiesta” ti contatteremo noi con il prezzo e il link per pagare.</p>` : ''}
           </div>
 
           <div class="gift-step gift-step-amount"><h2><span class="gift-num"></span>Importo della gift card</h2>
@@ -178,7 +178,7 @@ export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
     if (kind === 'course') {
       course = (await giftableCourses(db)).find((c) => String(c.id) === v.course_id);
       if (!course) errors.kind = 'Il corso scelto non è disponibile come regalo.';
-      else amountCents = course.price;
+      else amountCents = course.price; // null = prezzo su richiesta
     }
     if (kind === 'card') {
       if (v.amount && v.amount !== 'altro' && gs.amounts.includes(Number(v.amount))) amountCents = Number(v.amount) * 100;
@@ -236,6 +236,14 @@ export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
         [contactId, kind === 'course' ? course.id : null, `Regalo per ${fullName(v.recipient_first_name, v.recipient_last_name)} (${v.recipient_email}): ${kind === 'course' ? course.title : `gift card ${euro(amountCents)}`}`]);
       return tok;
     });
+    if (kind === 'course' && !amountCents) {
+      // richiesta di regalo per un corso senza prezzo pubblico: avviso a Mariangela e conferma a chi regala
+      const g = await giftByToken(db, token);
+      if (!v.token) {
+        await sendTemplate(db, config, ctx.settings, v.buyer_email, 'giftRequested', { name: v.buyer_first_name, course: course.title, to: fullName(v.recipient_first_name, v.recipient_last_name) });
+        await notifyAdmin(db, config, ctx.settings, { kind: 'sale', what: 'richiesta di regalo (prezzo da definire)', who: fullName(v.buyer_first_name, v.buyer_last_name), course: course.title, link: `${site}/admin/regali/${g.id}` });
+      }
+    }
     ctx.redirect(`/regalo/${token}`);
   });
 
@@ -282,14 +290,17 @@ export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
       </div>
       <div class="gift-checkout-pay">
         ${ctx.query.annullato ? html`<div class="flash flash-err">Pagamento annullato: nessun addebito. Puoi riprovare quando vuoi.</div>` : ''}
-        ${sim ? html`<div class="flash flash-err">Modalità di prova attiva: puoi usare la simulazione, nessun addebito reale.</div>` : ''}
+        ${sim && g.amount_cents ? html`<div class="flash flash-err">Modalità di prova attiva: puoi usare la simulazione, nessun addebito reale.</div>` : ''}
+        ${!g.amount_cents ? html`<div class="price-box"><p class="price-label">Prezzo su richiesta</p><p class="price gift-req"><strong>Richiesta inviata</strong></p>
+          <p class="small">Abbiamo ricevuto la tua richiesta. Mariangela ti scriverà a ${g.buyer_email} con il prezzo del corso e il link per completare il regalo.</p></div>
+          <p class="small">Il regalo verrà consegnato a ${g.recipient_email} dopo il pagamento${g.deliver_on ? `, il ${deliverDateIt(g.deliver_on)} o appena possibile se successivo` : ''}.</p>` : html`
         <div class="price-box"><p class="price-label">Totale</p><p class="price"><strong>${euro(g.amount_cents)}</strong></p><p class="small">${g.kind === 'course' ? 'Prezzo del corso, accesso incluso.' : 'Il valore della gift card corrisponde all’importo pagato.'}</p></div>
         ${list.length ? html`<form method="post" action="/regalo/${g.checkout_token}/paga" class="form">${csrfField(ctx)}
           <fieldset><legend>Metodo di pagamento</legend>${list.map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
           <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto i <a href="/termini" target="_blank">termini e condizioni di vendita</a>. <span class="req">*</span></label></div>
           <button class="btn btn-block">Paga e prepara il regalo</button></form>`
     : html`<p>Il pagamento online non è al momento disponibile. Abbiamo ricevuto i tuoi dati: <a href="/contatti">contattaci</a> per completare il regalo.</p>`}
-        <p class="small">${g.deliver_on ? `Il regalo verrà inviato il ${deliverDateIt(g.deliver_on)}.` : 'Il regalo viene inviato appena il pagamento è confermato.'} Riceverai una conferma all’indirizzo ${g.buyer_email}.</p>
+        <p class="small">${g.deliver_on ? `Il regalo verrà inviato il ${deliverDateIt(g.deliver_on)}.` : 'Il regalo viene inviato appena il pagamento è confermato.'} Riceverai una conferma all’indirizzo ${g.buyer_email}.</p>`}
       </div></section>`);
   });
 
@@ -345,7 +356,7 @@ export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
   router.post('/regalo/:token/paga', async (ctx) => {
     if (!rateLimit('giftpay:' + ctx.ip, 15, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
     const g = await giftOr404(ctx);
-    if (g.status !== 'pending') return ctx.redirect(`/regalo/${g.checkout_token}`);
+    if (g.status !== 'pending' || !g.amount_cents) return ctx.redirect(`/regalo/${g.checkout_token}`);
     if (ctx.body.terms !== '1') { ctx.flashNext('Per procedere è necessario accettare i termini di vendita.', 'err'); return ctx.redirect(`/regalo/${g.checkout_token}`); }
     const provider = providers(ctx).includes(ctx.body.provider) ? ctx.body.provider : null;
     if (!provider) { ctx.flashNext('Scegli un metodo di pagamento.', 'err'); return ctx.redirect(`/regalo/${g.checkout_token}`); }
@@ -394,7 +405,7 @@ export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
 
   router.get('/regalo/:token/bonifico', async (ctx) => {
     const g = await giftOr404(ctx);
-    if (g.status !== 'pending') return ctx.redirect(`/regalo/${g.checkout_token}`);
+    if (g.status !== 'pending' || !g.amount_cents) return ctx.redirect(`/regalo/${g.checkout_token}`);
     const bk = ctx.settings.bank || {};
     page(ctx, 'Pagamento con bonifico', html`<section class="wrap narrow block"><p class="gift-eyebrow">Quasi fatto</p><h1>Pagamento con bonifico</h1><p class="lead">${what(g)} per ${g.recipient_first_name}</p>
       <dl class="dl"><dt>Importo</dt><dd><strong>${euro(g.amount_cents)}</strong></dd>${bk.holder ? html`<dt>Intestatario</dt><dd>${bk.holder}</dd>` : ''}
@@ -417,7 +428,7 @@ export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
   router.post('/regalo/:token/simulazione', async (ctx) => {
     if (!config.payments.simulation) throw new HttpError(404, 'Pagina non disponibile.');
     const g = await giftOr404(ctx);
-    if (!g.simulated || g.status !== 'pending') throw new HttpError(400, 'Questo regalo non è in modalità simulazione.');
+    if (!g.simulated || g.status !== 'pending' || !g.amount_cents) throw new HttpError(400, 'Questo regalo non è in modalità simulazione.');
     if (ctx.body.esito !== 'ok') return failPage(ctx, g, 'Pagamento rifiutato (simulazione). Nessun addebito.');
     return finish(ctx, g, await activateGift(db, { giftId: g.id, provider: 'simulazione', providerRef: `sim-g${g.id}-${Date.now()}`, amountCents: g.amount_cents, validityDays: giftSettings(ctx.settings).validityDays }));
   });

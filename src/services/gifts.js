@@ -36,11 +36,15 @@ export function giftSettings(settings) {
   };
 }
 
-// Corsi regalabili: pubblicati, vendite aperte, prezzo definito. Il prezzo NON va mostrato prima dell'invio dei dati.
+// Corsi regalabili: tutti i corsi pubblicati. Con vendite aperte e prezzo definito si paga subito;
+// gli altri sono "prezzo su richiesta" (price = null). Il prezzo NON va mostrato prima dell'invio dei dati.
 export async function giftableCourses(db) {
-  const rows = (await db.query(`SELECT id, slug, title, subtitle, cover_file_id, is_bundle, list_price_cents, offer_price_cents, offer_ends_at
-    FROM courses WHERE status = 'published' AND sales_open AND list_price_cents IS NOT NULL ORDER BY position, id`)).rows;
-  return rows.map((c) => { const p = priceInfo(c); return { ...c, price: p.offer ?? p.list }; }).filter((c) => c.price > 0);
+  const rows = (await db.query(`SELECT id, slug, title, subtitle, cover_file_id, is_bundle, sales_open, list_price_cents, offer_price_cents, offer_ends_at
+    FROM courses WHERE status = 'published' ORDER BY position, id`)).rows;
+  return rows.map((c) => {
+    const p = priceInfo(c); const price = p.offer ?? p.list;
+    return { ...c, price: c.sales_open && price > 0 ? price : null };
+  });
 }
 
 export const giftTitle = (g) => (g.kind === 'course' ? `Corso in regalo: ${g.course_title}` : `Gift card ${euro(g.amount_cents)}`);
@@ -73,6 +77,7 @@ export async function activateGift(db, { giftId, provider, providerRef, amountCe
     const g = (await c.query('SELECT * FROM gifts WHERE id = $1 FOR UPDATE', [giftId])).rows[0];
     if (!g) throw new GiftError('Regalo inesistente');
     if (g.status !== 'pending') return { activated: false, gift: g };
+    if (!g.amount_cents) throw new GiftError('Prezzo del regalo non ancora definito');
     if (providerRef && (await c.query('SELECT 1 FROM gifts WHERE provider = $1 AND provider_ref = $2', [provider, providerRef])).rows.length) return { activated: false, gift: g };
     if (amountCents < g.amount_cents) {
       await c.query('UPDATE gifts SET notes = notes || $2, updated_at = now() WHERE id = $1', [g.id, `\nPagamento di ${euro(amountCents)} inferiore al dovuto (${provider} ${providerRef || ''}): da verificare.`]);
