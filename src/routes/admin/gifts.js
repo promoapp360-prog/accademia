@@ -1,11 +1,11 @@
 // Gestionale: regali (corsi e gift card), registrazione dei bonifici, reinvio email, impostazioni; anteprima dei modelli email.
 import { HttpError } from '../../http/core.js';
-import { html, raw, euro, dateIt, esc } from '../../views/html.js';
+import { html, raw, euro, dateIt, esc, parseEuroToCents } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
 import { requireAdmin } from '../../services/auth.js';
 import { saveSetting } from '../../services/settings.js';
 import { isEmail, normalizeEmail } from '../../services/auth.js';
-import { templates, TEMPLATE_KEYS, TEMPLATE_LABELS, SAMPLE_DATA, baseUrl } from '../../services/email.js';
+import { templates, TEMPLATE_KEYS, TEMPLATE_LABELS, SAMPLE_DATA, baseUrl, sendTemplate } from '../../services/email.js';
 import { activateGift, afterGiftPaid, deliverGift, giftSettings, fullName, deliverDateIt } from '../../services/gifts.js';
 import { int, str, idParam, input, checkbox, postButton } from './common.js';
 
@@ -33,12 +33,12 @@ export function registerGiftAdminRoutes(router, { db, config }) {
         <select name="stato" aria-label="Stato"><option value="">Tutti gli stati</option>${Object.entries(STATUS).map(([k, l]) => html`<option value="${k}" ${st === k ? raw('selected') : ''}>${l}</option>`)}</select>
         ${config.payments.simulation ? html`<label class="inline-check"><input type="checkbox" name="simulati" value="1" ${ctx.query.simulati === '1' ? raw('checked') : ''}> Mostra simulati</label>` : ''}
         <button class="btn btn-small">Filtra</button></form>
-      <p class="small">${rows.length} regali · pagati ${paid.length} per ${euro(paid.reduce((a, g) => a + g.amount_cents, 0))} · credito gift card ancora da usare ${euro(paid.filter((g) => g.kind === 'card').reduce((a, g) => a + g.balance_cents, 0))}</p>
+      <p class="small">${rows.length} regali · pagati ${paid.length} per ${euro(paid.reduce((a, g) => a + (g.amount_cents || 0), 0))} · richieste con prezzo da definire ${rows.filter((g) => g.status === 'pending' && !g.amount_cents).length} · credito gift card ancora da usare ${euro(paid.filter((g) => g.kind === 'card').reduce((a, g) => a + g.balance_cents, 0))}</p>
       ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Data</th><th>Regalo</th><th>Da</th><th>Per</th><th>Importo</th><th>Consegna</th><th>Stato</th></tr></thead><tbody>
         ${rows.map((g) => html`<tr><td><a href="/admin/regali/${g.id}">${g.id}</a></td><td>${dateIt(g.created_at)}</td>
           <td>${g.kind === 'course' ? g.course_title : 'Gift card'}<br><span class="small">${g.code}</span></td>
           <td>${fullName(g.buyer_first_name, g.buyer_last_name)}</td><td>${fullName(g.recipient_first_name, g.recipient_last_name)}<br><span class="small">${g.recipient_email}</span></td>
-          <td>${euro(g.amount_cents)}${g.kind === 'card' && g.status !== 'pending' ? html`<br><span class="small">residuo ${euro(g.balance_cents)}</span>` : ''}</td>
+          <td>${g.amount_cents ? euro(g.amount_cents) : html`<span class="badge warn">Prezzo da definire</span>`}${g.kind === 'card' && g.status !== 'pending' ? html`<br><span class="small">residuo ${euro(g.balance_cents)}</span>` : ''}</td>
           <td>${g.sent_at ? `Inviato ${dateIt(g.sent_at)}` : g.deliver_on ? `Programmato ${deliverDateIt(g.deliver_on)}` : '—'}</td>
           <td><span class="badge ${STATUS_CLS[g.status]}">${STATUS[g.status]}</span>${g.simulated ? html` <span class="badge warn">SIMULATO</span>` : ''}${g.provider === 'bonifico' && g.status === 'pending' ? html`<br><span class="small">bonifico</span>` : ''}</td></tr>`)}
       </tbody></table></div>` : html`<p class="empty">Nessun regalo.</p>`}
@@ -78,7 +78,7 @@ export function registerGiftAdminRoutes(router, { db, config }) {
       <dl class="dl">
         <dt>Regalo</dt><dd>${g.kind === 'course' ? html`Corso: <strong>${g.course_title}</strong>` : html`Gift card da <strong>${euro(g.amount_cents)}</strong>`}</dd>
         <dt>Codice</dt><dd><input class="copy" readonly value="${g.code}" aria-label="Codice regalo"> ${g.status === 'pending' ? html`<span class="small">(valido solo dopo il pagamento)</span>` : ''}</dd>
-        <dt>Importo pagato</dt><dd>${euro(g.amount_cents)}${g.provider ? ` · ${g.provider}` : ''}${g.paid_at ? ` · il ${dateIt(g.paid_at, true)}` : ''}</dd>
+        <dt>Importo</dt><dd>${g.amount_cents ? euro(g.amount_cents) : 'Da definire (corso su richiesta)'}${g.provider ? ` · ${g.provider}` : ''}${g.paid_at ? ` · il ${dateIt(g.paid_at, true)}` : ''}</dd>
         ${g.kind === 'card' && g.status !== 'pending' ? html`<dt>Credito residuo</dt><dd>${euro(g.balance_cents)}</dd>` : ''}
         <dt>Scadenza</dt><dd>${g.expires_at ? dateIt(g.expires_at) : g.status === 'pending' ? 'Calcolata al pagamento' : 'Nessuna'}</dd>
         <dt>Chi regala</dt><dd>${fullName(g.buyer_first_name, g.buyer_last_name)} · ${g.buyer_email} · ${g.buyer_phone}${g.buyer_contact_id ? html` · <a href="/admin/crm/${g.buyer_contact_id}">scheda CRM</a>` : ''}</dd>
@@ -90,9 +90,14 @@ export function registerGiftAdminRoutes(router, { db, config }) {
         ${g.notes ? html`<dt>Note</dt><dd>${g.notes}</dd>` : ''}
       </dl>
       ${uses.length ? html`<h2>Utilizzi della gift card</h2><ul class="list">${uses.map((u) => html`<li>${dateIt(u.created_at, true)} · ${euro(u.amount_cents)} · ${u.email || '—'}${u.order_id ? html` · <a href="/admin/vendite/${u.order_id}">ordine #${u.order_id}</a>` : ''}</li>`)}</ul>` : ''}
+      ${g.status === 'pending' ? html`<h2>${g.amount_cents ? 'Modifica il prezzo e reinvia il link di pagamento' : 'Fissa il prezzo e invia il link di pagamento'}</h2>
+        <form method="post" action="/admin/regali/${g.id}/prezzo" class="form inline-form">${csrfField(ctx)}
+          ${input('price', 'Prezzo del regalo (€)', g.amount_cents ? String(g.amount_cents / 100).replace('.', ',') : '', { required: true, attrs: 'inputmode="decimal"' })}
+          <button class="btn btn-small">Salva e invia il link a chi regala</button></form>
+        <p class="help">Chi regala riceve un’email con il link al riepilogo, dove può pagare con i metodi attivi. Dopo il pagamento il regalo parte da solo.</p>` : ''}
       <h2>Azioni</h2>
       <div class="btn-row">
-        ${g.status === 'pending' ? postButton(ctx, `/admin/regali/${g.id}/pagato`, 'Registra pagamento ricevuto (bonifico) e attiva', { cls: 'btn btn-small', confirm: `Confermi di aver ricevuto ${euro(g.amount_cents)}? Il regalo verrà attivato e consegnato.` }) : ''}
+        ${g.status === 'pending' && g.amount_cents ? postButton(ctx, `/admin/regali/${g.id}/pagato`, 'Registra pagamento ricevuto (bonifico) e attiva', { cls: 'btn btn-small', confirm: `Confermi di aver ricevuto ${euro(g.amount_cents)}? Il regalo verrà attivato e consegnato.` }) : ''}
         ${['active', 'used'].includes(g.status) ? postButton(ctx, `/admin/regali/${g.id}/reinvia`, g.sent_at ? 'Reinvia l’email alla destinataria' : 'Invia ora l’email alla destinataria', { confirm: 'Inviare di nuovo l’email con il codice alla destinataria?' }) : ''}
         <a class="btn btn-small btn-outline" href="/regalo/${g.checkout_token}/anteprima" target="_blank">Anteprima email</a>
         ${g.status === 'pending' || (g.status === 'active' && !g.redeemed_at) ? postButton(ctx, `/admin/regali/${g.id}/annulla`, 'Annulla il regalo', { confirm: 'Annullare il regalo? Il codice non sarà più utilizzabile. Eventuali rimborsi vanno eseguiti dal pannello Stripe/PayPal o con bonifico.' }) : ''}
@@ -108,6 +113,17 @@ export function registerGiftAdminRoutes(router, { db, config }) {
     const r = await activateGift(db, { giftId: g.id, provider: g.provider || 'bonifico', providerRef: `manuale-${g.id}`, amountCents: g.amount_cents, validityDays: giftSettings(ctx.settings).validityDays });
     if (r.activated) await afterGiftPaid(db, config, ctx.settings, { ...r.gift, simulated: false }, { siteBase: baseUrl(ctx, config) });
     ctx.flashNext(r.activated ? 'Pagamento registrato: regalo attivato.' : 'Il regalo era già attivo.'); ctx.redirect(`/admin/regali/${g.id}`);
+  });
+  router.post('/admin/regali/:id/prezzo', A, async (ctx) => {
+    const g = await gift(ctx);
+    if (g.status !== 'pending') { ctx.flashNext('Il regalo non è più in attesa di pagamento.', 'err'); return ctx.redirect(`/admin/regali/${g.id}`); }
+    const cents = parseEuroToCents(ctx.body.price);
+    if (!cents || Number.isNaN(cents) || cents <= 0) { ctx.flashNext('Inserisci un prezzo valido.', 'err'); return ctx.redirect(`/admin/regali/${g.id}`); }
+    await db.query(`UPDATE gifts SET amount_cents = $2, provider = '', provider_session = '', updated_at = now() WHERE id = $1 AND status = 'pending'`, [g.id, cents]);
+    const site = baseUrl(ctx, config);
+    const r = await sendTemplate(db, config, ctx.settings, g.buyer_email, 'giftPaymentLink', { name: g.buyer_first_name, course: g.course_title || 'Gift card', to: fullName(g.recipient_first_name, g.recipient_last_name), amount: euro(cents), link: `${site}/regalo/${g.checkout_token}` });
+    ctx.flashNext(r.sent ? `Prezzo salvato (${euro(cents)}) e link di pagamento inviato a ${g.buyer_email}.` : `Prezzo salvato (${euro(cents)}). Email non inviata: copia il link del riepilogo qui sotto e mandalo a chi regala.`, r.sent ? 'ok' : 'err');
+    ctx.redirect(`/admin/regali/${g.id}`);
   });
   router.post('/admin/regali/:id/reinvia', A, async (ctx) => {
     const g = await gift(ctx);

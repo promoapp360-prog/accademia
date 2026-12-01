@@ -172,3 +172,25 @@ test('email: tutti i modelli hanno HTML curato e testo, il messaggio è multipar
   assert.equal((await admin.get('/admin/email/modelli/giftReceived')).status, 200);
   assert.match((await admin.get('/admin/email/modelli')).text, /Regalo: email alla destinataria/);
 });
+
+test('corso senza prezzo: richiesta di regalo, Mariangela fissa il prezzo, link di pagamento, regalo consegnato', async () => {
+  const other = await courseIdBySlug(ctx.db, 'corso-laminazione-sopracciglia-tinta-grafica');
+  await ctx.db.query(`UPDATE courses SET list_price_cents = NULL, offer_price_cents = NULL WHERE id = $1`, [other]);
+  const c0 = new Client(ctx.base);
+  assert.match((await c0.get('/regala')).text, /su richiesta/);
+  const { c, token } = await createGift({ choice: `course:${other}`, buyer_email: 'richiesta@example.test', recipient_email: 'dest-rich@example.test', recipient_email2: 'dest-rich@example.test' });
+  const g = await giftRow(token);
+  assert.equal(g.amount_cents, null); assert.equal(g.status, 'pending');
+  const sum = await c.get(`/regalo/${token}`);
+  assert.match(sum.text, /Prezzo su richiesta/); assert.doesNotMatch(sum.text, /Paga e prepara il regalo/);
+  assert.equal((await c.post(`/regalo/${token}/paga`, { provider: 'simulazione', terms: '1' })).location, `/regalo/${token}`, 'niente pagamento senza prezzo');
+  assert.ok(smtp.messages.find((m) => m.to === 'richiesta@example.test' && /richiesta di regalo/.test(m.subject)));
+  assert.ok(smtp.messages.find((m) => m.to === 'mariangela@example.test' && /prezzo da definire/.test(m.subject)));
+  assert.match((await admin.get(`/admin/regali/${g.id}`)).text, /Fissa il prezzo/);
+  await admin.post(`/admin/regali/${g.id}/prezzo`, { price: '280' });
+  const link = smtp.messages.find((m) => m.to === 'richiesta@example.test' && /completa il pagamento/.test(m.subject));
+  assert.ok(link); assert.match(link.text, /280,00/); assert.match(link.text, new RegExp(`/regalo/${token}`));
+  await paySimulated(c, token);
+  assert.equal((await giftRow(token)).status, 'active');
+  assert.ok(smtp.messages.find((m) => m.to === 'dest-rich@example.test'), 'regalo consegnato');
+});

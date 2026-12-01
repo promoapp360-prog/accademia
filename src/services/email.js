@@ -124,6 +124,19 @@ const defs = {
       ...(site && token ? [{ type: 'button', label: 'Vedi il riepilogo del regalo', href: link(site, `/regalo/${token}`), variant: 'pink' }] : []),
       { type: 'note', text: 'Questa email non è una fattura. Se la destinataria non trova il messaggio, chiedile di controllare la cartella spam o rispondi a questa email.' },
     ] } }),
+  giftRequested: (s, { name, course, to }) => ({ subject: 'Abbiamo ricevuto la tua richiesta di regalo', mail: {
+    preheader: `Ti scriveremo a breve con il prezzo di “${course}”.`, eyebrow: 'Richiesta ricevuta', title: 'Grazie per il tuo pensiero', greeting: hello(name), blocks: [
+      { type: 'p', text: `abbiamo ricevuto la tua richiesta di regalare il corso "${course}"${to ? ` a ${to}` : ''}.` },
+      { type: 'p', text: 'Mariangela ti scriverà a breve con il prezzo e il link per completare il pagamento. Il regalo verrà consegnato via email appena il pagamento sarà confermato.' },
+      { type: 'note', text: 'Per qualsiasi domanda rispondi pure a questa email.' },
+    ] } }),
+  giftPaymentLink: (s, { name, course, to, amount, link: url }) => ({ subject: 'Il tuo regalo è pronto: completa il pagamento', mail: {
+    preheader: `${course}: ${amount}.`, eyebrow: 'Il tuo regalo', title: 'Ecco il link per completare il regalo', greeting: hello(name), blocks: [
+      { type: 'p', text: `il corso "${course}" che vuoi regalare${to ? ` a ${to}` : ''} è pronto. Puoi completare il pagamento in modo sicuro dal link qui sotto.` },
+      { type: 'details', rows: [['Corso', course], ['Destinataria', to], ['Totale', amount]] },
+      { type: 'button', label: 'Completa il regalo', href: url },
+      { type: 'p', text: 'Dopo il pagamento il regalo verrà consegnato via email alla destinataria, con il suo codice personale.' },
+    ] } }),
   giftRedeemed: (s, { name, to, kind, course }) => ({ subject: 'Il tuo regalo è stato riscattato', mail: {
     preheader: `${to} ha riscattato il tuo regalo.`, eyebrow: 'Buone notizie', title: 'Il tuo regalo è arrivato a destinazione', greeting: hello(name), blocks: [
       { type: 'p', text: kind === 'course' ? `${to} ha appena attivato il corso "${course}" che le hai regalato. Grazie per aver scelto la nostra Academy!` : `${to} ha iniziato a usare la gift card che le hai regalato. Grazie per aver scelto la nostra Academy!` },
@@ -177,6 +190,8 @@ export const SAMPLE_DATA = {
   giftReceived: { name: 'Sara', from: 'Elena', kind: 'card', value: '150,00 €', code: 'MB-7K4P-QX9D', message: 'Buon compleanno! Era il corso di cui mi parlavi sempre: ora tocca a te.', until: '01/12/2027', redeemUrl: '#' },
   giftPurchased: { name: 'Elena', to: 'Sara Bianchi', kind: 'card', value: '150,00 €', amount: '150,00 €', deliverOn: '15/12/2026', site: '#', token: 'x' },
   giftRedeemed: { name: 'Elena', to: 'Sara Bianchi', kind: 'course', course: 'Corso base di laminazione ciglia' },
+  giftRequested: { name: 'Elena', course: 'Lami Advance', to: 'Sara Bianchi' },
+  giftPaymentLink: { name: 'Elena', course: 'Lami Advance', to: 'Sara Bianchi', amount: '290,00 €', link: '#' },
   adminNotice: { what: 'richiesta di consulenza', who: 'Giulia Rossi (12/12/2026, 10:00)', course: '', link: '#' },
   withdrawal: { name: 'Giulia', at: '01/12/2026, 11:00', course: 'Corso base di laminazione ciglia', order: '128' },
 };
@@ -186,5 +201,6 @@ export const TEMPLATE_LABELS = {
   callRequested: 'Consulenza: richiesta / conferma', callReminder: 'Consulenza: promemoria', callUpdated: 'Consulenza: aggiornamento o annullamento',
   certificate: 'Attestato disponibile', purchase: 'Acquisto confermato', bankPending: 'Istruzioni per il bonifico',
   giftReceived: 'Regalo: email alla destinataria', giftPurchased: 'Regalo: conferma a chi regala', giftRedeemed: 'Regalo: avviso di riscatto a chi ha regalato',
+  giftRequested: 'Regalo su richiesta: conferma a chi regala', giftPaymentLink: 'Regalo su richiesta: link di pagamento',
   adminNotice: 'Avviso interno a Mariangela', withdrawal: 'Recesso: conferma di ricezione',
 };

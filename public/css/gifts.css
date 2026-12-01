@@ -134,3 +134,4 @@
 @media (min-width: 1000px) { .gift-main { grid-template-columns: minmax(0, 1fr) 300px; } }
 @media (min-width: 900px) { .gift-checkout { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); } .gift-done { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); } .gift-redeem { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (max-width: 560px) { .gift-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gift-mini-brand { font-size: .68rem; } }
+.gift-checkout-pay .gift-req strong { font-size: 1.9rem; }
