@@ -10,6 +10,8 @@ import { recordOnlinePayment } from '../services/orders.js';
 import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 import { applyGiftCard, GiftError } from '../services/gifts.js';
 import { confirmGiftStripe } from './gifts.js';
+import { saveOrderDocument, confirmationText } from '../services/course-contracts.js';
+import { BUSINESS } from '../services/legal-documents.js';
 
 const TOKEN_RE = /^[\w-]{30,60}$/;
 
@@ -69,8 +71,9 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
         ${giftField()}
         <fieldset><legend>Metodo di pagamento</legend>${providers(ctx).map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
         <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto i <a href="/termini" target="_blank">termini e condizioni di vendita</a>. <span class="req">*</span></label></div>
-        <button class="btn">Procedi al pagamento</button></form>
-      <p class="small">Il corso viene attivato automaticamente nella tua area allieve appena il pagamento è confermato.</p>`);
+        <p class="help">Con il pagamento in salone l’ordine resta in attesa: nessuna lezione si sblocca finché l’Academy non conferma il saldo ricevuto.</p>
+        <button class="btn">Conferma ordine con obbligo di pagamento</button></form>
+      <p class="small">Il corso viene attivato nella tua area allieve solo dopo la conferma del pagamento.</p>`);
   });
 
   router.post('/acquista/:slug', async (ctx) => {
@@ -123,6 +126,8 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
       if (e instanceof DiscountError) { ctx.flashNext(e.message, 'err'); return ctx.redirect(`/acquista/${c.slug}`); }
       throw e;
     }
+    const order = (await db.query('SELECT id FROM orders WHERE checkout_token = $1', [token])).rows[0];
+    await saveOrderDocument(db, order.id, ctx.user, ctx.settings, provider);
     const done = await useGiftCard(ctx, token, `/acquista/${c.slug}`);
     if (done !== null) return done;
     return startPayment(ctx, token, provider);
@@ -148,6 +153,10 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     if (amount <= 0) return ctx.redirect(`/paga/${token}`);
     const site = baseUrl(ctx, config);
     try {
+      if (provider === 'salone') {
+        await db.query(`UPDATE orders SET provider = 'salone', method = 'salone', simulated = false WHERE id = $1`, [o.id]);
+        return ctx.redirect(`/paga/${token}/salone`);
+      }
       if (provider === 'stripe') {
         const s = await stripeCreateSession(config.payments.stripe, { orderId: o.id, amountCents: amount, title: o.title, email: ctx.user.email,
           successUrl: `${site}/paga/${token}/esito?p=stripe&session_id={CHECKOUT_SESSION_ID}`, cancelUrl: `${site}/paga/${token}?annullato=1` });
@@ -193,13 +202,14 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     if (o.status === 'cancelled') throw new HttpError(400, 'Questo ordine è stato annullato.');
     const list = providers(ctx);
     page(ctx, 'Pagamento', html`<h1>Pagamento</h1><p class="lead">${o.title}</p>
+      ${o.provider === 'salone' ? html`<p class="flash">Pagamento in salone in attesa. Il corso rimane bloccato fino alla conferma dell’Academy. <a href="/paga/${ctx.params.token}/salone">Istruzioni</a></p>` : ''}
       ${ctx.query.annullato ? html`<div class="flash flash-err">Pagamento annullato: nessun addebito. Puoi riprovare quando vuoi.</div>` : ''}
       <div class="price-box"><p class="price-label">Importo da pagare</p><p class="price"><strong>${euro(due)}</strong></p>${o.discount_note ? html`<p class="small">${o.discount_note}</p>` : ''}</div>
       ${list.length ? html`<form method="post" action="/paga/${ctx.params.token}/avvia" class="form">${csrfField(ctx)}
         ${giftField()}
         <fieldset><legend>Metodo di pagamento</legend>${list.map((p, i) => html`<div class="check"><input type="radio" id="p-${p}" name="provider" value="${p}" ${i === 0 ? raw('checked') : ''}><label for="p-${p}">${PROVIDER_LABEL[p]}</label></div>`)}</fieldset>
         <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto i <a href="/termini" target="_blank">termini e condizioni di vendita</a>. <span class="req">*</span></label></div>
-        <button class="btn">Paga ora</button></form>` : html`<p>Il pagamento online non è al momento disponibile. Contatta l'Academy.</p>`}`);
+        <button class="btn">Conferma il metodo e procedi</button></form>` : html`<p>Il pagamento online non è al momento disponibile. Contatta l'Academy.</p>`}`);
   });
   router.post('/paga/:token/avvia', async (ctx) => {
     if (!ctx.user) return loginFirst(ctx);
@@ -209,10 +219,38 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     const provider = providers(ctx).includes(ctx.body.provider) ? ctx.body.provider : null;
     if (!provider) throw new HttpError(400, 'Metodo di pagamento non disponibile.');
     const token = ctx.params.token;
-    await orderByToken(ctx);
+    const o = await orderByToken(ctx);
+    if (!o.user_id) {
+      await db.query('UPDATE orders SET user_id = $2 WHERE id = $1 AND user_id IS NULL', [o.id, ctx.user.id]);
+      await orderByToken(ctx); // Se il link è stato associato nel frattempo, ricontrolla il proprietario.
+    }
+    await saveOrderDocument(db, o.id, ctx.user, ctx.settings, provider);
     const done = await useGiftCard(ctx, token, `/paga/${token}`);
     if (done !== null) return done;
     return startPayment(ctx, token, provider);
+  });
+
+  router.get('/paga/:token/conferma.txt', async (ctx) => {
+    if (!ctx.user) return loginFirst(ctx);
+    const o = await orderByToken(ctx);
+    const doc = (await db.query('SELECT snapshot FROM order_documents WHERE order_id = $1 AND user_id = $2', [o.id, ctx.user.id])).rows[0];
+    if (!doc) throw new HttpError(404, 'Conferma non disponibile per questo ordine.');
+    ctx.send(confirmationText(doc.snapshot), { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="ordine-${o.id}.txt"` });
+  });
+
+  router.get('/paga/:token/salone', async (ctx) => {
+    if (!ctx.user) return loginFirst(ctx);
+    if (ctx.user.role !== 'student') throw new HttpError(403, 'Accedi con il tuo account allieva.');
+    const o = await orderByToken(ctx);
+    if (o.status === 'paid') return ctx.redirect('/area/corsi');
+    if (['cancelled', 'refunded'].includes(o.status) || o.provider !== 'salone') throw new HttpError(400, 'Ordine non disponibile per il pagamento in salone.');
+    page(ctx, 'Pagamento in salone', html`<h1>Ordine ricevuto</h1><p class="lead">${o.title}</p>
+      <p class="badge">In attesa del pagamento in salone</p>
+      <dl class="dl"><dt>Ordine</dt><dd>${o.id}</dd><dt>Saldo da pagare</dt><dd>${euro(Math.max(0, o.agreed_price_cents - o.received))}</dd>
+        <dt>Dove</dt><dd>${BUSINESS.address}</dd></dl>
+      <p>Concorda con l’Academy il pagamento in salone. Le lezioni restano bloccate fino a quando l’amministrazione conferma di aver ricevuto il saldo. Non devi comunicare i dati della carta su questa pagina.</p>
+      <div class="btn-row"><a class="btn" href="/area/acquisti">I miei acquisti</a><a class="btn btn-outline" href="/contatti">Contatta l’Academy</a></div>
+      <p><a href="/paga/${ctx.params.token}/conferma.txt">Scarica e conserva la conferma dell’ordine e le condizioni</a></p>`);
   });
 
   async function afterPaid(ctx, o, amount, result) {

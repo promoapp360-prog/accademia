@@ -84,5 +84,11 @@ export function safeUrl(url) {
 export function videoBlock(url, title = 'Video', { eager = false } = {}) {
   const src = videoEmbed(url);
   if (!src) return safeUrl(url) ? html`<p><a class="btn btn-outline" href="${safeUrl(url)}" target="_blank" rel="noopener">Guarda il video</a></p>` : raw('');
-  return html`<div class="video"><iframe src="${src}" title="${title}" loading="${eager ? 'eager' : 'lazy'}" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></div>`;
+  const provider = src.includes('youtube-nocookie.com') ? 'YouTube' : 'Vimeo';
+  return html`<div class="video video-consent" data-video-src="${src}" data-video-title="${title}" data-video-loading="${eager ? 'eager' : 'lazy'}">
+    <div class="video-consent-copy"><p><strong>${title}</strong></p>
+      <p>Caricando il video autorizzi la connessione a ${provider}, che riceverà dati del browser e della connessione. La scelta vale solo per questo lettore e non attiva il marketing. <a href="/cookie#preferenze">Informazioni e preferenze</a>.</p>
+      <button class="btn btn-small btn-outline" type="button" data-load-video>Carica video ${provider}</button>
+      <noscript><p>Per caricare il lettore è necessario abilitare JavaScript.</p></noscript>
+    </div></div>`;
 }

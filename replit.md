@@ -21,3 +21,16 @@ Applicazione Node.js con pagine HTML renderizzate sul server e PostgreSQL. Non u
 ## Area amministrativa
 
 Il gestionale conserva `adminLayout` e i controlli `requireAdmin`. Il profilo amministrativo è `/admin/profilo`; la validazione dei dati è condivisa con il profilo allieva, ma accessi, impaginazione e destinazioni sono distinti.
+
+## Pagamento in salone e documenti
+
+- Il metodo è attivabile in **Impostazioni → Metodi di pagamento**. Non richiede Stripe né cambia le modalità commerciali dei singoli corsi.
+- I corsi impostati su richiesta mantengono tale modalità: il gestionale può creare un ordine con prezzo concordato e generare il link privato. Il catalogo mostra l’acquisto diretto solo per corsi già impostati su acquisto online.
+- L’ordine in salone resta in attesa. In **Vendite → Ordine**, «Conferma pagamento e sblocca corso» registra il residuo e attiva l’iscrizione nella stessa transazione. Un doppio clic non duplica incasso o accesso.
+- Le copie contrattuali e i consensi sono conservati separatamente dalle impostazioni modificabili. Durante il termine ordinario di recesso, i contenuti acquistati richiedono due dichiarazioni esplicite, la consegna di una conferma scaricabile e una richiesta separata di avvio. Il controllo comprende pacchetti, video e file didattici. La registrazione dell’avvio non certifica quanti secondi di video siano stati visti.
+- Privacy, cookie e condizioni sono bozze modificabili in **Impostazioni → Testi legali**, da validare con un consulente prima dell’uso commerciale. Verificare anche contratti con i fornitori, trasferimenti e tempi effettivi di conservazione. Le bozze non configurano cancellazioni automatiche.
+- Le ricevute sono scaricabili anche senza SMTP. L’invio email reale resta subordinato alla configurazione dedicata e all’abilitazione esplicita già prevista.
+- I lettori YouTube/Vimeo non vengono caricati prima della scelta per il singolo video o del consenso ai contenuti esterni, distinto dal marketing. Mai autoplay.
+- `node scripts/verify-salon.js`: controlli HTTP/SQL con dati sintetici e strutture isolate **all’interno di un’unica transazione annullata a fine prova**. Non usa il reset di `test/helpers.js`, non modifica dati reali e non invia email.
+- `SALON_BROWSER_CHECK=1 node scripts/verify-salon.js` aggiunge le verifiche Chromium a 375, 430 e 1440 px; blocca le connessioni ai fornitori video e conserva le immagini di prova solo in `generated-artifacts/`, esclusa da Git e dalla pubblicazione.
+- La migrazione `018` aggiunge soltanto le strutture per le conferme. Nelle pubblicazioni lo schema resta gestito da Publish: non aggiungere un secondo migratore all’avvio.

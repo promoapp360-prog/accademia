@@ -10,6 +10,8 @@ import { accessibleCourses, hasCourseAccess, courseProgress, courseOutline, afte
 import { buildCertificate } from '../services/certificates.js';
 import { sendTemplate, baseUrl } from '../services/email.js';
 import { renderCourseLessons } from '../views/course-lessons.js';
+import { digitalGateState, acceptDigitalStart, confirmationText } from '../services/course-contracts.js';
+import { digitalConsent } from '../views/digital-consent.js';
 
 export function registerStudentRoutes(router, { db, config }) {
   const page = (ctx, title, body, stylesheets = []) => ctx.html(studentLayout(ctx, { title, stylesheets, body }));
@@ -63,6 +65,59 @@ export function registerStudentRoutes(router, { db, config }) {
     if (!(await hasCourseAccess(db, ctx.user.id, courseId))) throw new HttpError(403, 'Non hai accesso a questo corso.');
   }
 
+  async function contentGate(ctx, courseId) {
+    const state = await digitalGateState(db, ctx.user.id, courseId);
+    if (!state) return false;
+    page(ctx, 'Prima di iniziare', html`<h1>Prima di iniziare</h1>${digitalConsent(ctx, courseId, state, ctx.url.pathname)}`);
+    return true;
+  }
+  router.post('/area/corsi/:id/consenso', requireStudent, async (ctx) => {
+    const id = Number(ctx.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(404, 'Corso non trovato.');
+    await requireAccess(ctx, id);
+    const state = await digitalGateState(db, ctx.user.id, id);
+    if (!state) return ctx.redirect(`/area/corsi/${id}`);
+    if (ctx.body.consent_0 !== '1' || ctx.body.consent_1 !== '1') throw new HttpError(422, 'Per richiedere l’avvio anticipato servono entrambe le dichiarazioni. Puoi anche attendere il termine ordinario di recesso.');
+    const receipt = await acceptDigitalStart(db, { state, user: ctx.user, settings: ctx.settings });
+    ctx.send(confirmationText(receipt.snapshot) + `\nSHA-256: ${receipt.snapshot_hash}\n`, {
+      'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="conferma-contenuti-${state.order_id}.txt"`,
+    });
+  });
+  router.post('/area/corsi/:id/avvia', requireStudent, async (ctx) => {
+    const id = Number(ctx.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(404, 'Corso non trovato.');
+    await requireAccess(ctx, id);
+    // La destinazione è vincolata al corso e alle sue lezioni/materiali pubblicati.
+    const next = String(ctx.body.next || '');
+    let valid = false;
+    if (next === `/area/corsi/${id}`) valid = Boolean((await db.query('SELECT video_url FROM courses WHERE id = $1', [id])).rows[0]?.video_url);
+    const lesson = /^\/area\/lezioni\/(\d+)$/.exec(next);
+    const file = /^\/area\/file\/(\d+)$/.exec(next);
+    if (lesson) valid = (await lessonWithCourse(Number(lesson[1]))).course_id === id && !(await lockState(id, ctx.user.id)).locked.has(Number(lesson[1]));
+    if (file) {
+      const links = (await db.query('SELECT l.id FROM lesson_files lf JOIN lessons l ON l.id = lf.lesson_id AND l.published JOIN modules m ON m.id = l.module_id WHERE lf.file_id = $1 AND m.course_id = $2', [Number(file[1]), id])).rows;
+      const { locked } = await lockState(id, ctx.user.id);
+      valid = links.some((l) => !locked.has(l.id));
+    }
+    if (!valid) throw new HttpError(400, 'Destinazione non valida per questo corso.');
+    const state = await digitalGateState(db, ctx.user.id, id);
+    if (state) {
+      if (!state.accepted_at || !state.receipt_provided_at) throw new HttpError(403, 'Prima accetta le dichiarazioni e scarica la conferma contrattuale.');
+      await db.query(`UPDATE digital_access_consents SET started_at = now(), first_resource = $3
+        WHERE order_id = $1 AND user_id = $2 AND started_at IS NULL`, [state.order_id, ctx.user.id, next]);
+    }
+    ctx.redirect(next);
+  });
+  router.get('/area/acquisti/:id/conferma.txt', requireStudent, async (ctx) => {
+    const id = Number(ctx.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(404, 'Conferma non trovata.');
+    const consent = (await db.query('SELECT snapshot, snapshot_hash FROM digital_access_consents WHERE order_id = $1 AND user_id = $2', [id, ctx.user.id])).rows[0];
+    const contract = (await db.query('SELECT snapshot FROM order_documents WHERE order_id = $1 AND user_id = $2', [id, ctx.user.id])).rows[0];
+    if (!consent && !contract) throw new HttpError(404, 'Conferma non disponibile.');
+    ctx.send(confirmationText(consent?.snapshot || contract.snapshot) + (consent ? `\nSHA-256: ${consent.snapshot_hash}\n` : ''),
+      { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="conferma-ordine-${id}.txt"` });
+  });
+
   router.get('/area/corsi/:id', requireStudent, async (ctx) => {
     const id = Number(ctx.params.id); if (!Number.isInteger(id)) throw new HttpError(404, 'Corso non trovato.');
     await requireAccess(ctx, id);
@@ -72,8 +127,9 @@ export function registerStudentRoutes(router, { db, config }) {
     const prog = await courseProgress(db, ctx.user.id, id);
     const first = outline.flatMap((m) => m.lessons)[0];
     const resume = prog.lastLessonId || first?.id;
+    const gate = c.video_url ? await digitalGateState(db, ctx.user.id, id) : null;
     page(ctx, c.title, html`<p><a href="/area/corsi">${uiIcon('arrow-left')} I miei corsi</a></p><h1>${c.title}</h1>
-      ${c.video_url ? html`<section class="block"><h2>Video del corso</h2>${videoBlock(c.video_url, `Video del corso: ${c.title}`, { eager: true })}</section>` : ''}
+      ${c.video_url ? html`<section class="block"><h2>Video del corso</h2>${gate ? digitalConsent(ctx, id, gate, `/area/corsi/${id}`) : videoBlock(c.video_url, `Video del corso: ${c.title}`, { eager: true })}</section>` : ''}
       <div class="progress"><span style="width:${prog.percent}%"></span></div><p class="small">${prog.state} · ${prog.percent}%</p>
       ${resume ? html`<p><a class="btn" href="/area/lezioni/${resume}">${prog.lastLessonId ? 'Riprendi da dove eri rimasta' : 'Inizia il corso'}</a></p>` : html`<p class="empty">Non ci sono ancora lezioni disponibili per questo corso.</p>`}
       ${renderCourseLessons(outline, { locked })}`, ['/static/css/course-lessons.css?v=1']);
@@ -100,6 +156,7 @@ export function registerStudentRoutes(router, { db, config }) {
     await requireAccess(ctx, l.course_id);
     const { flat, locked } = await lockState(l.course_id, ctx.user.id);
     if (locked.has(id)) throw new HttpError(403, 'Questa lezione si sblocca dopo aver completato le lezioni precedenti.');
+    if (await contentGate(ctx, l.course_id)) return;
     await db.query(`INSERT INTO lesson_progress(user_id, lesson_id, last_viewed_at) VALUES ($1,$2,now())
       ON CONFLICT (user_id, lesson_id) DO UPDATE SET last_viewed_at = now()`, [ctx.user.id, id]);
     const allFiles = (await db.query('SELECT lf.title, lf.file_id, f.name, f.mime FROM lesson_files lf JOIN files f ON f.id = lf.file_id WHERE lf.lesson_id = $1 ORDER BY lf.position, lf.id', [id])).rows;
@@ -125,6 +182,7 @@ export function registerStudentRoutes(router, { db, config }) {
     const l = await lessonWithCourse(id);
     await requireAccess(ctx, l.course_id);
     if ((await lockState(l.course_id, ctx.user.id)).locked.has(id)) throw new HttpError(403, 'Questa lezione si sblocca dopo aver completato le lezioni precedenti.');
+    if (await digitalGateState(db, ctx.user.id, l.course_id)) throw new HttpError(403, 'Prima di completare la lezione devi richiedere l’avvio dei contenuti.');
     await db.query(`INSERT INTO lesson_progress(user_id, lesson_id, completed_at, last_viewed_at) VALUES ($1,$2,now(),now())
       ON CONFLICT (user_id, lesson_id) DO UPDATE SET completed_at = COALESCE(lesson_progress.completed_at, now()), last_viewed_at = now()`, [ctx.user.id, id]);
     const p = await afterLessonCompleted(db, ctx.user.id, l.course_id);
@@ -142,11 +200,12 @@ export function registerStudentRoutes(router, { db, config }) {
   router.get('/area/file/:id', requireStudent, async (ctx) => {
     const fid = Number(ctx.params.id); if (!Number.isInteger(fid)) throw new HttpError(404, 'File non trovato.');
     const links = (await db.query(`SELECT m.course_id, l.id AS lesson_id FROM lesson_files lf JOIN lessons l ON l.id = lf.lesson_id AND l.published JOIN modules m ON m.id = l.module_id WHERE lf.file_id = $1`, [fid])).rows;
-    let allowed = false;
+    let allowed = false; let accessCourse = null;
     for (const x of links) {
-      if (await hasCourseAccess(db, ctx.user.id, x.course_id) && !(await lockState(x.course_id, ctx.user.id)).locked.has(x.lesson_id)) { allowed = true; break; }
+      if (await hasCourseAccess(db, ctx.user.id, x.course_id) && !(await lockState(x.course_id, ctx.user.id)).locked.has(x.lesson_id)) { allowed = true; accessCourse = x.course_id; break; }
     }
     if (!allowed) throw new HttpError(403, 'Non hai accesso a questo materiale.');
+    if (await contentGate(ctx, accessCourse)) return;
     const f = (await db.query('SELECT name, mime, data FROM files WHERE id = $1', [fid])).rows[0];
     ctx.res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; plugin-types application/pdf");
     const inline = /^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(f.mime);

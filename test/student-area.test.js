@@ -128,7 +128,7 @@ test('Catalogo mostra soltanto corsi pubblicati e rispetta le abilitazioni, senz
   } };
   const on = await studentCatalog(db, student.id, { payments: { simulation: true } }, {});
   assert.deepEqual(on.map(c => c.can_buy), [true, false, false, false]);
-  const off = await studentCatalog(db, student.id, {}, {});
+  const off = await studentCatalog(db, student.id, {}, { payment_methods: { salon: false } });
   assert.ok(off.every(c => !c.can_buy));
   assert.match(sqlRead, /c\.status = 'published'/);
   assert.match(sqlRead, /e\.user_id = \$1/);

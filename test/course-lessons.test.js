@@ -45,6 +45,7 @@ function lessonHarness({ enrolled = true, signedIn = true } = {}) {
   }));
   let progressWrites = 0;
   const db = { async query(sql, params) {
+    if (sql.includes('LEFT JOIN digital_access_consents')) return { rows: [] };
     if (sql.startsWith('SELECT l.*, m.course_id')) return { rows: lessons.filter(l => l.id === params[0]) };
     if (sql.startsWith('SELECT 1 FROM enrollments e')) return { rows: enrolled ? [{}] : [] };
     if (sql.startsWith('SELECT sequential FROM courses')) return { rows: [{ sequential: false }] };
@@ -79,7 +80,8 @@ test('Le tre lezioni mostrano ciascuna il proprio player, senza autoplay, con na
     const { page } = await student.get(id);
     assert.match(page, new RegExp(`Lezione ${id} di 3`));
     assert.match(page, new RegExp(`youtube-nocookie.com/embed/VideoTest0${id}`));
-    assert.equal((page.match(/<iframe/g) || []).length, 1);
+    assert.equal((page.match(/data-video-src=/g) || []).length, 1);
+    assert.doesNotMatch(page, /<iframe/);
     assert.doesNotMatch(page, /autoplay/i);
     assert.match(page, /course-lessons\.css/);
     if (id > 1) assert.match(page, new RegExp(`href="/area/lezioni/${id - 1}"`));

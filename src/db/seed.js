@@ -73,6 +73,7 @@ export const DEFAULT_SETTINGS = {
     stripe: true,
     paypal: true,
     bank: false,
+    salon: true, // incasso confermato manualmente nel gestionale prima dello sblocco
   },
   bank: {
     holder: '',

@@ -14,6 +14,9 @@ import { renderCourseHero } from '../views/course-hero.js';
 import { reviewCarousel } from '../views/review-carousel.js';
 import { giftableCourses } from '../services/gifts.js';
 import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
+import crypto from 'node:crypto';
+import { LEGAL_NOTICE } from '../services/legal-documents.js';
+import { confirmationText } from '../services/course-contracts.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
 export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, description,
@@ -662,15 +665,24 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   // ---- Testi legali (modificabili da admin) ----
   const legal = (key, title) => (ctx) => {
     const text = ctx.settings.legal?.[key] || '';
-    ctx.html(layout(ctx, { title, body: html`<section class="wrap narrow block"><h1>${title}</h1>
-      ${text ? paragraphs(text) : html`<p class="empty">Il documento non è ancora disponibile. Per informazioni, <a href="/contatti">contatta l’Academy</a>.</p>`}</section>` }));
+    ctx.html(layout(ctx, { title, body: html`<section class="wrap narrow block legal-copy"><h1>${title}</h1>
+      <p class="flash">${LEGAL_NOTICE}</p>
+      ${text ? paragraphs(text) : html`<p class="empty">Il documento non è ancora disponibile. Per informazioni, <a href="/contatti">contatta l’Academy</a>.</p>`}
+      ${key === 'cookie_html' ? html`<section id="preferenze" class="edit-box"><h2>Le tue preferenze</h2>
+        <p>I cookie necessari sono sempre attivi. Puoi scegliere separatamente gli strumenti facoltativi e modificare la scelta in qualsiasi momento.</p>
+        <form method="post" action="/consenso" class="form">${csrfField(ctx)}<input type="hidden" name="choice" value="preferences"><input type="hidden" name="back" value="/cookie#preferenze">
+          <div class="check"><input id="cookie-tracking" name="tracking" type="checkbox" value="1" ${ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id ? (ctx.cookies.mb_consent === 'all' ? raw('checked') : '') : raw('disabled')}><label for="cookie-tracking">Analisi e pubblicità Google/Meta${ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id ? '' : ' (non attive)'}</label></div>
+          <div class="check"><input id="cookie-media" name="media" type="checkbox" value="1" ${ctx.cookies.mb_media === 'yes' ? raw('checked') : ''}><label for="cookie-media">Ricorda il consenso al caricamento dei video YouTube/Vimeo</label></div>
+          <button class="btn">Salva le preferenze</button><button class="btn btn-outline" name="necessary" value="1">Rifiuta gli strumenti facoltativi</button>
+        </form></section>` : ''}
+      <p><a href="/privacy">Privacy</a> · <a href="/cookie">Cookie</a> · <a href="/termini">Condizioni di vendita</a> · <a href="/contatti">Contatti</a></p></section>` }));
   };
   router.get('/privacy', legal('privacy_html', 'Informativa sulla privacy'));
   router.get('/termini', legal('terms_html', 'Condizioni di vendita'));
   router.get('/cookie', legal('cookie_html', 'Informativa sui cookie'));
 
   // Riapre il banner dei cookie per modificare il consenso
-  router.get('/consenso/modifica', (ctx) => { ctx.clearCookie('mb_consent'); ctx.redirect('/cookie'); });
+  router.get('/consenso/modifica', (ctx) => ctx.redirect('/cookie#preferenze'));
 
   // Newsletter dal footer: solo email + consenso promozionale esplicito
   router.post('/newsletter', async (ctx) => {
@@ -728,22 +740,40 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (b.confirm !== '1') errors.confirm = 'Conferma la richiesta di recesso.';
     if (Object.keys(errors).length) return withdrawalPage(ctx, { errors, values: v });
     const now = new Date();
+    const receiptToken = crypto.randomBytes(32).toString('hex');
+    const receiptHash = crypto.createHash('sha256').update(receiptToken).digest('hex');
+    const receipt = { tipo: 'Conferma di ricezione della comunicazione di recesso', ricevuta_il: now.toISOString(),
+      destinatario: ctx.settings.academy.company_info, email_destinatario: ctx.settings.academy.email, richiesta: v,
+      nota: 'Questa conferma attesta la ricezione della comunicazione, non l’esito della valutazione né un rimborso già eseguito.' };
     const text = `Richiesta di recesso ricevuta il ${dateIt(now, true)} – corso: ${v.course}${v.order ? ` – ordine n. ${v.order}` : ''}${v.message ? ` – note: ${v.message}` : ''}`;
     const cid = await db.tx(async (c) => {
       let id = (await c.query('SELECT id FROM contacts WHERE lower(email) = $1 ORDER BY id LIMIT 1', [v.email])).rows[0]?.id;
       if (!id) id = (await c.query(`INSERT INTO contacts(first_name, last_name, email, origin, first_source) VALUES ($1,$2,$3,'web','recesso') RETURNING id`, [v.first_name, v.last_name, v.email])).rows[0].id;
-      await c.query(`INSERT INTO contact_events(contact_id, kind, message, data) VALUES ($1,'manual',$2,$3)`, [id, text, { type: 'recesso', order: v.order, course: v.course, at: now.toISOString() }]);
+      await c.query(`INSERT INTO contact_events(contact_id, kind, message, data) VALUES ($1,'manual',$2,$3)`, [id, text, { type: 'recesso', order: v.order, course: v.course, at: now.toISOString(), receipt_hash: receiptHash, receipt }]);
       return id;
     });
     await sendTemplate(db, config, ctx.settings, v.email, 'withdrawal', { name: v.first_name, at: dateIt(now, true), course: v.course, order: v.order });
     await notifyAdmin(db, config, ctx.settings, { kind: 'sale', what: 'richiesta di recesso', who: `${v.first_name} ${v.last_name}`, course: v.course, link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
     ctx.html(layout(ctx, { title: 'Recesso ricevuto', noindex: true, body: html`<section class="wrap narrow block"><h1>Richiesta di recesso ricevuta</h1>
       <p>Abbiamo registrato la tua richiesta il <strong>${dateIt(now, true)}</strong> per il corso <strong>${v.course}</strong>${v.order ? html` (ordine n. ${v.order})` : ''}.</p>
-      <p>${config.emailEnabled ? html`Ti abbiamo inviato una conferma all'indirizzo ${v.email}.` : 'Conserva questa pagina come conferma.'} Ti contatteremo per completare la procedura.</p></section>` }));
+      <p><a class="btn" href="/recesso/conferma/${receiptToken}">Scarica la conferma con data, ora e contenuto</a></p>
+      <p>Conserva la copia scaricata. ${config.emailEnabled ? html`È previsto anche l’invio all’indirizzo ${v.email}: se non la ricevi, contatta l’Academy.` : 'Le email automatiche non sono attualmente attive.'} La comunicazione sarà valutata dall’Academy; questa ricevuta non indica un rimborso già eseguito.</p></section>` }));
+  });
+
+  router.get('/recesso/conferma/:token', async (ctx) => {
+    if (!/^[a-f0-9]{64}$/.test(ctx.params.token)) throw new HttpError(404, 'Conferma non disponibile.');
+    const hash = crypto.createHash('sha256').update(ctx.params.token).digest('hex');
+    const event = (await db.query("SELECT data FROM contact_events WHERE data->>'receipt_hash' = $1 AND data->>'type' = 'recesso' LIMIT 1", [hash])).rows[0];
+    if (!event) throw new HttpError(404, 'Conferma non disponibile.');
+    ctx.send(confirmationText(event.data.receipt), { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="conferma-recesso.txt"', 'Referrer-Policy': 'no-referrer' });
   });
 
   router.post('/consenso', (ctx) => {
-    ctx.setCookie('mb_consent', ctx.body.choice === 'all' ? 'all' : 'necessary', { maxAge: 180 * 86400 });
+    const all = ctx.body.choice === 'all' && ctx.body.necessary !== '1';
+    const preferences = ctx.body.choice === 'preferences' && ctx.body.necessary !== '1';
+    const hasTracking = Boolean(ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id);
+    ctx.setCookie('mb_consent', hasTracking && (all || (preferences && ctx.body.tracking === '1')) ? 'all' : 'necessary', { maxAge: 180 * 86400 });
+    ctx.setCookie('mb_media', all || (preferences && ctx.body.media === '1') ? 'yes' : 'no', { maxAge: 180 * 86400 });
     const back = String(ctx.body.back || '/');
     ctx.redirect(back.startsWith('/') && !back.startsWith('//') ? back : '/');
   });

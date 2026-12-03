@@ -140,7 +140,7 @@ export function registerAdminRoutes(router, deps) {
         ${textarea('about', 'Presentazione Academy', a.about, { rows: 6 })}${textarea('teacher_bio', 'Biografia ed esperienza della docente', a.teacher_bio, { rows: 6 })}
         ${textarea('training_text', 'Testo introduttivo della pagina “Formazione” (facoltativo)', a.training_text, { rows: 4 })}
         ${input('company_info', 'Dati aziendali nel piè di pagina (es. ragione sociale, P.IVA)', a.company_info)}</fieldset>
-      <fieldset id="legale"><legend>Testi legali</legend><p class="help">Inserisci solo testi approvati dalla titolare o dal suo consulente. Finché sono vuoti, le pagine mostrano “testo in fase di approvazione”.</p>
+      <fieldset id="legale"><legend>Testi legali</legend><p class="help">Sono predisposte bozze da far verificare al consulente legale/privacy prima dell’uso commerciale. Puoi modificarle qui; se lasci un campo vuoto viene mostrata la bozza predefinita. Le copie delle condizioni già accettate dalle allieve non vengono riscritte.</p>
         ${textarea('privacy_html', 'Informativa sulla privacy', st.legal.privacy_html, { rows: 8 })}${textarea('terms_html', 'Condizioni di vendita', st.legal.terms_html, { rows: 8 })}${textarea('cookie_html', 'Informativa sui cookie', st.legal.cookie_html, { rows: 6 })}
         ${checkbox('withdrawal_button', 'Mostra nel piè di pagina il pulsante “Recedi dal contratto” (funzione di recesso online per i corsi venduti a distanza: verificare con il consulente)', st.legal.withdrawal_button !== false)}</fieldset>
       <fieldset><legend>Regole sblocco prezzi</legend><div class="grid2">
@@ -163,6 +163,7 @@ export function registerAdminRoutes(router, deps) {
         ${checkbox('pm_stripe', `Carta (Stripe)${config.payments.stripe ? '' : ' – non configurato'}`, st.payment_methods?.stripe !== false)}
         ${checkbox('pm_paypal', `PayPal${config.payments.paypal ? '' : ' – non configurato'}`, st.payment_methods?.paypal !== false)}
         ${checkbox('pm_bank', 'Bonifico bancario (il corso si attiva quando registri l\'incasso nell\'ordine)', st.payment_methods?.bank)}
+        ${checkbox('pm_salon', 'Pagamento in salone (il corso resta bloccato fino alla conferma dell’incasso in Vendite)', st.payment_methods?.salon !== false)}
         <div class="grid2">${input('bank_holder', 'Intestatario del conto', st.bank?.holder)}${input('bank_iban', 'IBAN', st.bank?.iban)}
         ${input('bank_name', 'Banca (facoltativo)', st.bank?.bank_name)}${input('bank_instructions', 'Istruzioni aggiuntive (facoltativo)', st.bank?.instructions)}</div>
         <button class="btn btn-small">Salva metodi di pagamento</button></form>
@@ -239,7 +240,7 @@ export function registerAdminRoutes(router, deps) {
     const b = ctx.body;
     const iban = str(b.bank_iban, 40).replace(/\s/g, '').toUpperCase();
     if (b.pm_bank === '1' && !/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) { ctx.flashNext('Per attivare il bonifico inserisci un IBAN valido.', 'err'); return ctx.redirect('/admin/impostazioni#pagamenti'); }
-    await saveSetting(db, 'payment_methods', { stripe: b.pm_stripe === '1', paypal: b.pm_paypal === '1', bank: b.pm_bank === '1' });
+    await saveSetting(db, 'payment_methods', { stripe: b.pm_stripe === '1', paypal: b.pm_paypal === '1', bank: b.pm_bank === '1', salon: b.pm_salon === '1' });
     await saveSetting(db, 'bank', { holder: str(b.bank_holder, 120), iban, bank_name: str(b.bank_name, 120), instructions: str(b.bank_instructions, 500) });
     ctx.flashNext('Metodi di pagamento salvati.'); ctx.redirect('/admin/impostazioni#pagamenti');
   });

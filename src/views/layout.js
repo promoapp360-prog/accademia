@@ -31,11 +31,11 @@ function trackingScripts(ctx) {
 
 function consentBanner(ctx) {
   const t = ctx.settings.tracking || {};
-  if (!(t.meta_pixel_id || t.google_tag_id) || ctx.cookies.mb_consent) return '';
+  if (ctx.cookies.mb_consent || ctx.url.pathname === '/cookie') return '';
   return html`<form class="consent" method="post" action="/consenso">
     <input type="hidden" name="_csrf" value="${ctx.csrf}">
     <input type="hidden" name="back" value="${ctx.url.pathname}">
-    <p>Usiamo cookie tecnici per il funzionamento del sito. Con il tuo consenso attiveremo anche gli strumenti di analisi e pubblicità di Meta e Google. <a href="/cookie">Informativa sui cookie</a></p>
+    <p>Usiamo cookie necessari al funzionamento del sito. I video esterni${t.meta_pixel_id || t.google_tag_id ? ' e gli strumenti di analisi/pubblicità configurati' : ''} richiedono una scelta separata. <a href="/cookie#preferenze">Personalizza le preferenze</a>.</p>
     <div class="row"><button class="btn btn-small" name="choice" value="all">Accetta tutti</button>
     <button class="btn btn-small btn-outline" name="choice" value="necessary">Solo necessari</button></div>
   </form>`;
@@ -67,12 +67,12 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=43">
+<link rel="stylesheet" href="/static/css/app.css?v=44">
 ${stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 <link rel="stylesheet" href="/static/css/mobile.css?v=1">
 ${orgJsonLd(ctx, site)}
 ${trackingScripts(ctx)}
-</head><body>
+</head><body data-media-consent="${ctx.cookies.mb_media === 'yes' ? 'yes' : 'no'}">
 <a class="skip" href="#main">Vai al contenuto</a>
 ${bare ? '' : minimal ? html`<header class="site-header site-header-minimal"><div class="wrap header-inner">
   <a class="brand" href="/" aria-label="${site} – Pagina iniziale"><img src="/static/img/logo-192.jpg" alt="" width="56" height="56"><span class="brand-name" aria-hidden="true"><span class="brand-name-main">Mary Beauty</span><span class="brand-name-sub">Expert Academy</span></span></a></div></header>` : html`<header class="site-header ${overlayHeader ? 'site-header-overlay' : ''}"><div class="wrap header-inner">
@@ -84,6 +84,7 @@ ${bare ? '' : minimal ? html`<header class="site-header site-header-minimal"><di
 ${bare ? '' : siteFooter(ctx, site, wa, minimal)}
 ${consentBanner(ctx)}
 <script src="/static/js/site.js?v=3" defer></script>
+<script src="/static/js/video-consent.js?v=1" defer></script>
 </body></html>`);
 }
 
@@ -102,13 +103,12 @@ function siteFooter(ctx, site, wa, minimal = false) {
     const content = html`${brandIcon(brand)}<span>${name}</span>`;
     return url ? html`<a class="f-social-brand" href="${url}" target="_blank" rel="noopener">${content}</a>` : html`<span class="f-social-brand f-social-pending" aria-label="${name}: collegamento non ancora disponibile">${content}</span>`;
   };
-  const tracking = Boolean(ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id);
   const withdrawal = ctx.settings.legal?.withdrawal_button !== false;
   const year = new Date().getFullYear();
   const legalBar = html`<div class="f-legal"><div class="wrap">
     <p>© ${year} ${site}${a.company_info ? html` · ${a.company_info}` : ''}</p>
     <p class="f-legal-links"><a href="/privacy">Informativa sulla privacy</a><a href="/cookie">Informativa sui cookie</a><a href="/termini">Condizioni di vendita</a>
-      ${tracking ? html`<a href="/consenso/modifica">Preferenze sui cookie</a>` : ''}<a href="/admin/accedi" rel="nofollow">Amministrazione</a>
+      <a href="/consenso/modifica">Preferenze sui cookie</a><a href="/admin/accedi" rel="nofollow">Amministrazione</a>
       ${withdrawal ? html`<a class="f-withdraw" href="/recesso">Recedi dal contratto</a>` : ''}</p>
   </div></div>`;
   // Aree riservate (allieve e gestionale): solo la barra legale

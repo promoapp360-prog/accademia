@@ -4,7 +4,9 @@ import { html, raw, euro, dateIt, parseEuroToCents } from '../../views/html.js';
 import { adminLayout, csrfField } from '../../views/layout.js';
 import { requireAdmin } from '../../services/auth.js';
 import { grantAccess } from '../../services/access.js';
-import { recomputeOrder } from '../../services/orders.js';
+import { recomputeOrder, confirmSalonPayment } from '../../services/orders.js';
+import { confirmationText } from '../../services/course-contracts.js';
+import { availableProviders } from '../../services/payments.js';
 import { availableSlots, romeToUtc, isSlotConflict } from '../../services/booking.js';
 import { saveSetting } from '../../services/settings.js';
 import { sendTemplate, baseUrl } from '../../services/email.js';
@@ -12,7 +14,7 @@ import { redeemCode, discountedPrice, describeCode, DiscountError } from '../../
 import { int, str, idParam, input, textarea, select, checkbox, money, postButton, dateTimeInput, toCsv } from './common.js';
 
 export const ORDER_STATUS = { pending: 'In attesa di pagamento', partial: 'Pagato in parte', paid: 'Pagato', refunded: 'Rimborsato', cancelled: 'Annullato' };
-const METHODS = [['bonifico', 'Bonifico'], ['contanti', 'Contanti'], ['pos', 'POS / carta in sede'], ['link', 'Link di pagamento'], ['paypal', 'PayPal (registrato manualmente)'], ['stripe', 'Stripe (registrato manualmente)'], ['altro', 'Altro']];
+const METHODS = [['salone', 'Pagamento in salone'], ['bonifico', 'Bonifico'], ['contanti', 'Contanti'], ['pos', 'POS / carta in sede'], ['link', 'Link di pagamento'], ['paypal', 'PayPal (registrato manualmente)'], ['stripe', 'Stripe (registrato manualmente)'], ['altro', 'Altro']];
 const BOOKING_STATUS = { pending: 'Da confermare', confirmed: 'Confermata', cancelled: 'Annullata', done: 'Effettuata' };
 const WEEKDAYS = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
 
@@ -160,13 +162,17 @@ export function registerSalesRoutes(router, { db, config }) {
       <dt>Incassato</dt><dd>${euro(received)}</dd><dt>Residuo</dt><dd>${euro(Math.max(0, o.agreed_price_cents - received))}</dd>
       <dt>Metodo</dt><dd>${o.method}</dd><dt>Stato</dt><dd>${ORDER_STATUS[o.status]}</dd>${o.payment_link ? html`<dt>Link pagamento</dt><dd><input class="copy" readonly value="${o.payment_link}"></dd>` : ''}
       <dt>Accesso</dt><dd>${o.access_granted_at ? `attivato il ${dateIt(o.access_granted_at, true)}` : 'non attivo'}</dd>
-      ${o.provider ? html`<dt>Pagamento online</dt><dd>${o.provider}${o.simulated ? html` <span class="badge warn">SIMULATO – nessun incasso reale</span>` : ''}</dd>` : ''}</dl>
+      ${o.provider ? html`<dt>Gestione pagamento</dt><dd>${o.provider === 'salone' ? 'Pagamento in salone' : o.provider}${o.simulated ? html` <span class="badge warn">SIMULATO – nessun incasso reale</span>` : ''}</dd>` : ''}</dl>
       ${o.status !== 'paid' && o.status !== 'cancelled' ? html`<h2>Link di pagamento sul sito</h2>
-        ${(config.payments.stripe || config.payments.paypal || config.payments.simulation)
-    ? (o.checkout_token ? html`<p><input class="copy" readonly value="${baseUrl(ctx, config)}/paga/${o.checkout_token}" aria-label="Link di pagamento"></p><p class="help">Invia questo link all'allieva: dopo l'accesso al suo account potrà pagare il residuo e il corso si attiverà da solo.</p>`
+        ${availableProviders(config, ctx.settings).length
+    ? (o.checkout_token ? html`<p><input class="copy" readonly value="${baseUrl(ctx, config)}/paga/${o.checkout_token}" aria-label="Link di pagamento"></p><p class="help">Invia questo link all’allieva: dopo l’accesso al suo account potrà scegliere come pagare il residuo. Per il pagamento in salone devi confermare qui il saldo ricevuto prima dello sblocco.</p>`
       : postButton(ctx, `/admin/vendite/${id}/link-sito`, 'Genera link di pagamento', { cls: 'btn btn-small' }))
     : html`<p class="help">Disponibile quando i pagamenti online sono configurati (vedi Impostazioni → Integrazioni).</p>`}` : ''}
       ${o.notes ? html`<p>${o.notes}</p>` : ''}
+      ${(o.provider === 'salone' || o.method === 'salone') && ['pending', 'partial'].includes(o.status) && o.user_id ? html`<section class="edit-box"><h2>Conferma pagamento in salone</h2>
+        <p>Conferma solo dopo aver ricevuto il saldo di <strong>${euro(Math.max(0, o.agreed_price_cents - received))}</strong>. Verranno registrati l’incasso residuo e l’accesso al corso.</p>
+        ${postButton(ctx, `/admin/vendite/${id}/conferma-salone`, 'Conferma pagamento e sblocca corso', { cls: 'btn', confirm: 'Confermi di aver ricevuto tutto il saldo? Verranno registrati l’incasso e l’attivazione del corso.' })}</section>` : ''}
+      <p><a href="/admin/vendite/${id}/documenti">Conferme contrattuali e avvio dei contenuti</a></p>
       ${!o.access_granted_at && o.status === 'paid' && o.user_id ? postButton(ctx, `/admin/vendite/${id}/attiva`, 'Attiva accesso al corso', { cls: 'btn', confirm: 'Attivare l\'accesso al corso per questa allieva?' }) : ''}
       ${!o.access_granted_at && o.status !== 'paid' ? html`<p class="help">L'accesso si attiva solo a pagamento confermato (stato “Pagato”). Per un'assegnazione gratuita usa la scheda dell'allieva.</p>` : ''}
       ${o.status !== 'cancelled' ? html`<details class="edit-box"><summary>Modifica ordine</summary>
@@ -181,6 +187,30 @@ export function registerSalesRoutes(router, { db, config }) {
       ${o.status !== 'cancelled' ? postButton(ctx, `/admin/vendite/${id}/annulla`, 'Annulla ordine', { cls: 'btn btn-small btn-danger', confirm: 'Annullare l\'ordine? Gli accessi già attivati non vengono revocati automaticamente.' }) : ''}` }));
   });
 
+  router.post('/admin/vendite/:id/conferma-salone', A, async (ctx) => {
+    const id = idParam(ctx);
+    const result = await confirmSalonPayment(db, id, ctx.user.id);
+    if (!result.duplicate && result.status === 'paid') {
+      const o = (await db.query('SELECT o.agreed_price_cents, c.title, u.email, u.first_name FROM orders o JOIN courses c ON c.id = o.course_id JOIN users u ON u.id = o.user_id WHERE o.id = $1', [id])).rows[0];
+      await sendTemplate(db, config, ctx.settings, o.email, 'purchase', { name: o.first_name, course: o.title,
+        amount: euro(o.agreed_price_cents), simulated: false, method: 'Pagamento in salone', site: baseUrl(ctx, config) });
+    }
+    ctx.flashNext(result.duplicate ? 'Saldo già confermato: nessun nuovo incasso registrato.' : 'Pagamento in salone confermato: saldo registrato e corso sbloccato.');
+    ctx.redirect(`/admin/vendite/${id}`);
+  });
+  router.get('/admin/vendite/:id/documenti', A, async (ctx) => {
+    const id = idParam(ctx);
+    if (!(await db.query('SELECT id FROM orders WHERE id = $1', [id])).rows[0]) throw new HttpError(404, 'Ordine non trovato.');
+    const contract = (await db.query('SELECT snapshot, accepted_at FROM order_documents WHERE order_id = $1', [id])).rows[0];
+    const consent = (await db.query('SELECT * FROM digital_access_consents WHERE order_id = $1', [id])).rows[0];
+    ctx.html(adminLayout(ctx, { title: `Conferme ordine ${id}`, body: html`<p><a href="/admin/vendite/${id}">Torna all’ordine</a></p>
+      <h1>Conferme e avvio dei contenuti</h1>
+      <p>${contract ? `Condizioni accettate il ${dateIt(contract.accepted_at, true)}.` : 'Nessuna copia delle condizioni registrata: ordine precedente o inserito manualmente.'}</p>
+      <p>${consent ? `Consenso espresso registrato il ${dateIt(consent.accepted_at, true)}. Conferma fornita per il download.` : 'Nessun consenso all’avvio anticipato registrato. Non presumere una rinuncia al recesso.'}</p>
+      <p>${consent?.started_at ? `Avvio dei contenuti richiesto il ${dateIt(consent.started_at, true)} (${consent.first_resource}). Non certifica la visione integrale di un video.` : 'Nessun avvio anticipato registrato.'}</p>
+      ${contract ? html`<details><summary>Copia delle condizioni accettate</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${confirmationText(contract.snapshot)}</pre></details>` : ''}
+      ${consent ? html`<details><summary>Dichiarazioni e conferma fornita</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${confirmationText(consent.snapshot)}\nSHA-256: ${consent.snapshot_hash}</pre></details>` : ''}` }));
+  });
   router.post('/admin/vendite/:id/link-sito', A, async (ctx) => {
     const id = idParam(ctx);
     const { randomToken } = await import('../../http/core.js');

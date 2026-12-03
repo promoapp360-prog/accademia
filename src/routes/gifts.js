@@ -39,7 +39,7 @@ export async function confirmGiftStripe({ db, config, settings, siteBase = '' },
 }
 
 export function registerGiftRoutes(router, { db, config, rateLimit, log }) {
-  const providers = (ctx) => availableProviders(config, ctx.settings);
+  const providers = (ctx) => availableProviders(config, ctx.settings, { salon: false });
   const page = (ctx, title, body, status = 200) => ctx.html(layout(ctx, { title, noindex: true, stylesheets: CSS, body: html`<div class="gift-page">${body}</div>` }), status);
 
   // ---------------- Pagina "Regala" ----------------

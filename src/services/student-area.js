@@ -29,7 +29,9 @@ export async function studentCatalog(db, userId, config, settings) {
 
 export async function studentOrders(db, userId) {
   return (await db.query(`
-    SELECT o.id, o.created_at, o.agreed_price_cents, o.status, c.title,
+    SELECT o.id, o.created_at, o.agreed_price_cents, o.status, c.title, o.method,
+      EXISTS(SELECT 1 FROM order_documents od WHERE od.order_id = o.id AND od.user_id = $1)
+        OR EXISTS(SELECT 1 FROM digital_access_consents dc WHERE dc.order_id = o.id AND dc.user_id = $1) AS has_document,
       CASE WHEN o.status IN ('pending','partial') THEN o.checkout_token ELSE NULL END AS payment_token
     FROM orders o JOIN courses c ON c.id = o.course_id
     WHERE o.user_id = $1 ORDER BY o.created_at DESC, o.id DESC`, [userId])).rows;

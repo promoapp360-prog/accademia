@@ -42,6 +42,7 @@ test('Il video del corso non compare nelle presentazioni pubbliche', () => {
 function studentCourseHarness(hasAccess) {
   let page = '';
   const db = { async query(sql) {
+    if (sql.includes('LEFT JOIN digital_access_consents')) return { rows: [] };
     if (sql.startsWith('SELECT 1 FROM enrollments e')) return { rows: hasAccess ? [{}] : [] };
     if (sql.startsWith('SELECT id, title, subtitle, video_url FROM courses')) return { rows: [{ id: 7, title: course.title, subtitle: '', video_url: course.video_url }] };
     if (sql.startsWith('SELECT id, title FROM modules')) return { rows: [{ id: 11, title: 'Modulo 1' }] };

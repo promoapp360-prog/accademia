@@ -1,0 +1,148 @@
+// Verifica HTTP/SQL isolata: crea soltanto oggetti NON COMMITTATI e li annulla a fine test.
+// Non invia email, non contatta circuiti di pagamento, non modifica record reali.
+// Esecuzione esplicita: node scripts/verify-salon.js
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { createPool } from '../src/db/pg.js';
+import { migrate } from '../src/db/migrate.js';
+import { seed } from '../src/db/seed.js';
+import { loadConfig } from '../src/config.js';
+import { createApp } from '../src/http/app.js';
+import { bootstrapAdmin } from '../src/services/auth.js';
+import { invalidateSettings } from '../src/services/settings.js';
+import { Client, createStudent, VALID_FORM } from '../test/helpers.js';
+import { salonBrowser } from './verify-salon-browser.js';
+import { snapshotHash } from '../src/services/course-contracts.js';
+
+const db = createPool(loadConfig().databaseUrl);
+class TestRollback extends Error {}
+let checks = 0;
+const check = (condition, message) => { assert.ok(condition, message); checks++; };
+try {
+  await db.tx(async (connection) => {
+    const schema = 'test_salone_' + crypto.randomBytes(8).toString('hex');
+    await connection.query(`CREATE SCHEMA "${schema}"`);
+    await connection.query(`SET LOCAL search_path TO "${schema}"`);
+    let savepoint = 0;
+    const isolated = {
+      query: (sql, params) => connection.query(sql, params),
+      async tx(fn) {
+        const name = 'nested_' + (++savepoint);
+        await connection.query(`SAVEPOINT ${name}`);
+        try { const result = await fn(isolated); await connection.query(`RELEASE SAVEPOINT ${name}`); return result; }
+        catch (e) { await connection.query(`ROLLBACK TO SAVEPOINT ${name}`); throw e; }
+      },
+    };
+    await migrate(isolated); await seed(isolated); invalidateSettings();
+    const config = loadConfig({ NODE_ENV: 'test' });
+    config.adminPassword = crypto.randomBytes(24).toString('hex');
+    await bootstrapAdmin(isolated, config);
+    const student = await createStudent(isolated, 'salone.test@example.test');
+    const stranger = await createStudent(isolated, 'altra.test@example.test');
+    const course = (await isolated.query('SELECT id, slug FROM courses WHERE NOT is_bundle ORDER BY id LIMIT 1')).rows[0];
+    await isolated.query(`UPDATE courses SET sale_mode='online', sales_open=true, status='published',
+      list_price_cents=10000,offer_price_cents=NULL,video_url='https://youtu.be/Abcdefgh123' WHERE id=$1`, [course.id]);
+    const module = (await isolated.query('INSERT INTO modules(course_id,title) VALUES ($1,$2) RETURNING id', [course.id, 'Modulo di prova'])).rows[0];
+    const lesson = (await isolated.query(`INSERT INTO lessons(module_id,title,body,video_url,published)
+      VALUES ($1,'Lezione di prova','CONTENUTO RISERVATO DI TEST','https://youtu.be/Abcdefgh123',true) RETURNING id`, [module.id])).rows[0];
+    const file = (await isolated.query("INSERT INTO files(name,mime,size,data) VALUES ('test.txt','text/plain',4,$1) RETURNING id", [Buffer.from('TEST')])).rows[0];
+    await isolated.query('INSERT INTO lesson_files(lesson_id,file_id,title) VALUES ($1,$2,$3)', [lesson.id, file.id, 'Materiale test']);
+    const server = http.createServer(createApp({ db: isolated, config, log: { error: (...args) => console.error(...args) } }));
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    let browser;
+    try {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const client = new Client(base); const other = new Client(base); const admin = new Client(base);
+      if (process.env.SALON_BROWSER_CHECK === '1') browser = await salonBrowser(base);
+      await client.login(student.email, student.password);
+      await other.login(stranger.email, stranger.password);
+      await admin.loginAdmin(config.adminPassword);
+      for (const path of ['/privacy', '/cookie', '/termini']) {
+        const page = await client.get(path);
+        check(page.status === 200 && page.text.includes('08203910727') && page.text.includes('marynevola1990@gmail.com'), path);
+      }
+      check((await client.get('/area/lezioni/' + lesson.id)).status === 403, 'Nessuna lezione prima dell’acquisto');
+      await client.post(`/corsi/${course.slug}/prezzo`, { ...VALID_FORM, email: student.email });
+      const checkout = await client.get(`/acquista/${course.slug}`);
+      check(checkout.status === 200 && checkout.text.includes('Pagamento in salone'), 'Metodo selezionabile');
+      check(!checkout.text.includes('value="stripe"'), 'Stripe non attivato');
+      const bought = await client.post(`/acquista/${course.slug}`, { provider: 'salone', terms: '1' });
+      check(bought.status === 303 && bought.location.endsWith('/salone'), 'Ordine in salone creato');
+      const order = (await isolated.query('SELECT * FROM orders WHERE user_id=$1', [student.id])).rows[0];
+      check(order.status === 'pending' && !order.access_granted_at, 'Ordine non attiva il corso');
+      const pending = await client.get(bought.location);
+      check(pending.status === 200 && pending.text.includes('restano bloccate'), 'Istruzioni in attesa');
+      check((await other.get(bought.location)).status === 403, 'Ordine privato');
+      check((await client.post(`/admin/vendite/${order.id}/conferma-salone`)).status === 403, 'Allieva non può confermare incassi');
+      check((await client.get('/area/lezioni/' + lesson.id)).status === 403, 'Ancora nessun accesso prima dell’incasso');
+      const sale = await admin.get(`/admin/vendite/${order.id}`);
+      check(sale.text.includes('Conferma pagamento e sblocca corso'), 'Pulsante in admin');
+      if (browser) await browser.admin(`/admin/vendite/${order.id}`, admin.jar);
+      check((await admin.post(`/admin/vendite/${order.id}/conferma-salone`)).status === 303, 'Conferma admin');
+      await admin.post(`/admin/vendite/${order.id}/conferma-salone`);
+      const counts = (await isolated.query(`SELECT (SELECT count(*)::int FROM payments WHERE order_id=$1) payments,
+        (SELECT count(*)::int FROM enrollments WHERE order_id=$1) enrollments`, [order.id])).rows[0];
+      check(counts.payments === 1 && counts.enrollments === 1, 'Conferma idempotente');
+      const index = await client.get('/area/corsi/' + course.id);
+      check(index.status === 200 && index.text.includes('Prima di iniziare'), 'Indice accessibile ma video ancora bloccato');
+      check((await client.post(`/area/corsi/${course.id}/avvia`, { next: `/area/lezioni/${lesson.id}` })).status === 403, 'Nessun avvio senza consenso');
+      let gate = await client.get('/area/lezioni/' + lesson.id);
+      check(gate.text.includes('Prima di iniziare') && !gate.text.includes('CONTENUTO RISERVATO') && !gate.text.includes('data-video-src='), 'Video e testo protetti dal consenso');
+      gate = await client.get('/area/file/' + file.id);
+      check(gate.text.includes('Prima di iniziare'), 'Download diretto non aggira il consenso');
+      if (browser) await browser.gate('/area/lezioni/' + lesson.id, client.jar);
+      check((await client.post(`/area/corsi/${course.id}/consenso`, { consent_0: '1' })).status === 422, 'Due consensi distinti obbligatori per anticipo');
+      const receipt = await client.post(`/area/corsi/${course.id}/consenso`, { consent_0: '1', consent_1: '1' });
+      check(receipt.status === 200 && receipt.headers.get('content-disposition').includes('attachment') && receipt.text.includes('SHA-256'), 'Conferma conservabile');
+      const storedReceipt = (await isolated.query('SELECT snapshot,snapshot_hash FROM digital_access_consents WHERE order_id=$1', [order.id])).rows[0];
+      check(snapshotHash(storedReceipt.snapshot) === storedReceipt.snapshot_hash, 'Impronta riproducibile dopo la conservazione JSONB');
+      check(!(await isolated.query('SELECT started_at FROM digital_access_consents WHERE order_id=$1', [order.id])).rows[0].started_at, 'Download conferma non avvia contenuti');
+      check((await client.post(`/area/corsi/${course.id}/avvia`, { next: 'https://example.test/' })).status === 400, 'Nessun redirect esterno');
+      const start = await client.post(`/area/corsi/${course.id}/avvia`, { next: `/area/lezioni/${lesson.id}` });
+      check(start.status === 303, 'Avvio esplicito');
+      const content = await client.get(start.location);
+      check(content.text.includes('CONTENUTO RISERVATO DI TEST') && content.text.includes('data-video-src='), 'Contenuti disponibili dopo avvio');
+      check(!content.text.includes('<iframe') && !content.text.includes('autoplay='), 'Nessuna connessione video senza scelta e niente autoplay');
+      if (browser) await browser.lesson(start.location, client.jar);
+      check((await client.get('/area/file/' + file.id)).text === 'TEST', 'Materiali accessibili dopo avvio');
+      check((await other.get(`/area/acquisti/${order.id}/conferma.txt`)).status === 404, 'Altra allieva non vede conferme');
+      check((await client.get(`/area/acquisti/${order.id}/conferma.txt`)).text.includes('Dichiarazioni accettate'), 'Conferma recuperabile');
+      check((await admin.get(`/admin/vendite/${order.id}/documenti`)).text.includes('Avvio dei contenuti richiesto'), 'Evidenza amministrativa');
+      await client.post('/consenso', { choice: 'preferences', media: '1', back: '/cookie' });
+      const media = await client.get('/area/lezioni/' + lesson.id);
+      check(media.text.includes('data-media-consent="yes"') && client.jar.mb_consent === 'necessary', 'Video separati da marketing');
+      await client.post('/consenso', { choice: 'necessary' });
+      check(client.jar.mb_media === 'no', 'Revoca consenso video');
+      const withdrawal = await client.post('/recesso', { first_name: 'Test', last_name: 'Allieva', email: student.email, course: 'Corso test', order: String(order.id), confirm: '1', message: 'Richiesta sintetica di prova' });
+      const download = /href="(\/recesso\/conferma\/[a-f0-9]{64})"/.exec(withdrawal.text)?.[1];
+      check(withdrawal.status === 200 && download, 'Richiesta di recesso resta disponibile');
+      check((await client.get(download)).text.includes('Richiesta sintetica di prova'), 'Ricevuta recesso comprende il contenuto');
+      const status = (await isolated.query('SELECT status FROM orders WHERE id=$1', [order.id])).rows[0].status;
+      check(status === 'paid', 'Richiesta non esegue rimborsi arbitrari');
+      // Link predisposto dall'admin prima della creazione dell'account destinatario.
+      const token = crypto.randomBytes(32).toString('base64url');
+      const linked = (await isolated.query(`INSERT INTO orders(course_id,list_price_cents,agreed_price_cents,method,checkout_token)
+        VALUES ($1,10000,10000,'salone',$2) RETURNING id`, [course.id, token])).rows[0];
+      const claimed = await other.post(`/paga/${token}/avvia`, { terms: '1', provider: 'salone' });
+      check(claimed.status === 303 && claimed.location.endsWith('/salone'), 'Il link admin collega l’account e conserva la conferma');
+      await isolated.query("INSERT INTO payments(order_id,kind,amount_cents,method) VALUES ($1,'payment',2000,'contanti')", [linked.id]);
+      await isolated.query("UPDATE orders SET status='partial' WHERE id=$1", [linked.id]);
+      check((await admin.post(`/admin/vendite/${linked.id}/conferma-salone`)).status === 303, 'Conferma del saldo dopo acconto');
+      const amounts = (await isolated.query('SELECT amount_cents FROM payments WHERE order_id=$1 ORDER BY amount_cents', [linked.id])).rows.map(p => p.amount_cents);
+      check(JSON.stringify(amounts) === '[2000,8000]', 'Registrato solo il residuo');
+      // Le modifiche alle condizioni correnti non riscrivono quelle già consegnate.
+      await isolated.query("UPDATE settings SET value=jsonb_set(value,'{terms_html}',to_jsonb($1::text)) WHERE key='legal'", ['NUOVA VERSIONE DI PROVA']);
+      invalidateSettings();
+      check(!(await client.get(`/area/acquisti/${order.id}/conferma.txt`)).text.includes('NUOVA VERSIONE DI PROVA'), 'Copia contrattuale preservata');
+      await isolated.query('UPDATE enrollments SET revoked_at=now() WHERE order_id=$1', [order.id]);
+      check((await client.get('/area/lezioni/' + lesson.id)).status === 403, 'Revoca accesso effettiva');
+      check((await client.get(`/area/acquisti/${order.id}/conferma.txt`)).status === 200, 'Le conferme restano scaricabili dopo la revoca');
+      check(!(await isolated.query("SELECT 1 FROM email_outbox WHERE status='sent'")).rows.length, 'Nessuna email reale');
+    } finally { if (browser) await browser.close(); await new Promise(r => server.close(r)); }
+    throw new TestRollback();
+  });
+} catch (error) {
+  if (!(error instanceof TestRollback)) throw error;
+  console.log(`OK: ${checks} verifiche HTTP/SQL. Tutti gli oggetti e i dati sintetici annullati con ROLLBACK.`);
+} finally { await db.end(); }

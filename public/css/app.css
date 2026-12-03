@@ -152,6 +152,12 @@ form.inline { display: inline; }
 .review cite { font-weight: 600; font-style: normal; }
 .faq { border-bottom: 1px solid var(--line); padding: .7rem 0; } .faq summary { cursor: pointer; font-weight: 500; }
 .video { position: relative; aspect-ratio: 16 / 9; } .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: var(--radius); }
+.video-consent { display: grid; align-items: center; background: var(--pink-light, #fce8ef); border-radius: var(--radius); padding: clamp(1rem, 3vw, 2rem); min-height: 240px; height: auto; aspect-ratio: auto; }
+.video-consent-copy { max-width: 65ch; margin: auto; text-align: center; }
+.video-consent-copy p { font-size: .95rem; line-height: 1.6; }
+.video-consent-copy button { min-height: 44px; white-space: normal; }
+.legal-copy { overflow-wrap: anywhere; }
+#preferenze { scroll-margin-top: 100px; }
 
 /* Price */
 .price-box { border: 2px solid var(--pink); border-radius: var(--radius); padding: 1.2rem 1.4rem; margin: 1rem 0; background: #fff; }

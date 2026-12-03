@@ -1,5 +1,22 @@
 // Ordini: stato calcolato dai movimenti, registrazione dei pagamenti online e attivazione automatica dell'accesso.
 import { grantAccess } from './access.js';
+import { HttpError } from '../http/core.js';
+
+// Il residuo è ricalcolato sotto lock: doppio clic e conferme concorrenti non duplicano incassi/accessi.
+export async function confirmSalonPayment(db, orderId, adminId) {
+  return db.tx(async (c) => {
+    const o = (await c.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId])).rows[0];
+    if (!o) throw new HttpError(404, 'Ordine non trovato.');
+    if (o.provider !== 'salone' && o.method !== 'salone') throw new HttpError(400, 'Questo ordine non prevede il pagamento in salone.');
+    if (['cancelled', 'refunded'].includes(o.status) || !o.user_id || o.simulated) throw new HttpError(400, 'Ordine non confermabile: verifica stato e account allieva.');
+    if (o.status === 'paid') return { status: 'paid', duplicate: true };
+    const received = (await c.query("SELECT COALESCE(sum(CASE WHEN kind = 'payment' THEN amount_cents ELSE -amount_cents END),0)::int AS net FROM payments WHERE order_id = $1", [orderId])).rows[0].net;
+    const amountCents = o.agreed_price_cents - received;
+    if (amountCents <= 0) throw new HttpError(400, 'Saldo già registrato: aggiorna la pagina e verifica i movimenti.');
+    return recordPaymentTx(c, { orderId, provider: 'salone', providerRef: `salone-saldo-${orderId}`, amountCents,
+      method: 'salone', note: `Saldo ricevuto in salone, confermato dall’amministrazione (account ${adminId}).` });
+  });
+}
 
 export async function recomputeOrder(db, orderId) {
   const o = (await db.query(`SELECT o.agreed_price_cents, o.status,

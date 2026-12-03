@@ -183,7 +183,9 @@ export function renderStudentOrders({ orders } = {}) {
         <div class="sa-order-top"><div><p class="sa-eyebrow">Ordine #${order.id}</p><h2>${order.title}</h2></div><span class="sa-status ${tone === 'warn' ? 'sa-status--warn' : ''}">${label}</span></div>
         <p class="sa-order-total">${euro(order.agreed_price_cents)}</p>
         ${order.created_at ? html`<p>Data ordine: ${dateIt(order.created_at)}</p>` : ''}
+        ${order.method === 'salone' ? html`<p>Pagamento in salone${canPay ? ': in attesa della conferma del saldo da parte dell’Academy.' : '.'}</p>` : ''}
         ${canPay ? html`<div class="sa-card-actions"><a class="sa-btn" href="/paga/${segment(order.payment_token)}">Completa il pagamento ${icon('arrow-right', 18)}</a></div>` : ''}
+        ${order.has_document ? html`<p><a href="/area/acquisti/${segment(order.id)}/conferma.txt">Scarica la conferma e le condizioni</a></p>` : ''}
       </article>`;
     })}</div>` : emptyState({
       iconName: 'credit-card',

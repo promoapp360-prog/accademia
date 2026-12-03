@@ -54,10 +54,11 @@ export function studentLayout(ctx, { title, body, stylesheets = [] }) {
       </div>
       <footer class="sa-area-footer">
         <div class="sa-area-footer-inner">
-          <p>© ${new Date().getFullYear()} ${academyName}</p>
+          <p>© ${new Date().getFullYear()} ${academyName}${academy.company_info ? html` · ${academy.company_info}` : ''}</p>
           <nav aria-label="Informazioni e collegamenti">
             <a href="/academy">L’Academy</a><a href="/contatti">Contatti</a>
             <a href="/privacy">Privacy</a><a href="/cookie">Cookie</a><a href="/termini">Condizioni</a>
+            <a href="/consenso/modifica">Preferenze sui cookie</a><a href="/recesso">Recedi dal contratto</a>
           </nav>
           <p class="sa-credit">Sviluppato da <a href="https://promoapp.it" target="_blank" rel="noopener noreferrer">PromoApp</a></p>
         </div>

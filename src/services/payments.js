@@ -3,15 +3,15 @@
 // interrogando il fornitore (mai fidandosi dei parametri di ritorno nel browser).
 import crypto from 'node:crypto';
 
-export const PROVIDER_LABEL = { stripe: 'Carta di credito/debito (Stripe)', paypal: 'PayPal', bonifico: 'Bonifico bancario', simulazione: 'Simulazione di pagamento (nessun addebito)', giftcard: 'Gift card' };
+export const PROVIDER_LABEL = { salone: 'Pagamento in salone', stripe: 'Carta di credito/debito (Stripe)', paypal: 'PayPal', bonifico: 'Bonifico bancario', simulazione: 'Simulazione di pagamento (nessun addebito)', giftcard: 'Gift card' };
 
 // Metodi disponibili: configurati nei Secrets (Stripe/PayPal) E attivi nelle impostazioni del gestionale.
 // Il bonifico non usa servizi esterni: basta attivarlo e inserire l'IBAN.
-export function availableProviders(config, settings = {}) {
+export function availableProviders(config, settings = {}, { salon = true } = {}) {
   const p = config.payments || {};
   const on = settings.payment_methods || { stripe: true, paypal: true, bank: false };
   const bankOk = on.bank && /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(String(settings.bank?.iban || '').replace(/\s/g, '').toUpperCase());
-  return [p.stripe && on.stripe !== false && 'stripe', p.paypal && on.paypal !== false && 'paypal', bankOk && 'bonifico', p.simulation && 'simulazione'].filter(Boolean);
+  return [salon && on.salon !== false && 'salone', p.stripe && on.stripe !== false && 'stripe', p.paypal && on.paypal !== false && 'paypal', bankOk && 'bonifico', p.simulation && 'simulazione'].filter(Boolean);
 }
 
 export class PaymentError extends Error {}
