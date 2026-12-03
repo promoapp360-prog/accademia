@@ -18,7 +18,7 @@ if (!config.databaseUrl) {
 
 const db = createPool(config.databaseUrl);
 try {
-  await migrate(db, { log });
+  await migrate(db, { log, managedExternally: config.platformManagedSchema });
   await seed(db, { log });
   await bootstrapAdmin(db, config, { log });
 } catch (e) {

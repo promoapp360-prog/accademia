@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
 
-export async function migrate(db, { log = () => {} } = {}) {
+export async function migrate(db, { log = () => {}, managedExternally = false } = {}) {
+  if (managedExternally) {
+    log('Schema gestito dalla pubblicazione Replit: migrazioni di avvio non eseguite.');
+    return [];
+  }
   await db.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
   const done = new Set((await db.query('SELECT name FROM schema_migrations')).rows.map((r) => r.name));

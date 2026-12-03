@@ -1,7 +1,7 @@
 -- Regali: corso in regalo o gift card a importo, pagati online (Stripe, PayPal, bonifico, simulatore)
 -- e consegnati via email alla destinataria con un codice da riscattare.
 
-CREATE TABLE IF NOT EXISTS gifts (
+CREATE TABLE gifts (
   id bigserial PRIMARY KEY,
   kind text NOT NULL CHECK (kind IN ('course', 'card')),
   course_id bigint REFERENCES courses(id) ON DELETE RESTRICT,
@@ -35,12 +35,12 @@ CREATE TABLE IF NOT EXISTS gifts (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (kind <> 'course' OR course_id IS NOT NULL)
 );
-CREATE INDEX IF NOT EXISTS gifts_status ON gifts(status);
+CREATE INDEX gifts_status ON gifts(status);
 -- lo stesso pagamento del fornitore non può attivare due regali
-CREATE UNIQUE INDEX IF NOT EXISTS gifts_provider_ref ON gifts(provider, provider_ref) WHERE provider_ref IS NOT NULL;
+CREATE UNIQUE INDEX gifts_provider_ref ON gifts(provider, provider_ref) WHERE provider_ref IS NOT NULL;
 
 -- Utilizzi della gift card (anche parziali) sugli ordini dei corsi
-CREATE TABLE IF NOT EXISTS gift_redemptions (
+CREATE TABLE gift_redemptions (
   id bigserial PRIMARY KEY,
   gift_id bigint NOT NULL REFERENCES gifts(id) ON DELETE CASCADE,
   user_id bigint REFERENCES users(id) ON DELETE SET NULL,

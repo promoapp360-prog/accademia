@@ -5,6 +5,8 @@ export function loadConfig(env = process.env) {
   return {
     nodeEnv,
     isProd: nodeEnv === 'production',
+    // Nelle pubblicazioni Replit lo schema viene sincronizzato da Publish.
+    platformManagedSchema: env.REPLIT_DEPLOYMENT === '1' && env.REPLIT_DATABASE_MIGRATIONS !== 'app',
     port: parseInt(env.PORT || '5000', 10),
     databaseUrl: env.DATABASE_URL || '',
     // Se impostato a 1 i cookie vengono marcati Secure (consigliato dietro HTTPS, es. Replit)
