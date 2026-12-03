@@ -58,6 +58,11 @@ try {
       await client.login(student.email, student.password);
       await other.login(stranger.email, stranger.password);
       await admin.loginAdmin(config.adminPassword);
+      await isolated.query(`UPDATE settings SET value = value || '{"withdrawal_button":false}'::jsonb WHERE key='legal'`);
+      invalidateSettings();
+      check(!(await client.get('/')).text.includes('class="f-withdraw"'), 'Pulsante di recesso nascosto nel footer');
+      check((await client.get('/recesso')).status === 200, 'Modulo di recesso accessibile anche senza pulsante');
+      check((await client.post('/recesso', {})).status === 422, 'Validazione del recesso attiva anche senza pulsante');
       for (const path of ['/privacy', '/cookie', '/termini']) {
         const page = await client.get(path);
         check(page.status === 200 && page.text.includes('08203910727') && page.text.includes('marynevola1990@gmail.com'), path);

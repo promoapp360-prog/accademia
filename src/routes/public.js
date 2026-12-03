@@ -708,7 +708,6 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
 
   // Recesso dal contratto (funzione di recesso online): registra la richiesta e invia la conferma di ricezione
   async function withdrawalPage(ctx, { errors = {}, values = {} } = {}) {
-    if (ctx.settings.legal?.withdrawal_button === false) throw new HttpError(404, 'Pagina non disponibile.');
     ctx.html(layout(ctx, { title: 'Recedi dal contratto', noindex: true, body: html`<section class="wrap narrow block">
       <h1>Recedi dal contratto</h1>
       <p>Con questo modulo puoi comunicare la tua decisione di recedere dal contratto di acquisto di un corso. Riceverai una conferma con data e ora della richiesta. Le condizioni e i termini del recesso sono indicati nelle <a href="/termini">condizioni di vendita</a>.</p>
@@ -727,7 +726,6 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   }
   router.get('/recesso', (ctx) => withdrawalPage(ctx));
   router.post('/recesso', async (ctx) => {
-    if (ctx.settings.legal?.withdrawal_button === false) throw new HttpError(404, 'Pagina non disponibile.');
     if (!rateLimit('recesso:' + ctx.ip, 5, 60 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova più tardi.');
     const { normalizeEmail, isEmail } = await import('../services/auth.js');
     const b = ctx.body; const errors = {};

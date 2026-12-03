@@ -33,7 +33,7 @@ test('newsletter: senza consenso non iscrive, con consenso crea il contatto con 
   assert.equal(row.marketing_consent, true); assert.equal(row.first_source, 'newsletter'); assert.match(row.message, /newsletter/);
 });
 
-test('recesso: valida i campi, registra la richiesta nel CRM con data e si può disattivare', async () => {
+test('recesso: valida i campi e resta disponibile anche nascondendo il pulsante nel footer', async () => {
   const c = new Client(ctx.base);
   const f = await c.get('/recesso'); assert.equal(f.status, 200); assert.match(f.text, /noindex/);
   const bad = await c.post('/recesso', { first_name: 'Anna', email: 'x' });
@@ -43,7 +43,8 @@ test('recesso: valida i campi, registra la richiesta nel CRM con data e si può 
   const ev = (await ctx.db.query(`SELECT e.data, e.message FROM contact_events e JOIN contacts c ON c.id = e.contact_id WHERE c.email = 'anna.recesso@example.test'`)).rows[0];
   assert.equal(ev.data.type, 'recesso'); assert.equal(ev.data.order, '12'); assert.match(ev.message, /Corso base/);
   await ctx.db.query(`UPDATE settings SET value = value || '{"withdrawal_button": false}'::jsonb WHERE key = 'legal'`); invalidateSettings();
-  assert.equal((await c.get('/recesso')).status, 404);
+  assert.equal((await c.get('/recesso')).status, 200);
+  assert.equal((await c.post('/recesso', {})).status, 422);
   assert.doesNotMatch((await c.get('/')).text, /href="\/recesso"/);
   await ctx.db.query(`UPDATE settings SET value = value || '{"withdrawal_button": true}'::jsonb WHERE key = 'legal'`); invalidateSettings();
 });
