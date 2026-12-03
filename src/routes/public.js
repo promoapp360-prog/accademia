@@ -59,6 +59,14 @@ function sourceInfo(ctx) {
 }
 
 export function registerPublicRoutes(router, { db, config, rateLimit }) {
+  function validateRequestContact(ctx) {
+    const body = ctx.user?.role === 'student'
+      ? { ...ctx.body, first_name: ctx.user.first_name || '', last_name: ctx.user.last_name || '', email: ctx.user.email || '' }
+      : ctx.body;
+    return validateContactForm(body, ctx.settings.price_form);
+  }
+  const requestUserId = (ctx) => ctx.user?.role === 'student' ? ctx.user.id : null;
+  const upsertRequestContact = (c, ctx, data, options) => upsertContact(c, data, { ...options, userId: requestUserId(ctx) });
   router.get('/', async (ctx) => {
     const a = ctx.settings.academy;
     const courses = (await publishedCourses(db)).filter((c) => c.featured);
@@ -273,13 +281,13 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
 
   async function handlePriceForm(ctx, c, landing = null) {
     if (!rateLimit('price:' + ctx.ip, 10, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
-    const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
+    const { data, errors } = validateRequestContact(ctx);
     if (Object.keys(errors).length) return pricePage(ctx, c, { errors, values: { ...ctx.body, privacy: data.privacy, marketing: data.marketing }, landing });
     const { ref, campaign } = sourceInfo(ctx);
     let result;
     try {
       result = await recordPriceRequest(db, { data, courseId: c.id, landingId: landing?.id || null, sourcePage: ref, campaign,
-        existingToken: ctx.cookies.mb_unlock, unlockSettings: ctx.settings.price_unlock });
+        existingToken: ctx.cookies.mb_unlock, unlockSettings: ctx.settings.price_unlock, userId: requestUserId(ctx) });
     } catch (e) {
       // Salvataggio fallito: nessuno sblocco, il prezzo resta nascosto
       ctx.log?.error?.(e);
@@ -347,14 +355,14 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   router.post('/l/:slug/info', async (ctx) => {
     const l = await publishedLanding(ctx.params.slug);
     if (!rateLimit('info:' + ctx.ip, 6, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
-    const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
+    const { data, errors } = validateRequestContact(ctx);
     if (Object.keys(errors).length) {
       const course = null;
       return ctx.html(await renderLanding(ctx, db, l, course, { formErrors: errors, formValues: { ...ctx.body, privacy: data.privacy, marketing: data.marketing } }), 422);
     }
     const campaign = String(ctx.body.utm_campaign || '').slice(0, 120);
     const cid = await db.tx(async (c) => {
-      const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: `/l/${l.slug}`, campaign });
+      const { id } = await upsertRequestContact(c, ctx, data, { dedupe: ctx.settings.price_unlock.dedupe, source: `/l/${l.slug}`, campaign });
       await c.query(`INSERT INTO contact_events(contact_id, kind, landing_id, source_page, campaign, message) VALUES ($1,'info_request',$2,$3,$4,$5)`, [id, l.id, `/l/${l.slug}`, campaign, data.message]);
       return id;
     });
@@ -524,7 +532,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (!rateLimit('call:' + ctx.ip, 6, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
     const b = ctx.settings.booking;
     if (!b.enabled) return ctx.redirect('/call');
-    const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
+    const { data, errors } = validateRequestContact(ctx);
     if (!ctx.body.slot) errors.slot = 'Scegli un orario.';
     const mode = ['telefono', 'video'].includes(ctx.body.mode) ? ctx.body.mode : 'telefono';
     const values = { ...ctx.body, privacy: data.privacy, marketing: data.marketing };
@@ -533,7 +541,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     let booked;
     try {
       booked = await db.tx(async (c) => {
-        const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: ref, campaign });
+        const { id } = await upsertRequestContact(c, ctx, data, { dedupe: ctx.settings.price_unlock.dedupe, source: ref, campaign });
         const txDb = { query: (s2, p2) => c.query(s2, p2) };
         const bk = await bookSlot(txDb, b, { contactId: id, courseId: data.course_id, startIso: ctx.body.slot, mode, notes: data.message });
         await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, campaign, data) VALUES ($1,'call_booked',$2,$3,$4,$5)`,
@@ -588,12 +596,12 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   // Nessun orario disponibile: raccolta del contatto per essere richiamata
   router.post('/call/richiamami', async (ctx) => {
     if (!rateLimit('info:' + ctx.ip, 6, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
-    const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
+    const { data, errors } = validateRequestContact(ctx);
     if (Object.keys(errors).length) return callPage(ctx, { errors, values: { ...ctx.body, privacy: data.privacy, marketing: data.marketing } });
     const when = { mattina: 'al mattino', pomeriggio: 'nel pomeriggio', sera: 'in serata' }[ctx.body.when] || 'in qualsiasi momento';
     const { ref, campaign } = sourceInfo(ctx);
     const cid = await db.tx(async (c) => {
-      const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: ref, campaign });
+      const { id } = await upsertRequestContact(c, ctx, data, { dedupe: ctx.settings.price_unlock.dedupe, source: ref, campaign });
       await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, campaign, message) VALUES ($1,'info_request',$2,$3,$4,$5)`,
         [id, data.course_id, ref, campaign, `Chiede di essere richiamata ${when}.${data.message ? ` ${data.message}` : ''}`]);
       const st = (await c.query(`SELECT id FROM crm_statuses WHERE label = 'Da ricontattare'`)).rows[0];
@@ -650,10 +658,10 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   router.get('/contatti', (ctx) => contactPage(ctx));
   router.post('/contatti', async (ctx) => {
     if (!rateLimit('info:' + ctx.ip, 6, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
-    const { data, errors } = validateContactForm(ctx.body, ctx.settings.price_form);
+    const { data, errors } = validateRequestContact(ctx);
     if (Object.keys(errors).length) return contactPage(ctx, { errors, values: { ...ctx.body, privacy: data.privacy, marketing: data.marketing } });
     const cid = await db.tx(async (c) => {
-      const { id } = await upsertContact(c, data, { dedupe: ctx.settings.price_unlock.dedupe, source: '/contatti' });
+      const { id } = await upsertRequestContact(c, ctx, data, { dedupe: ctx.settings.price_unlock.dedupe, source: '/contatti' });
       await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, message) VALUES ($1,'info_request',$2,'/contatti',$3)`, [id, data.course_id, data.message]);
       return id;
     });

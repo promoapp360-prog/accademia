@@ -42,10 +42,16 @@ async function defaultStatusId(c) {
 }
 
 // Crea o aggiorna il contatto (deduplica per email o telefono, se attiva).
-export async function upsertContact(c, data, { dedupe = 'email_or_phone', source = '', campaign = '', origin = 'web' } = {}) {
+export async function upsertContact(c, data, { dedupe = 'email_or_phone', source = '', campaign = '', origin = 'web', userId = null } = {}) {
   const phoneNorm = normalizePhone(data.phone);
   let existing = null;
-  if (dedupe === 'email_or_phone') {
+  if (userId) {
+    existing = (await c.query('SELECT id FROM contacts WHERE user_id = $1 ORDER BY id LIMIT 1', [userId])).rows[0];
+    if (!existing) {
+      existing = (await c.query(`SELECT id FROM contacts WHERE lower(email) = $1 AND user_id IS NULL ORDER BY id LIMIT 1`,
+        [normalizeEmail(data.email)])).rows[0];
+    }
+  } else if (dedupe === 'email_or_phone') {
     existing = (await c.query(`SELECT id FROM contacts WHERE (email <> '' AND lower(email) = $1) OR (phone_norm <> '' AND phone_norm = $2)
       ORDER BY id LIMIT 1`, [data.email, phoneNorm])).rows[0];
   }
@@ -57,26 +63,27 @@ export async function upsertContact(c, data, { dedupe = 'email_or_phone', source
       privacy_ack_at = CASE WHEN $10 THEN now() ELSE privacy_ack_at END,
       marketing_consent = marketing_consent OR $11,
       marketing_consent_at = CASE WHEN $11 THEN now() ELSE marketing_consent_at END,
+      user_id = COALESCE($12, user_id),
       updated_at = now() WHERE id = $1`,
-    [existing.id, data.first_name, data.last_name, data.email, data.phone, phoneNorm, data.city || '', data.experience || '', data.business || '', Boolean(data.privacy), Boolean(data.marketing)]);
+    [existing.id, data.first_name, data.last_name, data.email, data.phone, phoneNorm, data.city || '', data.experience || '', data.business || '', Boolean(data.privacy), Boolean(data.marketing), userId]);
     return { id: existing.id, isNew: false };
   }
   const r = await c.query(`INSERT INTO contacts(first_name, last_name, email, phone, phone_norm, city, experience, business, status_id,
-      privacy_ack_at, marketing_consent, marketing_consent_at, first_source, first_campaign, origin)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $10 THEN now() END, $11, CASE WHEN $11 THEN now() END, $12, $13, $14) RETURNING id`,
+      privacy_ack_at, marketing_consent, marketing_consent_at, first_source, first_campaign, origin, user_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $10 THEN now() END, $11, CASE WHEN $11 THEN now() END, $12, $13, $14, $15) RETURNING id`,
   [data.first_name, data.last_name, data.email, data.phone, phoneNorm, data.city || '', data.experience || '', data.business || '',
-    await defaultStatusId(c), Boolean(data.privacy), Boolean(data.marketing), clip(source, 300), clip(campaign, 120), origin]);
+    await defaultStatusId(c), Boolean(data.privacy), Boolean(data.marketing), clip(source, 300), clip(campaign, 120), origin, userId]);
   return { id: r.rows[0].id, isNew: true };
 }
 
 // Registra la richiesta prezzo e crea lo sblocco. Tutto in un'unica transazione:
 // se un passaggio fallisce non viene creato alcuno sblocco.
-export async function recordPriceRequest(db, { data, courseId, landingId = null, sourcePage = '', campaign = '', existingToken = null, unlockSettings }) {
+export async function recordPriceRequest(db, { data, courseId, landingId = null, sourcePage = '', campaign = '', existingToken = null, unlockSettings, userId = null }) {
   const token = existingToken && /^[\w-]{30,60}$/.test(existingToken) ? existingToken : randomToken(32);
   const days = Number(unlockSettings.duration_days) || 0;
   const scopeAll = unlockSettings.scope === 'all';
   const contactId = await db.tx(async (c) => {
-    const { id } = await upsertContact(c, data, { dedupe: unlockSettings.dedupe, source: sourcePage, campaign });
+    const { id } = await upsertContact(c, data, { dedupe: unlockSettings.dedupe, source: sourcePage, campaign, userId });
     await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, landing_id, source_page, campaign, message)
       VALUES ($1,'price_request',$2,$3,$4,$5,$6)`, [id, courseId, landingId, clip(sourcePage, 300), clip(campaign, 120), data.message || '']);
     await c.query(`INSERT INTO price_unlocks(token_hash, contact_id, course_id, expires_at)

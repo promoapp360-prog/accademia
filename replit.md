@@ -24,6 +24,7 @@ Il gestionale conserva `adminLayout` e i controlli `requireAdmin`. Il profilo am
 
 - Gli stili del gestionale sono isolati in `public/css/admin-area.css`, caricato solo da `adminLayout`: non applicarli al sito pubblico o all’area allieve.
 - `SALON_BROWSER_CHECK=1 ADMIN_BROWSER_CHECK=1 node scripts/verify-salon.js` verifica anche nove schermate amministrative con dati sintetici isolati, menu mobile, tastiera e viewport 375/430/768/1440 px e orizzontale.
+- Nei moduli pubblici di preventivo, contatto e consulenza, nome, cognome ed email di un’allieva autenticata provengono dalla sessione lato server; la scheda CRM è collegata all’ID account. Il cellulare resta modificabile per poter indicare un recapito alternativo.
 
 ## Pagamento in salone e documenti
 
@@ -34,6 +35,6 @@ Il gestionale conserva `adminLayout` e i controlli `requireAdmin`. Il profilo am
 - Privacy, cookie e condizioni sono bozze modificabili in **Impostazioni → Testi legali**, da validare con un consulente prima dell’uso commerciale. Verificare anche contratti con i fornitori, trasferimenti e tempi effettivi di conservazione. Le bozze non configurano cancellazioni automatiche.
 - Le ricevute sono scaricabili anche senza SMTP. L’invio email reale resta subordinato alla configurazione dedicata e all’abilitazione esplicita già prevista.
 - I lettori YouTube/Vimeo non vengono caricati prima della scelta per il singolo video o del consenso ai contenuti esterni, distinto dal marketing. Mai autoplay.
-- `node scripts/verify-salon.js`: controlli HTTP/SQL con dati sintetici e strutture isolate **all’interno di un’unica transazione annullata a fine prova**. Non usa il reset di `test/helpers.js`, non modifica dati reali e non invia email.
+- `node scripts/verify-salon.js`: controlli HTTP/SQL con dati sintetici e strutture isolate **all’interno di un’unica transazione annullata a fine prova**. Verifica anche che preventivi, consulenze e richieste contatto inviate da un’allieva autenticata restino associati al suo account e non a nome/email contraffatti. Non usa il reset di `test/helpers.js`, non modifica dati reali e non invia email.
 - `SALON_BROWSER_CHECK=1 node scripts/verify-salon.js` aggiunge le verifiche Chromium a 375, 430 e 1440 px; blocca le connessioni ai fornitori video e conserva le immagini di prova solo in `generated-artifacts/`, esclusa da Git e dalla pubblicazione.
 - La migrazione `018` aggiunge soltanto le strutture per le conferme. Nelle pubblicazioni lo schema resta gestito da Publish: non aggiungere un secondo migratore all’avvio.

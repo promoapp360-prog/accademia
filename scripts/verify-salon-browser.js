@@ -58,6 +58,41 @@ export async function salonBrowser(base) {
       await fs.writeFile(`generated-artifacts/${name}.jpg`, Buffer.from(image.data, 'base64'));
     }
     return {
+      async studentContactForms(jar, courseSlug) {
+        for (const width of [375, 430, 1440]) {
+          for (const route of [`/corsi/${courseSlug}/prezzo`, '/contatti']) {
+            await visit(route, jar, width);
+            const details = await evaluate(`({
+              width:innerWidth,doc:document.documentElement.scrollWidth,
+              form:Boolean(document.querySelector('input[name="first_name"][readonly]')&&document.querySelector('input[name="last_name"][readonly]')&&document.querySelector('input[name="email"][readonly]')),
+              name:document.querySelector('input[name="first_name"]')?.value,
+              surname:document.querySelector('input[name="last_name"]')?.value,
+              email:document.querySelector('input[name="email"]')?.value,
+              notice:document.body.innerText.includes('La richiesta verrà associata al tuo account')
+            })`);
+            assert.ok(details.doc <= details.width + 1, route + ' ' + JSON.stringify(details));
+            assert.ok(details.form && details.name === 'Test' && details.surname === 'Allieva'
+              && details.email === 'salone.test@example.test' && details.notice, route + ' ' + JSON.stringify(details));
+          }
+          await visit('/call', jar, width);
+          const link = await evaluate(`document.querySelector('.call-times .time')?.getAttribute('href')`);
+          assert.ok(link, 'Nessun orario visibile nel calendario');
+          const destination = new URL(link, base);
+          await visit(destination.pathname + destination.search, jar, width);
+          const details = await evaluate(`({
+            width:innerWidth,doc:document.documentElement.scrollWidth,
+            form:Boolean(document.querySelector('input[name="first_name"][readonly]')&&document.querySelector('input[name="last_name"][readonly]')&&document.querySelector('input[name="email"][readonly]')),
+            name:document.querySelector('input[name="first_name"]')?.value,
+            surname:document.querySelector('input[name="last_name"]')?.value,
+            email:document.querySelector('input[name="email"]')?.value
+          })`);
+          assert.ok(details.doc <= details.width + 1, '/call ' + JSON.stringify(details));
+          assert.ok(details.form && details.name === 'Test' && details.surname === 'Allieva'
+            && details.email === 'salone.test@example.test', '/call ' + JSON.stringify(details));
+          if (width === 375 || width === 1440) await screenshot('richiesta-call-allieva-' + width);
+        }
+        console.log('OK browser allieva: identità confermata nei moduli di prezzo, contatto e call a 375/430/1440 px.');
+      },
       async management(jar, courseId, orderId) {
         const pages = ['/admin', `/admin/corsi/${courseId}`, '/admin/vendite', '/admin/impostazioni'];
         const checkPage = async route => {

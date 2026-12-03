@@ -55,9 +55,62 @@ try {
       const base = `http://127.0.0.1:${server.address().port}`;
       const client = new Client(base); const other = new Client(base); const admin = new Client(base);
       if (process.env.SALON_BROWSER_CHECK === '1') browser = await salonBrowser(base);
+      await isolated.query("UPDATE users SET phone = '3331234567' WHERE id = $1", [student.id]);
       await client.login(student.email, student.password);
       await other.login(stranger.email, stranger.password);
       await admin.loginAdmin(config.adminPassword);
+      const quotePage = await client.get(`/corsi/${course.slug}/prezzo`);
+      const accountInputs = [...quotePage.text.matchAll(/<input[^>]+name="(?:first_name|last_name|email)"[^>]*>/g)].map((match) => match[0]);
+      check(quotePage.status === 200 && /name="first_name"[^>]*value="Test"[^>]*readonly/.test(quotePage.text)
+        && /name="last_name"[^>]*value="Allieva"[^>]*readonly/.test(quotePage.text)
+        && /name="email" type="email" value="salone\.test@example\.test"[^>]*readonly/.test(quotePage.text),
+      `Richiesta prezzo precompilata con dati account non modificabili: ${JSON.stringify(accountInputs)}`);
+      const forgedContact = { ...VALID_FORM, first_name: 'Persona', last_name: 'Diversa', email: stranger.email, phone: '333 9998888' };
+      const invalidQuote = await client.post(`/corsi/${course.slug}/prezzo`, { ...forgedContact, privacy: '' });
+      check(invalidQuote.status === 422 && /name="first_name"[^>]*value="Test"[^>]*readonly/.test(invalidQuote.text)
+        && /name="email" type="email" value="salone\.test@example\.test"[^>]*readonly/.test(invalidQuote.text),
+      'Dopo un errore il modulo conserva l’identità dell’account');
+      const trustedQuote = await client.post(`/corsi/${course.slug}/prezzo`, forgedContact);
+      check(trustedQuote.status === 303, 'Richiesta prezzo inviata da allieva autenticata');
+      let studentContact = (await isolated.query('SELECT id, user_id, first_name, last_name, email FROM contacts WHERE user_id = $1 ORDER BY id LIMIT 1', [student.id])).rows[0];
+      check(studentContact && studentContact.first_name === 'Test' && studentContact.last_name === 'Allieva' && studentContact.email === student.email,
+        'CRM collega prezzo al profilo e ignora identità contraffatta');
+      const contactPage = await client.get('/contatti');
+      check(new RegExp(`name="email" type="email" value="${student.email}"[^>]*readonly`).test(contactPage.text), 'Modulo informazioni precompilato dal profilo');
+      const contactRequest = await client.post('/contatti', { ...forgedContact, email: stranger.email, message: 'Richiesta di prova' });
+      check(contactRequest.status === 303, 'Richiesta informazioni inviata');
+      const infoEvent = (await isolated.query(`SELECT e.message, c.user_id FROM contact_events e JOIN contacts c ON c.id=e.contact_id
+        WHERE e.kind='info_request' AND e.message='Richiesta di prova' ORDER BY e.id DESC LIMIT 1`)).rows[0];
+      check(infoEvent?.user_id === student.id, 'Richiesta informazioni collegata allo stesso account');
+      await isolated.query(`UPDATE settings SET value = value || '{"enabled":true,"min_notice_hours":1}'::jsonb WHERE key='booking'`);
+      for (let weekday = 0; weekday < 7; weekday++) {
+        await isolated.query("INSERT INTO availability_rules(weekday,start_time,end_time) VALUES ($1,'10:00','16:00')", [weekday]);
+      }
+      invalidateSettings();
+      const callLanding = await client.get('/call');
+      const slotLink = /<a class="time[^"]*" href="([^"]+ora=[^"]+)#dati">/.exec(callLanding.text)?.[1];
+      check(Boolean(slotLink), 'Calendario call disponibile per il test');
+      const slotUrl = new URL(slotLink.replaceAll('&amp;', '&'), base);
+      if (browser) {
+        const identityJar = { ...client.jar };
+        delete identityJar.mb_unlock;
+        await browser.studentContactForms(identityJar, course.slug);
+      }
+      const bookedCallPage = await client.get(slotUrl.pathname + slotUrl.search);
+      check(new RegExp(`name="email" type="email" value="${student.email}"[^>]*readonly`).test(bookedCallPage.text), 'Prenotazione call precompilata dal profilo');
+      const scheduledCall = await client.post('/call', { ...forgedContact, email: stranger.email, course_id: String(course.id),
+        slot: slotUrl.searchParams.get('ora'), day: slotUrl.searchParams.get('giorno'), mode: 'telefono' });
+      check(scheduledCall.status === 303, 'Prenotazione call accettata');
+      const bookingOwner = (await isolated.query(`SELECT c.user_id, c.first_name, c.email FROM bookings b JOIN contacts c ON c.id=b.contact_id
+        WHERE b.contact_id IN (SELECT id FROM contacts WHERE user_id=$1) ORDER BY b.id DESC LIMIT 1`, [student.id])).rows[0];
+      check(bookingOwner?.user_id === student.id && bookingOwner.first_name === 'Test' && bookingOwner.email === student.email,
+        'Prenotazione call associata all’allieva autenticata');
+      const callback = await client.post('/call/richiamami', { ...forgedContact, email: stranger.email, course_id: String(course.id), when: 'mattina' });
+      check(callback.status === 303, 'Richiesta di richiamata inviata');
+      studentContact = (await isolated.query('SELECT user_id, first_name, email FROM contacts WHERE user_id=$1', [student.id])).rows[0];
+      check(studentContact?.user_id === student.id && studentContact.first_name === 'Test' && studentContact.email === student.email,
+        'Richiamata registrata sulla scheda CRM dell’allieva');
+      invalidateSettings();
       await isolated.query(`UPDATE settings SET value = value || '{"withdrawal_button":false}'::jsonb WHERE key='legal'`);
       invalidateSettings();
       check(!(await client.get('/')).text.includes('class="f-withdraw"'), 'Pulsante di recesso nascosto nel footer');

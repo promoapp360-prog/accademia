@@ -5,13 +5,13 @@ import { availableProviders } from '../services/payments.js';
 
 const FIELD_LABELS = { city: 'Città', experience: 'Esperienza nel settore estetico', business: 'Attività o centro estetico (se presente)', message: 'La tua domanda' };
 
-function field(name, label, { type = 'text', value = '', error, required = false, autocomplete = '', textarea = false } = {}) {
+function field(name, label, { type = 'text', value = '', error, required = false, autocomplete = '', textarea = false, readonly = false } = {}) {
   const id = 'f-' + name;
   return html`<div class="field ${error ? 'has-error' : ''}">
     <label for="${id}">${label}${required ? html`<span class="req" aria-hidden="true"> *</span>` : ''}</label>
     ${textarea
     ? html`<textarea id="${id}" name="${name}" rows="4" ${required ? raw('required') : ''} ${error ? raw(`aria-invalid="true" aria-describedby="${id}-err"`) : ''}>${value}</textarea>`
-    : html`<input id="${id}" name="${name}" type="${type}" value="${value}" ${autocomplete ? raw(`autocomplete="${autocomplete}"`) : ''} ${required ? raw('required') : ''} ${error ? raw(`aria-invalid="true" aria-describedby="${id}-err"`) : ''}>`}
+    : html`<input id="${id}" name="${name}" type="${type}" value="${value}" ${autocomplete ? raw(`autocomplete="${autocomplete}"`) : ''} ${required ? raw('required') : ''} ${readonly ? raw('readonly aria-readonly="true"') : ''} ${error ? raw(`aria-invalid="true" aria-describedby="${id}-err"`) : ''}>`}
     ${error ? html`<p class="error" id="${id}-err">${error}</p>` : ''}
   </div>`;
 }
@@ -21,13 +21,15 @@ export { field };
 // compact: solo i dati essenziali (modulo del prezzo); i campi facoltativi si chiedono dopo lo sblocco
 export function contactFields(ctx, { values = {}, errors = {}, courses = null, includeMessage = true, compact = false }) {
   const fs = ctx.settings.price_form || {};
+  const user = ctx.user?.role === 'student' ? ctx.user : null;
   const opt = (k) => (fs[k] === 'off' || (k === 'message' && !includeMessage) || (compact && fs[k] !== 'required') ? '' : field(k, FIELD_LABELS[k], { value: values[k], error: errors[k], required: fs[k] === 'required', textarea: k === 'message' }));
   return html`
+    ${user ? html`<p class="small">La richiesta verrà associata al tuo account.</p>` : ''}
     <div class="grid2">
-      ${field('first_name', 'Nome', { value: values.first_name, error: errors.first_name, required: true, autocomplete: 'given-name' })}
-      ${field('last_name', 'Cognome', { value: values.last_name, error: errors.last_name, required: true, autocomplete: 'family-name' })}
-      ${field('email', 'Email', { type: 'email', value: values.email, error: errors.email, required: true, autocomplete: 'email' })}
-      ${field('phone', 'Cellulare', { type: 'tel', value: values.phone, error: errors.phone, required: true, autocomplete: 'tel' })}
+      ${field('first_name', 'Nome', { value: user?.first_name || values.first_name, error: errors.first_name, required: true, autocomplete: 'given-name', readonly: Boolean(user) })}
+      ${field('last_name', 'Cognome', { value: user?.last_name || values.last_name, error: errors.last_name, required: true, autocomplete: 'family-name', readonly: Boolean(user) })}
+      ${field('email', 'Email', { type: 'email', value: user?.email || values.email, error: errors.email, required: true, autocomplete: 'email', readonly: Boolean(user) })}
+      ${field('phone', 'Cellulare', { type: 'tel', value: values.phone || user?.phone, error: errors.phone, required: true, autocomplete: 'tel' })}
     </div>
     ${courses ? html`<div class="field ${errors.course_id ? 'has-error' : ''}"><label for="f-course">Corso di interesse</label>
       <select id="f-course" name="course_id"><option value="">— Seleziona —</option>
