@@ -6,11 +6,12 @@ import { requireStudent } from '../services/auth.js';
 import { accessibleCourses, hasCourseAccess, courseProgress, courseOutline, afterLessonCompleted } from '../services/access.js';
 import { buildCertificate } from '../services/certificates.js';
 import { sendTemplate, baseUrl } from '../services/email.js';
+import { renderCourseLessons } from '../views/course-lessons.js';
 
 const STATUS_LABEL = { pending: 'In attesa', partial: 'Parzialmente pagato', paid: 'Pagato', refunded: 'Rimborsato', cancelled: 'Annullato' };
 
 export function registerStudentRoutes(router, { db, config }) {
-  const page = (ctx, title, body) => ctx.html(layout(ctx, { title, noindex: true, body: html`<section class="wrap block">${body}</section>` }));
+  const page = (ctx, title, body, stylesheets = []) => ctx.html(layout(ctx, { title, noindex: true, stylesheets, body: html`<section class="wrap block">${body}</section>` }));
 
   router.get('/area', requireStudent, async (ctx) => {
     const courses = await accessibleCourses(db, ctx.user.id);
@@ -66,7 +67,7 @@ export function registerStudentRoutes(router, { db, config }) {
       ${c.video_url ? html`<section class="block"><h2>Video del corso</h2>${videoBlock(c.video_url, `Video del corso: ${c.title}`, { eager: true })}</section>` : ''}
       <div class="progress"><span style="width:${prog.percent}%"></span></div><p class="small">${prog.state} · ${prog.percent}%</p>
       ${resume ? html`<p><a class="btn" href="/area/lezioni/${resume}">${prog.lastLessonId ? 'Riprendi da dove eri rimasta' : 'Inizia il corso'}</a></p>` : html`<p class="empty">Non ci sono ancora lezioni disponibili per questo corso.</p>`}
-      ${outline.map((m) => html`<section class="module"><h2>${m.title}</h2><ol class="lessons">${m.lessons.map((l) => html`<li class="${l.completed_at ? 'done' : ''}">${locked.has(l.id) ? html`<span class="locked">${l.title}</span> <span class="badge">si sblocca completando le lezioni precedenti</span>` : html`<a href="/area/lezioni/${l.id}">${l.title}</a>`}${l.completed_at ? html` <span class="badge">completata</span>` : ''}</li>`)}</ol></section>`)}`);
+      ${renderCourseLessons(outline, { locked })}`, ['/static/css/course-lessons.css?v=1']);
   });
 
   async function lessonWithCourse(id) {
@@ -97,8 +98,9 @@ export function registerStudentRoutes(router, { db, config }) {
     const files = allFiles.filter((f) => !/^image\//.test(f.mime));
     const idx = flat.findIndex((x) => x.id === id);
     const done = flat[idx]?.completed_at;
-    page(ctx, l.title, html`<p><a href="/area/corsi/${l.course_id}">${uiIcon('arrow-left')} Indice del corso</a></p><h1>${l.title}</h1>
-      ${l.video_url ? videoBlock(l.video_url, l.title) : ''}
+    page(ctx, l.title, html`<p><a href="/area/corsi/${l.course_id}">${uiIcon('arrow-left')} Indice del corso</a></p>
+      <div class="lesson-heading"><p class="lesson-heading-label">Lezione ${idx + 1} di ${flat.length}</p><h1>${l.title}</h1></div>
+      ${l.video_url ? html`<div class="lesson-player">${videoBlock(l.video_url, l.title, { eager: true })}</div>` : ''}
       ${paragraphs(l.body)}
       ${images.length ? html`<div class="lesson-images">${images.map((f) => html`<figure><img src="/area/file/${f.file_id}" alt="${f.title || f.name}" loading="lazy">${f.title ? html`<figcaption>${f.title}</figcaption>` : ''}</figure>`)}</div>` : ''}
       ${files.length ? html`<h2>Materiali</h2><ul class="list plain">${files.map((f) => html`<li><a href="/area/file/${f.file_id}?lezione=${id}">${f.title || f.name}</a></li>`)}</ul>` : ''}
@@ -106,7 +108,7 @@ export function registerStudentRoutes(router, { db, config }) {
         ${done ? html`<span class="badge">Lezione completata</span>` : html`<form method="post" action="/area/lezioni/${id}/completa">${csrfField(ctx)}<button class="btn">Segna come completata</button></form>`}
         ${idx > 0 ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx - 1].id}">${uiIcon('arrow-left')} Lezione precedente</a>` : ''}
         ${idx >= 0 && idx < flat.length - 1 && !locked.has(flat[idx + 1].id) ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx + 1].id}">Lezione successiva ${uiIcon('arrow-right')}</a>` : ''}
-      </div>`);
+      </div>`, ['/static/css/course-lessons.css?v=1']);
   });
 
   router.post('/area/lezioni/:id/completa', requireStudent, async (ctx) => {

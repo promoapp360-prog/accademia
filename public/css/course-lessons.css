@@ -1,0 +1,38 @@
+.course-lessons { margin-block: 1.5rem 2rem; }
+.course-lessons-module + .course-lessons-module { margin-top: 2rem; }
+.course-lessons-module h2 { margin-bottom: .8rem; }
+.course-lessons-grid {
+  list-style: none; padding: 0; margin: 0; display: grid; gap: .85rem;
+}
+.course-lesson {
+  min-width: 0; background: var(--surface, #fff); border: 1px solid var(--line);
+  border-radius: var(--radius); overflow: hidden;
+}
+.course-lesson-link {
+  display: flex; align-items: center; gap: .85rem; min-height: 112px;
+  padding: 1rem; height: 100%; color: var(--ink); text-decoration: none;
+}
+a.course-lesson-link:hover { background: var(--bg); text-decoration: none; }
+a.course-lesson-link:focus-visible { outline: 3px solid var(--pink-dark); outline-offset: -4px; }
+.course-lesson-number {
+  display: grid; place-items: center; flex: 0 0 48px; height: 48px;
+  background: var(--pink); color: var(--ink);
+  border-radius: 50%; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.75rem; line-height: 1;
+}
+.course-lesson-copy { min-width: 0; flex: 1; display: grid; gap: .15rem; }
+.course-lesson-label { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.course-lesson-title {
+  font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.6rem; font-weight: 600; line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.course-lesson-action { font-size: .9rem; line-height: 1.5; color: var(--muted); }
+.course-lesson-link > .ui-icon { flex-shrink: 0; }
+.course-lesson.is-complete { border-color: var(--pink-dark); }
+.course-lesson.is-locked { background: var(--bg); }
+.lesson-heading { margin-block: 1.25rem 1rem; }
+.lesson-heading h1 { margin: .25rem 0 0; }
+.lesson-heading-label { margin: 0; color: var(--muted); font-size: .9rem; letter-spacing: .04em; }
+.lesson-player { max-width: 960px; margin-bottom: 1.5rem; }
+@media (min-width: 900px) {
+  .course-lessons-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
