@@ -56,13 +56,14 @@ export function registerStudentRoutes(router, { db, config }) {
   router.get('/area/corsi/:id', requireStudent, async (ctx) => {
     const id = Number(ctx.params.id); if (!Number.isInteger(id)) throw new HttpError(404, 'Corso non trovato.');
     await requireAccess(ctx, id);
-    const c = (await db.query('SELECT id, title, subtitle FROM courses WHERE id = $1', [id])).rows[0];
+    const c = (await db.query('SELECT id, title, subtitle, video_url FROM courses WHERE id = $1', [id])).rows[0];
     const outline = await courseOutline(db, id, ctx.user.id);
     const { locked } = await lockState(id, ctx.user.id);
     const prog = await courseProgress(db, ctx.user.id, id);
     const first = outline.flatMap((m) => m.lessons)[0];
     const resume = prog.lastLessonId || first?.id;
     page(ctx, c.title, html`<p><a href="/area">${uiIcon('arrow-left')} I miei corsi</a></p><h1>${c.title}</h1>
+      ${c.video_url ? html`<section class="block"><h2>Video del corso</h2>${videoBlock(c.video_url, `Video del corso: ${c.title}`, { eager: true })}</section>` : ''}
       <div class="progress"><span style="width:${prog.percent}%"></span></div><p class="small">${prog.state} · ${prog.percent}%</p>
       ${resume ? html`<p><a class="btn" href="/area/lezioni/${resume}">${prog.lastLessonId ? 'Riprendi da dove eri rimasta' : 'Inizia il corso'}</a></p>` : html`<p class="empty">Non ci sono ancora lezioni disponibili per questo corso.</p>`}
       ${outline.map((m) => html`<section class="module"><h2>${m.title}</h2><ol class="lessons">${m.lessons.map((l) => html`<li class="${l.completed_at ? 'done' : ''}">${locked.has(l.id) ? html`<span class="locked">${l.title}</span> <span class="badge">si sblocca completando le lezioni precedenti</span>` : html`<a href="/area/lezioni/${l.id}">${l.title}</a>`}${l.completed_at ? html` <span class="badge">completata</span>` : ''}</li>`)}</ol></section>`)}`);

@@ -1,17 +1,14 @@
-import { html, raw, videoEmbed, videoBlock } from './html.js';
+import { html, raw } from './html.js';
 
 export function renderCourseHero(c, { cover, coverDimensions, callOnly = false, giftable = false } = {}) {
   const title = String(c?.title || '').trim();
   const subtitle = String(c?.subtitle || '').trim();
   const courseId = c?.id;
-  const hasVideo = Boolean(videoEmbed(c?.video_url));
-  const media = hasVideo
-    ? html`<div class="course-presentation-media course-presentation-video">${videoBlock(c.video_url, `Presentazione: ${title}`, { eager: true })}</div>`
-    : cover
-      ? html`<figure class="course-presentation-media course-presentation-cover">
-          <img src="${cover}" alt="${title}" ${coverDimensions || raw('')} fetchpriority="high">
-        </figure>`
-      : '';
+  const media = cover
+    ? html`<figure class="course-presentation-media course-presentation-cover">
+        <img src="${cover}" alt="${title}" ${coverDimensions || raw('')} fetchpriority="high">
+      </figure>`
+    : '';
 
   return html`<section class="course-presentation course-hero" aria-labelledby="course-presentation-title">
     <div class="course-presentation-inner">

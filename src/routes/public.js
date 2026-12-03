@@ -14,7 +14,7 @@ import { giftableCourses } from '../services/gifts.js';
 import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
-export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, video_url, description,
+export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, description,
   program, duration, objectives, audience, requirements, materials, certificate_info, faq, gallery, before_after, sale_mode, badge`;
 
 async function publishedCourses(db) {

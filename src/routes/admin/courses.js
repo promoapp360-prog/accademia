@@ -99,9 +99,6 @@ export function registerCourseRoutes(router, { db, config }) {
         ${input('subtitle', 'Sottotitolo', c.subtitle)}
         ${input('badge', 'Etichetta sulla card (facoltativa, es. “Più completo”, “Novità”)', c.badge)}
         <div class="field"><label for="a-cover">Copertina</label>${c.cover_file_id ? html`<img class="thumb" src="/file/${c.cover_file_id}" alt="Copertina attuale"> ${checkbox('remove_cover', 'Rimuovi copertina', false)}` : ''}<input id="a-cover" type="file" name="cover" accept="image/*"></div>
-        <h3>Video di presentazione nella pagina del corso</h3>
-        ${input('video_url', 'Link YouTube o Vimeo', c.video_url, { type: 'url', help: 'Incolla il link del video (anche YouTube Shorts o un video non in elenco) e premi Salva corso. Comparirà subito in apertura della pagina pubblica, al posto della foto. Puoi cambiarlo quando vuoi; svuota il campo e salva per tornare alla foto. Il video deve consentire l’incorporamento.' })}
-        ${c.video_url && videoEmbed(c.video_url) ? html`<details><summary>Anteprima del video salvato</summary>${videoBlock(c.video_url, `Anteprima: ${c.title}`)}</details>` : ''}
         ${textarea('description', 'Descrizione', c.description, { rows: 6 })}
         ${textarea('program', 'Programma (una voce per riga)', c.program, { rows: 6 })}
         ${textarea('duration', 'Durata', c.duration, { rows: 2 })}${textarea('objectives', 'Obiettivi (una voce per riga)', c.objectives)}
@@ -114,6 +111,10 @@ export function registerCourseRoutes(router, { db, config }) {
         ${input('ba_caption', 'Didascalia prima/dopo', '')}
         <h3>FAQ</h3>${faq.map((f, i) => html`<div class="grid2">${input(`faq_q_${i}`, `Domanda ${i + 1}`, f.q || '')}${input(`faq_a_${i}`, 'Risposta', f.a || '')}</div>`)}
         <input type="hidden" name="faq_count" value="${faq.length}">
+      </fieldset>
+      <fieldset><legend>Video riservato alle allieve</legend>
+        ${input('video_url', 'Link YouTube o Vimeo', c.video_url, { type: 'url', help: 'Il video appare nell’area protetta del corso, dopo l’accesso dell’allieva. Incolla qui il link, anche YouTube Shorts o non in elenco, e salva. Per tornare senza video, svuota il campo. Nota: chi possiede il link di un video YouTube non in elenco può comunque condividerlo.' })}
+        ${c.video_url && videoEmbed(c.video_url) ? html`<details><summary>Anteprima del video salvato</summary>${videoBlock(c.video_url, `Anteprima: ${c.title}`)}</details>` : ''}
       </fieldset>
       ${c.is_bundle ? html`<fieldset><legend>Corsi inclusi nel pacchetto</legend>${others.map((o) => checkbox(`inc_${o.id}`, o.title, included.has(o.id)))}<p class="help">L'accesso al pacchetto abilita tutti i corsi inclusi.</p></fieldset>` : ''}
       <fieldset><legend>Prezzi riservati e vendita</legend>

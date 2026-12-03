@@ -4,6 +4,8 @@ import { videoEmbed, videoBlock, raw } from '../src/views/html.js';
 import { renderCourseHero } from '../src/views/course-hero.js';
 import { renderLamiAdvance } from '../src/views/lami-advance.js';
 import { registerCourseRoutes } from '../src/routes/admin/courses.js';
+import { PUBLIC_COURSE_COLS } from '../src/routes/public.js';
+import { registerStudentRoutes } from '../src/routes/student.js';
 
 const id = 'AbcD_1234-x';
 const course = { id: 7, slug: 'corso-prova', title: 'Corso di prova', subtitle: 'Teoria e pratica.', video_url: `https://youtu.be/${id}` };
@@ -25,16 +27,49 @@ test('YouTube normale, condiviso, Shorts, live e incorporamento usano solo il do
   assert.match(String(videoBlock(course.video_url)), /loading="lazy"/);
 });
 
-test('Il video compare una sola volta nel primo blocco, senza foto duplicata o autoplay', () => {
+test('Il video del corso non compare nelle presentazioni pubbliche', () => {
   const hero = String(renderCourseHero(course, options));
-  assert.match(hero, /loading="eager"/);
-  assert.match(hero, /title="Presentazione: Corso di prova"/);
-  assert.doesNotMatch(hero, /<img|autoplay/);
+  assert.doesNotMatch(PUBLIC_COURSE_COLS, /\bvideo_url\b/);
+  assert.doesNotMatch(hero, /<iframe|autoplay/);
+  assert.match(hero, /<img/);
   const lami = String(renderLamiAdvance(course, { ...options, settings: {}, reviews: [] }));
-  assert.equal((lami.match(/<iframe/g) || []).length, 1);
-  assert.ok(lami.indexOf('<iframe') < lami.indexOf('class="lami-content"'));
+  assert.doesNotMatch(lami, /<iframe|autoplay/);
+  assert.match(lami, /<img/);
   assert.doesNotMatch(lami, /href="\/corsi\/corso-prova\/prezzo"/);
   assert.match(lami, /Prenota una consulenza/);
+});
+
+function studentCourseHarness(hasAccess) {
+  let page = '';
+  const db = { async query(sql) {
+    if (sql.startsWith('SELECT 1 FROM enrollments e')) return { rows: hasAccess ? [{}] : [] };
+    if (sql.startsWith('SELECT id, title, subtitle, video_url FROM courses')) return { rows: [{ id: 7, title: course.title, subtitle: '', video_url: course.video_url }] };
+    if (sql.startsWith('SELECT id, title FROM modules')) return { rows: [{ id: 11, title: 'Modulo 1' }] };
+    if (sql.startsWith('SELECT l.id, l.module_id, l.title, p.completed_at')) return { rows: [{ id: 21, module_id: 11, title: 'Lezione 1', completed_at: null }] };
+    if (sql.startsWith('SELECT sequential FROM courses')) return { rows: [{ sequential: false }] };
+    if (sql.startsWith('SELECT count(l.id)::int AS total')) return { rows: [{ total: 1, done: 0, last_lesson_id: null }] };
+    throw new Error(`Query non prevista nel test: ${sql}`);
+  } };
+  const routes = new Map();
+  registerStudentRoutes({ get(path, ...handlers) { routes.set(path, handlers); }, post() {} }, { db, config: {} });
+  const ctx = {
+    params: { id: String(course.id) }, user: { id: 42, first_name: 'Allieva', role: 'student' },
+    settings: { academy: { name: 'Academy di test' }, tracking: {}, accounts: { registration_open: true }, gifts: { enabled: false } },
+    url: new URL('https://academy.example.test/area/corsi/7'), cookies: {}, csrf: 'csrf-test',
+    html(value) { page = String(value); },
+  };
+  return { async get() { await routes.get('/area/corsi/:id').at(-1)(ctx); return page; } };
+}
+
+test('Il video è visibile nell’area protetta solo a chi ha accesso al corso, senza autoplay', async () => {
+  const lockedStudent = studentCourseHarness(false);
+  await assert.rejects(() => lockedStudent.get(), (error) => error.status === 403);
+
+  const enrolledStudent = studentCourseHarness(true);
+  const page = await enrolledStudent.get();
+  assert.match(page, /youtube-nocookie\.com\/embed\/AbcD_1234-x/);
+  assert.match(page, /Video del corso/);
+  assert.doesNotMatch(page, /autoplay/i);
 });
 
 test('Senza video la foto conserva le dimensioni originali; titoli e URL sono sicuri', () => {
