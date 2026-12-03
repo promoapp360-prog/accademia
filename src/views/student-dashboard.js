@@ -1,0 +1,234 @@
+import { html, euro, dateIt } from './html.js';
+import { uiIcon } from './icons.js';
+import { courseCover } from './course-cover.js';
+
+const icon = (name, size = 20) => uiIcon(name, { size });
+const list = (value) => Array.isArray(value) ? value : [];
+const segment = (value) => encodeURIComponent(String(value ?? ''));
+const courseHref = (course) => `/area/corsi/${segment(course.id)}`;
+const catalogHref = (course) => `/corsi/${segment(course.slug)}`;
+
+function courseArt(course) {
+  const src = courseCover(course);
+  return src
+    ? html`<div class="sa-course-photo"><img src="${src}" alt="" loading="lazy" width="640" height="400"></div>`
+    : html`<div class="sa-course-art" aria-hidden="true"><span>${course.is_bundle ? 'Percorso completo' : 'Il tuo percorso'}</span></div>`;
+}
+
+function courseState(course) {
+  const progress = course.progress || {};
+  const state = progress.state;
+  if (state === 'completato') return ['Completato', true];
+  if (state === 'in corso') return ['In corso', false];
+  if (state === 'da iniziare') return ['Da iniziare', false];
+  return ['Il tuo corso', false];
+}
+
+function courseCard(course) {
+  const progress = course.progress || {};
+  const hasPercent = progress.percent !== null && progress.percent !== undefined && Number.isFinite(Number(progress.percent));
+  const percent = hasPercent
+    ? Math.max(0, Math.min(100, Number(progress.percent)))
+    : null;
+  const hasLessonCounts = progress.done !== null && progress.done !== undefined
+    && progress.total !== null && progress.total !== undefined
+    && Number.isFinite(Number(progress.done)) && Number.isFinite(Number(progress.total));
+  const [stateLabel, completed] = courseState(course);
+  return html`<article class="sa-course-card">
+    ${courseArt(course)}
+    <div class="sa-course-body">
+      <span class="sa-status ${completed ? 'sa-status--done' : ''}">${stateLabel}</span>
+      <h3>${course.title}</h3>
+      ${course.subtitle ? html`<p>${course.subtitle}</p>` : ''}
+      <div class="sa-course-meta">
+        ${course.via ? html`<span>${course.via}</span>` : ''}
+        ${course.expires_at ? html`<span>Accesso fino al ${dateIt(course.expires_at)}</span>` : ''}
+      </div>
+      ${percent !== null ? html`<div class="sa-progress-line" role="progressbar" aria-label="Avanzamento: ${percent}%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width:${percent}%"></span></div>
+        <p class="sa-progress-copy">${hasLessonCounts ? html`<span>${progress.done} di ${progress.total} lezioni</span>` : html`<span>Avanzamento</span>`}<span>${percent}%</span></p>` : ''}
+      <div class="sa-card-actions"><a class="sa-btn sa-btn--quiet" href="${courseHref(course)}">${completed ? 'Rivedi il corso' : progress.state === 'in corso' ? 'Riprendi il corso' : 'Inizia il corso'}${icon('arrow-right', 18)}</a></div>
+    </div>
+  </article>`;
+}
+
+function emptyState({ iconName = 'book-open', title, text, href, label }) {
+  return html`<section class="sa-empty">
+    <span class="sa-empty-mark">${icon(iconName, 20)}</span>
+    <h3>${title}</h3><p>${text}</p>
+    ${href && label ? html`<a class="sa-btn sa-btn--quiet" href="${href}">${label}${icon('arrow-right', 18)}</a>` : ''}
+  </section>`;
+}
+
+function pageHeading(eyebrow, title, text) {
+  return html`<header class="sa-page-heading"><p class="sa-eyebrow">${eyebrow}</p><h1>${title}</h1><p class="sa-intro">${text}</p></header>`;
+}
+
+export function renderDashboard({ user, courses, certificates, orders, catalog, resume } = {}) {
+  const owned = list(courses);
+  const available = list(catalog);
+  const name = String(user?.first_name || '').trim();
+  const greeting = name ? `Ciao, ${name}.` : 'Il tuo percorso comincia qui.';
+  const resumable = resume && resume.courseId && resume.lessonId;
+  const discovery = available.filter((course) => !course.has_access);
+  return html`<div class="sa-dashboard">
+    <section class="sa-hero">
+      <p class="sa-eyebrow">Area personale</p>
+      <h1>${greeting}</h1>
+      <p>Questo è il tuo spazio per imparare, fare pratica e ritrovare i tuoi corsi quando vuoi.</p>
+      <a class="sa-btn" href="/area/esplora">Esplora i corsi ${icon('arrow-right', 18)}</a>
+    </section>
+
+    <section class="sa-summary" aria-label="Il tuo riepilogo">
+      <a href="/area/corsi"><strong>${owned.length}</strong><span>I miei corsi</span></a>
+      <a href="/area/corsi"><strong>${owned.reduce((total, course) => total + Number(course.progress?.done || 0), 0)}</strong><span>Lezioni completate</span></a>
+      <a href="/area/attestati"><strong>${list(certificates).filter((certificate) => certificate.status === 'issued').length}</strong><span>Attestati disponibili</span></a>
+      <a href="/area/acquisti"><strong>${list(orders).filter((order) => ['pending', 'partial'].includes(order.status)).length}</strong><span>Ordini da completare</span></a>
+    </section>
+
+    ${resumable ? html`<section class="sa-resume" aria-label="Riprendi la lezione">
+      <div class="sa-resume-copy"><p>Riprendi da dove eri rimasta</p><strong>${resume.courseTitle}</strong><span>${resume.lessonTitle}</span></div>
+      <a class="sa-btn sa-btn--dark" href="/area/lezioni/${segment(resume.lessonId)}">Continua ${icon('arrow-right', 18)}</a>
+    </section>` : ''}
+
+    <section class="sa-section">
+      <div class="sa-section-head"><div><p class="sa-eyebrow">La tua formazione</p><h2>I miei corsi</h2></div><a href="/area/corsi">Vedi tutti</a></div>
+      ${owned.length ? html`<div class="sa-course-list">${owned.map(courseCard)}</div>` : emptyState({
+        title: 'Qui troverai le tue lezioni',
+        text: 'Non serve aver già acquistato un corso per usare la tua area. Quando avrai accesso a un percorso, lo troverai qui con il suo avanzamento.',
+        href: '/area/esplora',
+        label: 'Scopri i corsi disponibili',
+      })}
+    </section>
+
+    <section class="sa-section sa-discovery">
+      <div><p class="sa-eyebrow">Un passo alla volta</p><h2>Trova il percorso giusto per te</h2>
+        <p>${discovery.length ? 'Esplora i percorsi formativi e consulta le informazioni di ciascun corso.' : 'Consulta il catalogo per conoscere i percorsi formativi dell’Academy.'}</p>
+      </div>
+      <a class="sa-btn" href="/area/esplora">Vai al catalogo ${icon('arrow-right', 18)}</a>
+    </section>
+
+    <section class="sa-section sa-support-grid">
+      <article class="sa-support-card"><span class="sa-empty-mark">${icon('credit-card', 20)}</span><h2>Acquisti</h2><p>Ritrova i dettagli degli ordini associati al tuo account.</p><a class="sa-btn sa-btn--quiet" href="/area/acquisti">I miei acquisti ${icon('arrow-right', 18)}</a></article>
+      <article class="sa-support-card"><span class="sa-empty-mark">${icon('award', 20)}</span><h2>Attestati</h2><p>Consulta gli attestati disponibili nel tuo spazio personale.</p><a class="sa-btn sa-btn--quiet" href="/area/attestati">I miei attestati ${icon('arrow-right', 18)}</a></article>
+      <article class="sa-support-card"><span class="sa-empty-mark">${icon('mail', 20)}</span><h2>Hai una domanda?</h2><p>Trova i riferimenti per chiedere supporto all’Academy.</p><a class="sa-btn sa-btn--quiet" href="/area/assistenza">Vai all’assistenza ${icon('arrow-right', 18)}</a></article>
+    </section>
+  </div>`;
+}
+
+export function renderStudentCourses({ courses } = {}) {
+  const owned = list(courses);
+  return html`<div class="sa-page">
+    ${pageHeading('Il tuo spazio studio', 'I miei corsi', 'I percorsi a cui hai accesso, con il punto da cui riprendere e il tuo avanzamento.')}
+    ${owned.length ? html`<div class="sa-course-list">${owned.map(courseCard)}</div>` : emptyState({
+      title: 'Il tuo primo corso ti aspetta',
+      text: 'Questa sezione raccoglie le lezioni che puoi seguire. Puoi esplorare il catalogo anche se non hai ancora acquistato un corso.',
+      href: '/area/esplora',
+      label: 'Esplora i corsi',
+    })}
+  </div>`;
+}
+
+export function renderStudentCatalog({ courses } = {}) {
+  const items = list(courses);
+  return html`<div class="sa-page">
+    ${pageHeading('Formazione Mary Beauty', 'Esplora i corsi', 'Scopri i percorsi dell’Academy e scegli quello più vicino ai tuoi obiettivi professionali.')}
+    ${items.length ? html`<div class="sa-catalog-list">${items.map((course) => {
+      const owns = Boolean(course.has_access);
+      const buyable = Boolean(course.can_buy);
+      const href = owns
+        ? (course.is_bundle ? '/area/corsi' : `/area/corsi/${segment(course.id)}`)
+        : buyable ? `/acquista/${segment(course.slug)}` : catalogHref(course);
+      const label = owns ? 'Vai ai miei corsi' : buyable ? 'Scopri come acquistare' : 'Scopri il corso';
+      return html`<article class="sa-catalog-card">
+        ${courseArt(course)}
+        <div class="sa-course-body">
+          ${owns ? html`<span class="sa-status">Già nel tuo spazio</span>` : ''}
+          <h3>${course.title}</h3>
+          ${course.subtitle ? html`<p>${course.subtitle}</p>` : ''}
+          <div class="sa-catalog-meta">
+            ${course.duration ? html`<span class="sa-status">${course.duration}</span>` : ''}
+            ${course.is_bundle ? html`<span class="sa-status">Percorso completo</span>` : ''}
+          </div>
+          <div class="sa-card-actions">
+            <a class="sa-btn ${owns ? 'sa-btn--quiet' : ''}" href="${href}">${label}${icon('arrow-right', 18)}</a>
+            ${!owns && !buyable ? html`<a class="sa-btn sa-btn--quiet" href="/call">Parlane con noi</a>` : ''}
+          </div>
+        </div>
+      </article>`;
+    })}</div>` : emptyState({
+      title: 'Il catalogo si sta preparando',
+      text: 'Al momento non ci sono corsi da mostrare qui. Puoi comunque chiedere informazioni sui percorsi formativi.',
+      href: '/call',
+      label: 'Parla con l’Academy',
+    })}
+  </div>`;
+}
+
+const orderStatus = {
+  pending: ['In attesa di pagamento', 'warn'],
+  partial: ['Pagamento parziale', 'warn'],
+  paid: ['Pagamento ricevuto', ''],
+  refunded: ['Rimborsato', ''],
+  cancelled: ['Annullato', ''],
+};
+
+export function renderStudentOrders({ orders } = {}) {
+  const items = list(orders);
+  return html`<div class="sa-page">
+    ${pageHeading('Riepilogo personale', 'I miei acquisti', 'Consulta i dettagli e lo stato degli ordini collegati al tuo account. L’accesso ai corsi è indicato nella sezione I miei corsi.')}
+    ${items.length ? html`<div class="sa-order-list">${items.map((order) => {
+      const [label, tone] = orderStatus[order.status] || [String(order.status || 'Ordine'), ''];
+      const canPay = ['pending', 'partial'].includes(order.status) && order.payment_token;
+      return html`<article class="sa-order">
+        <div class="sa-order-top"><div><p class="sa-eyebrow">Ordine #${order.id}</p><h2>${order.title}</h2></div><span class="sa-status ${tone === 'warn' ? 'sa-status--warn' : ''}">${label}</span></div>
+        <p class="sa-order-total">${euro(order.agreed_price_cents)}</p>
+        ${order.created_at ? html`<p>Data ordine: ${dateIt(order.created_at)}</p>` : ''}
+        ${canPay ? html`<div class="sa-card-actions"><a class="sa-btn" href="/paga/${segment(order.payment_token)}">Completa il pagamento ${icon('arrow-right', 18)}</a></div>` : ''}
+      </article>`;
+    })}</div>` : emptyState({
+      iconName: 'credit-card',
+      title: 'Nessun acquisto da mostrare',
+      text: 'Quando effettuerai un ordine con questo account, troverai qui il relativo riepilogo. Intanto puoi esplorare i corsi.',
+      href: '/area/esplora',
+      label: 'Esplora il catalogo',
+    })}
+  </div>`;
+}
+
+const certificateStatus = {
+  issued: 'Rilasciato',
+  pending: 'In preparazione',
+  revoked: 'Non più valido',
+};
+
+export function renderStudentCertificates({ certificates } = {}) {
+  const items = list(certificates);
+  return html`<div class="sa-page">
+    ${pageHeading('I tuoi traguardi', 'Attestati', 'Gli attestati associati ai tuoi percorsi formativi sono raccolti qui.')}
+    ${items.length ? html`<div class="sa-certificate-list">${items.map((certificate) => {
+      const issued = certificate.status === 'issued';
+      return html`<article class="sa-certificate">
+        <div class="sa-order-top"><div><p class="sa-eyebrow">Attestato</p><h2>${certificate.title}</h2></div><span class="sa-status ${issued ? 'sa-status--done' : ''}">${certificateStatus[certificate.status] || certificate.status}</span></div>
+        ${certificate.issued_at ? html`<p>Rilasciato il ${dateIt(certificate.issued_at)}</p>` : ''}
+        ${issued ? html`<div class="sa-card-actions"><a class="sa-btn sa-btn--quiet" href="/area/attestati/${segment(certificate.id)}">Apri attestato ${icon('arrow-right', 18)}</a></div>` : ''}
+      </article>`;
+    })}</div>` : emptyState({
+      iconName: 'award',
+      title: 'I tuoi attestati appariranno qui',
+      text: 'Quando un attestato sarà disponibile per il tuo account, potrai consultarlo da questa sezione.',
+      href: '/area/corsi',
+      label: 'Vai ai miei corsi',
+    })}
+  </div>`;
+}
+
+export function renderStudentSupport() {
+  return html`<div class="sa-page">
+    ${pageHeading('Siamo qui per aiutarti', 'Assistenza', 'Per dubbi sul tuo percorso o per orientarti tra i corsi, scegli il canale più adatto.')}
+    <div class="sa-support-grid">
+      <article class="sa-support-card"><span class="sa-empty-mark">${icon('mail', 20)}</span><h2>Scrivi all’Academy</h2><p>Per informazioni e richieste puoi raggiungere l’Academy dalla pagina contatti.</p><a class="sa-btn sa-btn--quiet" href="/contatti">Vai ai contatti ${icon('arrow-right', 18)}</a></article>
+      <article class="sa-support-card"><span class="sa-empty-mark">${icon('calendar-days', 20)}</span><h2>Parliamone</h2><p>Se vuoi capire quale formazione è adatta a te, puoi richiedere una consulenza.</p><a class="sa-btn" href="/call">Consulenza gratuita ${icon('arrow-right', 18)}</a></article>
+      <article class="sa-support-card"><span class="sa-empty-mark">${icon('book-open', 20)}</span><h2>Ritrova le tue lezioni</h2><p>I corsi a cui hai accesso restano raccolti nella tua area personale.</p><a class="sa-btn sa-btn--quiet" href="/area/corsi">Vai ai miei corsi ${icon('arrow-right', 18)}</a></article>
+    </div>
+  </div>`;
+}

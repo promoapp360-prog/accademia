@@ -1,9 +1,10 @@
 import { uiIcon } from '../views/icons.js';
 import { HttpError, randomToken, sha256 } from '../http/core.js';
 import { html } from '../views/html.js';
-import { layout, csrfField } from '../views/layout.js';
+import { layout, adminLayout, csrfField } from '../views/layout.js';
+import { studentLayout } from '../views/student-layout.js';
 import { field, errorSummary } from '../views/components.js';
-import { hashPassword, verifyPassword, validatePassword, normalizeEmail, isEmail, createSession, destroySession } from '../services/auth.js';
+import { hashPassword, verifyPassword, validatePassword, normalizeEmail, isEmail, createSession, destroySession, requireStudent, requireAdmin } from '../services/auth.js';
 import { normalizePhone } from '../services/contacts.js';
 import { emailEnabled, sendTemplate, baseUrl } from '../services/email.js';
 
@@ -182,16 +183,16 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
     ctx.redirect('/accedi');
   });
 
-  // Profilo allieva: modifica recapiti e password
-  router.get('/area/profilo', (ctx) => {
-    if (!ctx.user) return ctx.redirect('/accedi?next=/area/profilo');
-    profilePage(ctx);
-  });
+  // Profili distinti per ruolo; validazione e aggiornamento restano condivisi.
+  router.get('/area/profilo', requireStudent, (ctx) => profilePage(ctx));
+  router.get('/admin/profilo', requireAdmin, (ctx) => profilePage(ctx));
   function profilePage(ctx, errors = {}) {
     const u = ctx.user;
-    ctx.html(layout(ctx, { title: 'Il mio profilo', noindex: true, body: html`<section class="wrap narrow block"><p><a href="${u.role === 'admin' ? '/admin' : '/area'}">${uiIcon('arrow-left')} Torna indietro</a></p><h1>Il mio profilo</h1>
+    const isAdmin = u.role === 'admin';
+    const render = isAdmin ? adminLayout : studentLayout;
+    ctx.html(render(ctx, { title: 'Il mio profilo', body: html`<section class="sa-profile"><p><a href="${isAdmin ? '/admin' : '/area'}">${uiIcon('arrow-left')} Torna indietro</a></p>${isAdmin ? '' : html`<h1>Il mio profilo</h1>`}
       ${errorSummary(errors)}
-      <form method="post" action="/area/profilo" class="form">
+      <form method="post" action="${isAdmin ? '/admin/profilo' : '/area/profilo'}" class="form">
         <div class="grid2">${field('first_name', 'Nome', { value: u.first_name, error: errors.first_name, required: true })}
         ${field('last_name', 'Cognome', { value: u.last_name, error: errors.last_name, required: true })}
         ${field('email', 'Email', { type: 'email', value: u.email, error: errors.email, required: true })}
@@ -201,8 +202,7 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
         ${field('new_password', 'Nuova password', { type: 'password', error: errors.new_password, autocomplete: 'new-password' })}
         ${csrfField(ctx)}<button class="btn">Salva le modifiche</button></form></section>` }), Object.keys(errors).length ? 422 : 200);
   }
-  router.post('/area/profilo', async (ctx) => {
-    if (!ctx.user) return ctx.redirect('/accedi');
+  async function saveProfile(ctx) {
     const b = ctx.body; const errors = {};
     const email = normalizeEmail(b.email);
     const first = String(b.first_name || '').trim().slice(0, 80); const last = String(b.last_name || '').trim().slice(0, 80);
@@ -225,9 +225,11 @@ export function registerAccountRoutes(router, { db, config, rateLimit }) {
       await createSession(ctx, db, ctx.user.id);
     }
     ctx.flashNext('Profilo aggiornato.');
-    ctx.redirect('/area/profilo');
+    ctx.redirect(ctx.user.role === 'admin' ? '/admin/profilo' : '/area/profilo');
     void normalizePhone;
-  });
+  }
+  router.post('/area/profilo', requireStudent, saveProfile);
+  router.post('/admin/profilo', requireAdmin, saveProfile);
 }
 
 // Genera un link di reimpostazione (usato dall'admin). Restituisce il token in chiaro una sola volta.

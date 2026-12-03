@@ -1,38 +1,47 @@
 import { uiIcon } from '../views/icons.js';
 import { HttpError } from '../http/core.js';
-import { html, raw, paragraphs, videoBlock, dateIt, euro } from '../views/html.js';
-import { layout, csrfField } from '../views/layout.js';
+import { html, raw, paragraphs, videoBlock } from '../views/html.js';
+import { csrfField } from '../views/layout.js';
+import { studentLayout } from '../views/student-layout.js';
+import { renderDashboard, renderStudentCourses, renderStudentCatalog, renderStudentOrders, renderStudentCertificates, renderStudentSupport } from '../views/student-dashboard.js';
+import { studentCourses, studentCatalog, studentOrders, studentCertificates, studentResume } from '../services/student-area.js';
 import { requireStudent } from '../services/auth.js';
 import { accessibleCourses, hasCourseAccess, courseProgress, courseOutline, afterLessonCompleted } from '../services/access.js';
 import { buildCertificate } from '../services/certificates.js';
 import { sendTemplate, baseUrl } from '../services/email.js';
 import { renderCourseLessons } from '../views/course-lessons.js';
 
-const STATUS_LABEL = { pending: 'In attesa', partial: 'Parzialmente pagato', paid: 'Pagato', refunded: 'Rimborsato', cancelled: 'Annullato' };
-
 export function registerStudentRoutes(router, { db, config }) {
-  const page = (ctx, title, body, stylesheets = []) => ctx.html(layout(ctx, { title, noindex: true, stylesheets, body: html`<section class="wrap block">${body}</section>` }));
+  const page = (ctx, title, body, stylesheets = []) => ctx.html(studentLayout(ctx, { title, stylesheets, body }));
 
   router.get('/area', requireStudent, async (ctx) => {
-    const courses = await accessibleCourses(db, ctx.user.id);
-    for (const c of courses) c.progress = await courseProgress(db, ctx.user.id, c.id);
-    const certs = (await db.query(`SELECT ce.id, ce.status, ce.issued_at, c.title FROM certificates ce JOIN courses c ON c.id = ce.course_id WHERE ce.user_id = $1 ORDER BY ce.created_at DESC`, [ctx.user.id])).rows;
-    const orders = (await db.query(`SELECT o.created_at, o.agreed_price_cents, o.status, c.title FROM orders o JOIN courses c ON c.id = o.course_id WHERE o.user_id = $1 ORDER BY o.created_at DESC`, [ctx.user.id])).rows;
-    const groups = { 'in corso': [], 'da iniziare': [], completato: [] };
-    for (const c of courses) groups[c.progress.state].push(c);
-    const card = (c) => html`<article class="card course-progress">
-      <div class="card-body"><h3>${c.title}</h3>${c.via ? html`<p class="small">Incluso in: ${c.via}</p>` : ''}
-      <div class="progress" role="progressbar" aria-valuenow="${c.progress.percent}" aria-valuemin="0" aria-valuemax="100"><span style="width:${c.progress.percent}%"></span></div>
-      <p class="small">${c.progress.done}/${c.progress.total} lezioni · ${c.progress.percent}%${c.expires_at ? html` · accesso fino al ${dateIt(c.expires_at)}` : ''}</p>
-      <a class="btn btn-small" href="/area/corsi/${c.id}">${c.progress.state === 'da iniziare' ? 'Inizia il corso' : c.progress.state === 'completato' ? 'Rivedi le lezioni' : 'Riprendi il corso'}</a></div></article>`;
-    page(ctx, 'Area allieve', html`<div class="row-between"><h1>Ciao ${ctx.user.first_name}</h1><div class="btn-row"><a class="btn btn-small btn-outline" href="/area/materiali">Materiali</a><a class="btn btn-small btn-outline" href="/area/profilo">Profilo</a>
-      <form method="post" action="/esci">${csrfField(ctx)}<button class="btn btn-small btn-outline">Esci</button></form></div></div>
-      ${courses.length ? '' : html`<p class="empty">Non hai ancora corsi attivi. I corsi compaiono qui dopo l'acquisto confermato o l'assegnazione da parte dell'Academy. <a href="/corsi">Scopri i corsi</a></p>`}
-      ${Object.entries({ 'In corso': groups['in corso'], 'Da iniziare': groups['da iniziare'], Completati: groups.completato })
-    .map(([t, list]) => (list.length ? html`<h2>${t}</h2><div class="cards">${list.map(card)}</div>` : ''))}
-      ${certs.length ? html`<h2>Attestati</h2><ul class="list plain">${certs.map((c) => html`<li>${c.title} – ${c.status === 'issued' ? html`<a href="/area/attestati/${c.id}">Scarica PDF</a> (${dateIt(c.issued_at)})` : c.status === 'pending' ? 'in attesa di approvazione' : 'non disponibile'}</li>`)}</ul>` : ''}
-      ${orders.length ? html`<h2>I miei acquisti</h2><table class="table"><thead><tr><th>Data</th><th>Corso</th><th>Importo</th><th>Stato</th></tr></thead><tbody>
-        ${orders.map((o) => html`<tr><td>${dateIt(o.created_at)}</td><td>${o.title}</td><td>${euro(o.agreed_price_cents)}</td><td>${STATUS_LABEL[o.status]}</td></tr>`)}</tbody></table>` : ''}`);
+    const userId = ctx.user.id;
+    const [courses, certificates, orders, catalog] = await Promise.all([
+      studentCourses(db, userId), studentCertificates(db, userId),
+      studentOrders(db, userId), studentCatalog(db, userId, config, ctx.settings),
+    ]);
+    const resume = await studentResume(db, userId, courses);
+    page(ctx, 'La mia dashboard', renderDashboard({ user: ctx.user, courses, certificates, orders, catalog, resume }));
+  });
+
+  router.get('/area/corsi', requireStudent, async (ctx) => {
+    page(ctx, 'I miei corsi', renderStudentCourses({ courses: await studentCourses(db, ctx.user.id) }));
+  });
+
+  router.get('/area/esplora', requireStudent, async (ctx) => {
+    page(ctx, 'Esplora i corsi', renderStudentCatalog({ courses: await studentCatalog(db, ctx.user.id, config, ctx.settings) }));
+  });
+
+  router.get('/area/acquisti', requireStudent, async (ctx) => {
+    page(ctx, 'I miei acquisti', renderStudentOrders({ orders: await studentOrders(db, ctx.user.id) }));
+  });
+
+  router.get('/area/attestati', requireStudent, async (ctx) => {
+    page(ctx, 'I miei attestati', renderStudentCertificates({ certificates: await studentCertificates(db, ctx.user.id) }));
+  });
+
+  router.get('/area/assistenza', requireStudent, (ctx) => {
+    page(ctx, 'Assistenza', renderStudentSupport());
   });
 
   router.get('/area/materiali', requireStudent, async (ctx) => {
@@ -45,7 +54,7 @@ export function registerStudentRoutes(router, { db, config }) {
         .filter((r) => !locked.has(r.lesson_id));
       if (rows.length) sections.push({ title: c.title, rows });
     }
-    page(ctx, 'Materiali didattici', html`<p><a href="/area">${uiIcon('arrow-left')} I miei corsi</a></p><h1>Materiali didattici</h1>
+    page(ctx, 'Materiali didattici', html`<p><a href="/area/corsi">${uiIcon('arrow-left')} I miei corsi</a></p><h1>Materiali didattici</h1>
       ${sections.length ? sections.map((s) => html`<h2>${s.title}</h2><ul class="list plain">${s.rows.map((r) => html`<li><a href="/area/file/${r.file_id}">${r.title || r.name}</a> <span class="small">· ${r.lesson} · ${Math.max(1, Math.round(r.size / 1024))} KB</span></li>`)}</ul>`)
     : html`<p class="empty">Nei corsi a cui hai accesso non ci sono materiali scaricabili disponibili.</p>`}`);
   });
@@ -63,7 +72,7 @@ export function registerStudentRoutes(router, { db, config }) {
     const prog = await courseProgress(db, ctx.user.id, id);
     const first = outline.flatMap((m) => m.lessons)[0];
     const resume = prog.lastLessonId || first?.id;
-    page(ctx, c.title, html`<p><a href="/area">${uiIcon('arrow-left')} I miei corsi</a></p><h1>${c.title}</h1>
+    page(ctx, c.title, html`<p><a href="/area/corsi">${uiIcon('arrow-left')} I miei corsi</a></p><h1>${c.title}</h1>
       ${c.video_url ? html`<section class="block"><h2>Video del corso</h2>${videoBlock(c.video_url, `Video del corso: ${c.title}`, { eager: true })}</section>` : ''}
       <div class="progress"><span style="width:${prog.percent}%"></span></div><p class="small">${prog.state} · ${prog.percent}%</p>
       ${resume ? html`<p><a class="btn" href="/area/lezioni/${resume}">${prog.lastLessonId ? 'Riprendi da dove eri rimasta' : 'Inizia il corso'}</a></p>` : html`<p class="empty">Non ci sono ancora lezioni disponibili per questo corso.</p>`}

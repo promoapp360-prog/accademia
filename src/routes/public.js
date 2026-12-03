@@ -1,5 +1,7 @@
 import { HttpError } from '../http/core.js';
 import { uiIcon, brandIcon } from '../views/icons.js';
+import { courseCover } from '../views/course-cover.js';
+export { courseCover } from '../views/course-cover.js';
 import { html, raw, paragraphs, bulletList, videoBlock, dateIt, esc } from '../views/html.js';
 import { layout, csrfField } from '../views/layout.js';
 import { field, contactFields, errorSummary, priceBox, nextSteps, faqBlock, imageGrid, beforeAfter, reviewsBlock, teacherPhoto } from '../views/components.js';
@@ -25,16 +27,6 @@ async function courseBySlug(db, slug) {
   const c = (await db.query(`SELECT ${PUBLIC_COURSE_COLS} FROM courses WHERE slug = $1 AND status = 'published'`, [slug])).rows[0];
   if (!c) throw new HttpError(404, 'Il corso richiesto non è disponibile.');
   return c;
-}
-
-export function courseCover(c) {
-  if (c.cover_file_id) return `/file/${c.cover_file_id}`;
-  if (c.slug === 'corso-base-laminazione-ciglia') return '/static/img/corso-base-laminazione-ciglia.webp';
-  if (c.slug === 'laminazione-ciglia-no-colla-coreana') return '/static/img/corso-laminazione-avanzato.webp';
-  if (c.slug === 'corso-laminazione-avanzato') return '/static/img/corso-lami-advance.webp';
-  if (c.slug === 'percorso-completo') return '/static/img/corso-completo-ciglia-sopracciglia.webp';
-  if (c.slug === 'corso-laminazione-sopracciglia-tinta-grafica') return '/static/img/corso-laminazione-sopracciglia.webp';
-  return '';
 }
 
 // Dimensioni delle copertine predefinite: evitano che la pagina "salti" mentre l'immagine si carica

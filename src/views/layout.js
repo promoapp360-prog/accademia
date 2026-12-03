@@ -183,7 +183,7 @@ export function adminLayout(ctx, { title, body }) {
   const links = [
     ['/admin', 'Riepilogo'], ['/admin/crm', 'Contatti CRM'], ['/admin/call/calendario', 'Calendario consulenze'], ['/admin/vendite', 'Vendite'], ['/admin/regali', 'Regali'],
     ['/admin/corsi', 'Corsi'], ['/admin/allieve', 'Allieve'], ['/admin/attestati', 'Attestati'], ['/admin/landing', 'Pagine promozionali'],
-    ['/admin/recensioni', 'Recensioni'], ['/admin/sconti', 'Codici sconto'], ['/admin/statistiche', 'Statistiche'], ['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'],
+    ['/admin/recensioni', 'Recensioni'], ['/admin/sconti', 'Codici sconto'], ['/admin/statistiche', 'Statistiche'], ['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'], ['/admin/profilo', 'Il mio profilo'],
   ];
   const p = ctx.url.pathname;
   const nav = links.map(([href, label]) => html`<a href="${href}" ${(href === '/admin' ? p === '/admin' : p.startsWith(href.split('/').slice(0, 3).join('/'))) ? raw('aria-current="page"') : ''}>${label}</a>`);
