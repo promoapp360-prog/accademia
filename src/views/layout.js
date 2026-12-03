@@ -180,22 +180,31 @@ function orgJsonLd(ctx, site) {
 }
 
 export function adminLayout(ctx, { title, body }) {
-  const links = [
-    ['/admin', 'Riepilogo'], ['/admin/crm', 'Contatti CRM'], ['/admin/call/calendario', 'Calendario consulenze'], ['/admin/vendite', 'Vendite'], ['/admin/regali', 'Regali'],
-    ['/admin/corsi', 'Corsi'], ['/admin/allieve', 'Allieve'], ['/admin/attestati', 'Attestati'], ['/admin/landing', 'Pagine promozionali'],
-    ['/admin/recensioni', 'Recensioni'], ['/admin/sconti', 'Codici sconto'], ['/admin/statistiche', 'Statistiche'], ['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'], ['/admin/profilo', 'Il mio profilo'],
+  const groups = [
+    ['Attività', [['/admin', 'Riepilogo'], ['/admin/crm', 'Contatti CRM'], ['/admin/call/calendario', 'Calendario consulenze'], ['/admin/vendite', 'Vendite'], ['/admin/regali', 'Regali']]],
+    ['Formazione', [['/admin/corsi', 'Corsi'], ['/admin/allieve', 'Allieve'], ['/admin/attestati', 'Attestati']]],
+    ['Presenza online', [['/admin/landing', 'Pagine promozionali'], ['/admin/recensioni', 'Recensioni'], ['/admin/sconti', 'Codici sconto'], ['/admin/statistiche', 'Statistiche']]],
+    ['Account', [['/admin/impostazioni', 'Impostazioni'], ['/admin/email', 'Email'], ['/admin/profilo', 'Il mio profilo']]],
   ];
   const p = ctx.url.pathname;
-  const nav = links.map(([href, label]) => html`<a href="${href}" ${(href === '/admin' ? p === '/admin' : p.startsWith(href.split('/').slice(0, 3).join('/'))) ? raw('aria-current="page"') : ''}>${label}</a>`);
+  const nav = groups.map(([group, links]) => html`<section class="admin-nav-group" aria-label="${group}">
+    <h2>${group}</h2>
+    ${links.map(([href, label]) => {
+      const section = href.split('/').slice(0, 3).join('/');
+      const active = section === '/admin' ? p === section : p === section || p.startsWith(section + '/');
+      return html`<a href="${href}" ${active ? raw('aria-current="page"') : ''}>${label}</a>`;
+    })}
+  </section>`);
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=43">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=45"><link rel="stylesheet" href="/static/css/admin-area.css?v=1">
 </head><body class="admin">
-<header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo" width="40" height="40"> Gestionale</a>
-<details class="menu"><summary>Menu</summary><nav class="admin-nav-mobile">${nav}</nav></details>
-<form method="post" action="/esci"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-small btn-outline">Esci</button></form></header>
-<div class="admin-shell"><nav class="admin-nav" aria-label="Gestionale">${nav}<a href="/" target="_blank">Vedi sito ${uiIcon('external-link', { size: 16 })}</a></nav>
+<a class="admin-skip" href="#main">Vai al contenuto</a>
+<header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert Academy" width="40" height="40"><span>Gestionale<small>Area privata</small></span></a>
+<details class="menu"><summary>Menu</summary><nav class="admin-nav-mobile" aria-label="Navigazione gestionale">${nav}<a class="admin-site-link" href="/" target="_blank" rel="noopener">Vedi sito ${uiIcon('external-link', { size: 16 })}</a></nav></details>
+<form method="post" action="/esci"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-small btn-outline" type="submit">Esci</button></form></header>
+<div class="admin-shell"><nav class="admin-nav" aria-label="Gestionale">${nav}<a class="admin-site-link" href="/" target="_blank" rel="noopener">Vedi sito ${uiIcon('external-link', { size: 16 })}</a></nav>
 <main id="main" class="admin-main">${flashBlock(ctx.flash)}<h1>${title}</h1>${body}</main></div>
 <script src="/static/js/admin.js?v=2" defer></script>
 </body></html>`);

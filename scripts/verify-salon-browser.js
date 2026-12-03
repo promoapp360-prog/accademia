@@ -43,10 +43,10 @@ export async function salonBrowser(base) {
     await call('Network.setBlockedURLs', { urls: ['*://*.youtube-nocookie.com/*', '*://player.vimeo.com/*'] });
     const requests = [];
     events.set('Network.requestWillBeSent', [event => requests.push(event.request.url)]);
-    async function visit(route, jar, width = 375) {
+    async function visit(route, jar, width = 375, height = 900) {
       await call('Network.clearBrowserCookies');
       await call('Network.setCookies', { cookies: Object.entries(jar).map(([name, value]) => ({ name, value, url: base, path: '/', httpOnly: true, sameSite: 'Lax' })) });
-      await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+      await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
       const loaded = new Promise(resolve => events.set('Page.loadEventFired', [resolve]));
       await call('Page.navigate', { url: base + route });
       await Promise.race([loaded, delay(10000).then(() => { throw new Error('Timeout caricamento browser'); })]);
@@ -58,6 +58,55 @@ export async function salonBrowser(base) {
       await fs.writeFile(`generated-artifacts/${name}.jpg`, Buffer.from(image.data, 'base64'));
     }
     return {
+      async management(jar, courseId, orderId) {
+        const pages = ['/admin', `/admin/corsi/${courseId}`, '/admin/vendite', '/admin/impostazioni'];
+        const checkPage = async route => {
+          const metrics = await evaluate(`({
+            width:innerWidth,doc:document.documentElement.scrollWidth,
+            admin:document.body.classList.contains('admin'),
+            style:[...document.styleSheets].some(s=>s.href?.includes('/admin-area.css')),
+            small:[...document.querySelectorAll('.admin-main .btn,.admin-main button,.admin-main summary')]
+              .filter(e=>e.checkVisibility()&&!e.closest('details:not([open])'))
+              .filter(e=>e.getBoundingClientRect().height<43).map(e=>e.textContent.trim().slice(0,40))
+          })`);
+          assert.ok(metrics.admin && metrics.style, route + ' ' + JSON.stringify(metrics));
+          assert.ok(metrics.doc <= metrics.width + 1, route + ' ' + JSON.stringify(metrics));
+          assert.deepEqual(metrics.small, [], route);
+        };
+        for (const width of [375, 430, 768, 1440]) {
+          for (const route of pages) {
+            await visit(route, jar, width); await checkPage(route);
+            if (route === '/admin' && [375, 1440].includes(width)) await screenshot('gestionale-riepilogo-' + width);
+            if (route === `/admin/corsi/${courseId}` && [375, 1440].includes(width)) await screenshot('gestionale-corso-' + width);
+          }
+        }
+        for (const route of ['/admin/crm', '/admin/corsi', '/admin/call/calendario', '/admin/allieve', `/admin/vendite/${orderId}`]) {
+          for (const width of [375, 1440]) { await visit(route, jar, width); await checkPage(route); }
+        }
+        await visit('/admin', jar, 375);
+        await evaluate(`document.querySelector('.admin-header summary').click()`);
+        assert.ok(await evaluate(`document.querySelector('.admin-header details').open`));
+        const menu = await evaluate(`(()=>{const r=document.querySelector('.admin-nav-mobile').getBoundingClientRect();return {top:r.top,bottom:r.bottom,header:document.querySelector('.admin-header').getBoundingClientRect().bottom,height:innerHeight};})()`);
+        assert.ok(menu.top >= menu.header - 1 && menu.bottom <= menu.height + 1, JSON.stringify(menu));
+        assert.equal(await evaluate(`document.querySelectorAll('.admin-nav-mobile a').length`), 16);
+        await screenshot('gestionale-menu-mobile');
+        const loaded = new Promise(resolve => events.set('Page.loadEventFired', [resolve]));
+        await evaluate(`document.querySelector('.admin-nav-mobile a[href="/admin/corsi"]').click()`);
+        await Promise.race([loaded, delay(10000).then(() => { throw new Error('Timeout navigazione menu'); })]);
+        assert.ok(await evaluate(`location.pathname==='/admin/corsi'`));
+        await evaluate(`document.querySelector('.admin-main a, .admin-main button')?.focus()`);
+        await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        assert.ok(await evaluate(`getComputedStyle(document.activeElement).outlineStyle!=='none'`));
+        await visit('/admin', jar, 812, 390);
+        await checkPage('/admin in orizzontale');
+        await evaluate(`document.querySelector('.admin-header summary').click()`);
+        assert.ok(await evaluate(`document.querySelector('.admin-nav-mobile').getBoundingClientRect().bottom<=innerHeight+1`));
+        await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+        assert.ok(await evaluate(`parseFloat(getComputedStyle(document.querySelector('.admin-nav a')).transitionDuration)<.001`));
+        await call('Emulation.setEmulatedMedia', { features: [] });
+        console.log('OK browser gestionale: 9 schermate, viewport 375/430/768/1440 e orizzontale, menu, tastiera e movimento ridotto.');
+      },
       async gate(route, jar) {
         for (const width of [375, 430, 1440]) {
           await visit(route, { ...jar, mb_consent: 'necessary', mb_media: 'no' }, width);

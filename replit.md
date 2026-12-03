@@ -22,6 +22,9 @@ Applicazione Node.js con pagine HTML renderizzate sul server e PostgreSQL. Non u
 
 Il gestionale conserva `adminLayout` e i controlli `requireAdmin`. Il profilo amministrativo è `/admin/profilo`; la validazione dei dati è condivisa con il profilo allieva, ma accessi, impaginazione e destinazioni sono distinti.
 
+- Gli stili del gestionale sono isolati in `public/css/admin-area.css`, caricato solo da `adminLayout`: non applicarli al sito pubblico o all’area allieve.
+- `SALON_BROWSER_CHECK=1 ADMIN_BROWSER_CHECK=1 node scripts/verify-salon.js` verifica anche nove schermate amministrative con dati sintetici isolati, menu mobile, tastiera e viewport 375/430/768/1440 px e orizzontale.
+
 ## Pagamento in salone e documenti
 
 - Il metodo è attivabile in **Impostazioni → Metodi di pagamento**. Non richiede Stripe né cambia le modalità commerciali dei singoli corsi.

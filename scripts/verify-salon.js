@@ -78,7 +78,10 @@ try {
       check((await client.get('/area/lezioni/' + lesson.id)).status === 403, 'Ancora nessun accesso prima dell’incasso');
       const sale = await admin.get(`/admin/vendite/${order.id}`);
       check(sale.text.includes('Conferma pagamento e sblocca corso'), 'Pulsante in admin');
-      if (browser) await browser.admin(`/admin/vendite/${order.id}`, admin.jar);
+      if (browser) {
+        await browser.admin(`/admin/vendite/${order.id}`, admin.jar);
+        if (process.env.ADMIN_BROWSER_CHECK === '1') await browser.management(admin.jar, course.id, order.id);
+      }
       check((await admin.post(`/admin/vendite/${order.id}/conferma-salone`)).status === 303, 'Conferma admin');
       await admin.post(`/admin/vendite/${order.id}/conferma-salone`);
       const counts = (await isolated.query(`SELECT (SELECT count(*)::int FROM payments WHERE order_id=$1) payments,
