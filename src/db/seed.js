@@ -25,7 +25,6 @@ export const DEFAULT_SETTINGS = {
     privacy_html: '',
     terms_html: '',
     cookie_html: '',
-    withdrawal_button: true, // pulsante "Recedi dal contratto" nel piè di pagina
   },
   price_unlock: {
     scope: 'course', // 'course' = solo il corso richiesto, 'all' = tutti i corsi

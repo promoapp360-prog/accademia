@@ -103,13 +103,11 @@ function siteFooter(ctx, site, wa, minimal = false) {
     const content = html`${brandIcon(brand)}<span>${name}</span>`;
     return url ? html`<a class="f-social-brand" href="${url}" target="_blank" rel="noopener">${content}</a>` : html`<span class="f-social-brand f-social-pending" aria-label="${name}: collegamento non ancora disponibile">${content}</span>`;
   };
-  const withdrawal = ctx.settings.legal?.withdrawal_button !== false;
   const year = new Date().getFullYear();
   const legalBar = html`<div class="f-legal"><div class="wrap">
     <p>© ${year} ${site}${a.company_info ? html` · ${a.company_info}` : ''}</p>
     <p class="f-legal-links"><a href="/privacy">Informativa sulla privacy</a><a href="/cookie">Informativa sui cookie</a><a href="/termini">Condizioni di vendita</a>
-      <a href="/consenso/modifica">Preferenze sui cookie</a><a href="/admin/accedi" rel="nofollow">Amministrazione</a>
-      ${withdrawal ? html`<a class="f-withdraw" href="/recesso">Recedi dal contratto</a>` : ''}</p>
+      <a href="/consenso/modifica">Preferenze sui cookie</a><a href="/admin/accedi" rel="nofollow">Amministrazione</a></p>
   </div></div>`;
   // Aree riservate (allieve e gestionale): solo la barra legale
   if (minimal || /^\/(area|admin)(\/|$)/.test(ctx.url.pathname)) return html`<footer class="site-footer-full site-footer-compact">${legalBar}</footer>`;

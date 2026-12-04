@@ -59,6 +59,9 @@ try {
       await client.login(student.email, student.password);
       await other.login(stranger.email, stranger.password);
       await admin.loginAdmin(config.adminPassword);
+      const learnerArea = await client.get('/area');
+      check(learnerArea.status === 200 && !learnerArea.text.includes('href="/recesso"')
+        && !learnerArea.text.includes('>Recedi dal contratto<'), 'Footer area allieve senza pulsante di recesso');
       const quotePage = await client.get(`/corsi/${course.slug}/prezzo`);
       const accountInputs = [...quotePage.text.matchAll(/<input[^>]+name="(?:first_name|last_name|email)"[^>]*>/g)].map((match) => match[0]);
       check(quotePage.status === 200 && /name="first_name"[^>]*value="Test"[^>]*readonly/.test(quotePage.text)
@@ -111,9 +114,7 @@ try {
       check(studentContact?.user_id === student.id && studentContact.first_name === 'Test' && studentContact.email === student.email,
         'Richiamata registrata sulla scheda CRM dell’allieva');
       invalidateSettings();
-      await isolated.query(`UPDATE settings SET value = value || '{"withdrawal_button":false}'::jsonb WHERE key='legal'`);
-      invalidateSettings();
-      check(!(await client.get('/')).text.includes('class="f-withdraw"'), 'Pulsante di recesso nascosto nel footer');
+      check(!(await client.get('/')).text.includes('href="/recesso"'), 'Footer pubblico senza link al recesso');
       check((await client.get('/recesso')).status === 200, 'Modulo di recesso accessibile anche senza pulsante');
       check((await client.post('/recesso', {})).status === 422, 'Validazione del recesso attiva anche senza pulsante');
       for (const path of ['/privacy', '/cookie', '/termini']) {

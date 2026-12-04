@@ -58,7 +58,7 @@ export function studentLayout(ctx, { title, body, stylesheets = [] }) {
           <nav aria-label="Informazioni e collegamenti">
             <a href="/academy">L’Academy</a><a href="/contatti">Contatti</a>
             <a href="/privacy">Privacy</a><a href="/cookie">Cookie</a><a href="/termini">Condizioni</a>
-            <a href="/consenso/modifica">Preferenze sui cookie</a><a href="/recesso">Recedi dal contratto</a>
+            <a href="/consenso/modifica">Preferenze sui cookie</a>
           </nav>
           <p class="sa-credit">Sviluppato da <a href="https://promoapp.it" target="_blank" rel="noopener noreferrer">PromoApp</a></p>
         </div>
