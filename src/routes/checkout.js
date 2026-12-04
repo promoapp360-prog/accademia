@@ -3,6 +3,9 @@ import { uiIcon } from '../views/icons.js';
 import { HttpError, randomToken } from '../http/core.js';
 import { html, raw, euro } from '../views/html.js';
 import { layout, csrfField } from '../views/layout.js';
+import { studentLayout } from '../views/student-layout.js';
+import { renderStudentCart } from '../views/student-dashboard.js';
+import { requireStudent } from '../services/auth.js';
 import { isPriceUnlocked, priceInfo, normalizePhone } from '../services/contacts.js';
 import { redeemCode, discountedPrice, describeCode, DiscountError } from '../services/discounts.js';
 import { availableProviders, PROVIDER_LABEL, PaymentError, stripeCreateSession, stripeGetSession, stripeVerifySignature, paypalCreateOrder, paypalCapture } from '../services/payments.js';
@@ -19,6 +22,151 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
   const providers = (ctx) => availableProviders(config, ctx.settings);
   const page = (ctx, title, body, status = 200) => ctx.html(layout(ctx, { title, noindex: true, body: html`<section class="wrap narrow block">${body}</section>` }), status);
   const loginFirst = (ctx) => { ctx.redirect('/accedi?next=' + encodeURIComponent(ctx.url.pathname)); return false; };
+  const studentPage = (ctx, title, body) => ctx.html(studentLayout(ctx, { title, body }));
+  const salonAvailable = (ctx) => ctx.settings.payment_methods?.salon !== false;
+
+  function studentCartIds(ctx) {
+    try {
+      const saved = JSON.parse(ctx.cookies.mb_cart || '{}');
+      if (String(saved.userId) !== String(ctx.user.id) || !Array.isArray(saved.ids)) return [];
+      return [...new Set(saved.ids.map((id) => String(id)).filter((id) => /^\d{1,15}$/.test(id) && Number.isSafeInteger(Number(id)) && Number(id) > 0))].slice(0, 20);
+    } catch { return []; }
+  }
+
+  function saveStudentCart(ctx, ids) {
+    ctx.setCookie('mb_cart', JSON.stringify({ userId: String(ctx.user.id), ids: ids.slice(0, 20) }), { maxAge: 60 * 60 * 24 * 30 });
+  }
+
+  async function loadStudentCart(ctx, ids = studentCartIds(ctx)) {
+    if (!ids.length) return [];
+    const rows = (await db.query(`SELECT c.id, c.slug, c.title, c.subtitle, c.duration, c.cover_file_id, c.is_bundle,
+        c.list_price_cents, c.offer_price_cents, c.offer_ends_at, c.price_note
+      FROM jsonb_array_elements_text($1::jsonb) WITH ORDINALITY AS selected(id, position)
+      JOIN courses c ON c.id = selected.id::bigint
+      WHERE c.status = 'published' AND c.sales_open
+        AND NOT EXISTS (
+          SELECT 1 FROM enrollments e
+          WHERE e.user_id = $2 AND e.revoked_at IS NULL AND e.starts_at <= now()
+            AND (e.expires_at IS NULL OR e.expires_at > now())
+            AND (e.course_id = c.id OR e.course_id IN
+              (SELECT bundle_id FROM bundle_items WHERE course_id = c.id))
+        )
+      ORDER BY selected.position`, [JSON.stringify(ids), ctx.user.id])).rows;
+    return rows.map((course) => ({ ...course, salon_price_cents: priceOf(course) }))
+      .filter((course) => Number(course.salon_price_cents) > 0);
+  }
+
+  router.get('/area/carrello', async (ctx) => {
+    if (!requireStudent(ctx)) return false;
+    const ids = studentCartIds(ctx);
+    const courses = await loadStudentCart(ctx, ids);
+    const validIds = courses.map((course) => String(course.id));
+    if (ids.join(',') !== validIds.join(',')) saveStudentCart(ctx, validIds);
+    return studentPage(ctx, 'Il tuo carrello', renderStudentCart({ courses, ctx, paymentAvailable: salonAvailable(ctx) }));
+  });
+
+  router.post('/area/carrello/aggiungi/:slug', async (ctx) => {
+    if (!requireStudent(ctx)) return false;
+    if (!salonAvailable(ctx)) { ctx.flashNext('Il pagamento presso il centro non è al momento disponibile.', 'err'); return ctx.redirect('/area/esplora'); }
+    const course = (await db.query(`SELECT c.id, c.slug, c.title, c.sales_open, c.status,
+        c.list_price_cents, c.offer_price_cents, c.offer_ends_at
+      FROM courses c WHERE c.slug = $1 AND c.status = 'published'`, [ctx.params.slug])).rows[0];
+    if (!course || !course.sales_open || Number(priceOf(course)) <= 0) {
+      ctx.flashNext('Questo corso non è attualmente acquistabile dal carrello. Contatta l’Academy per informazioni.', 'err');
+      return ctx.redirect('/area/esplora');
+    }
+    const alreadyOwned = (await db.query(`SELECT 1 FROM enrollments e
+      WHERE e.user_id = $1 AND e.revoked_at IS NULL AND e.starts_at <= now()
+        AND (e.expires_at IS NULL OR e.expires_at > now())
+        AND (e.course_id = $2 OR e.course_id IN (SELECT bundle_id FROM bundle_items WHERE course_id = $2)) LIMIT 1`,
+    [ctx.user.id, course.id])).rows.length > 0;
+    if (alreadyOwned) { ctx.flashNext('Hai già accesso a questo corso.', 'err'); return ctx.redirect('/area/corsi'); }
+    const ids = studentCartIds(ctx);
+    if (ids.includes(String(course.id))) {
+      ctx.flashNext('Il corso è già nel tuo carrello.');
+      return ctx.redirect('/area/carrello');
+    }
+    if (ids.length >= 20) { ctx.flashNext('Puoi aggiungere al massimo 20 corsi per ordine.', 'err'); return ctx.redirect('/area/carrello'); }
+    saveStudentCart(ctx, [...ids, String(course.id)]);
+    ctx.flashNext('Corso aggiunto al carrello.');
+    return ctx.redirect('/area/carrello');
+  });
+
+  router.post('/area/carrello/rimuovi/:id', async (ctx) => {
+    if (!requireStudent(ctx)) return false;
+    const ids = studentCartIds(ctx).filter((id) => id !== String(ctx.params.id));
+    saveStudentCart(ctx, ids);
+    return ctx.redirect('/area/carrello');
+  });
+
+  router.post('/area/carrello/checkout', async (ctx) => {
+    if (!requireStudent(ctx)) return false;
+    if (!salonAvailable(ctx)) { ctx.flashNext('Il pagamento presso il centro non è al momento disponibile.', 'err'); return ctx.redirect('/area/carrello'); }
+    if (ctx.body.terms !== '1') { ctx.flashNext('Per procedere devi accettare le condizioni di vendita.', 'err'); return ctx.redirect('/area/carrello'); }
+    if (!rateLimit(`student-cart:${ctx.user.id}`, 8, 10 * 60_000)) throw new HttpError(429, 'Hai inviato troppi ordini. Riprova tra qualche minuto.');
+    const ids = studentCartIds(ctx);
+    if (!ids.length) { ctx.flashNext('Il tuo carrello è vuoto.', 'err'); return ctx.redirect('/area/carrello'); }
+
+    let orderIds;
+    try {
+      orderIds = await db.tx(async (t) => {
+        const created = [];
+        await t.query('SELECT pg_advisory_xact_lock($1::bigint)', [ctx.user.id]);
+        let contact = (await t.query('SELECT id FROM contacts WHERE user_id = $1 OR lower(email) = lower($2) ORDER BY (user_id = $1) DESC NULLS LAST, id LIMIT 1 FOR UPDATE', [ctx.user.id, ctx.user.email])).rows[0];
+        if (!contact) {
+          contact = (await t.query(`INSERT INTO contacts(first_name, last_name, email, phone, phone_norm, user_id, origin, first_source, status_id)
+            VALUES ($1,$2,$3,$4,$5,$6,'web','carrello area allieve',(SELECT id FROM crm_statuses ORDER BY is_default DESC, position LIMIT 1)) RETURNING id`,
+          [ctx.user.first_name, ctx.user.last_name, ctx.user.email, ctx.user.phone || '', normalizePhone(ctx.user.phone), ctx.user.id])).rows[0];
+        } else await t.query('UPDATE contacts SET user_id = COALESCE(user_id, $2) WHERE id = $1', [contact.id, ctx.user.id]);
+
+        for (const id of ids) {
+          const course = (await t.query(`SELECT id, slug, title, sales_open, status, list_price_cents, offer_price_cents, offer_ends_at
+            FROM courses WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+          if (!course || course.status !== 'published' || !course.sales_open || Number(priceOf(course)) <= 0) {
+            throw new HttpError(409, 'Un corso nel carrello non è più disponibile o non ha un prezzo definito. Controlla il carrello e riprova.');
+          }
+          const alreadyOwned = (await t.query(`SELECT 1 FROM enrollments e
+            WHERE e.user_id = $1 AND e.revoked_at IS NULL AND e.starts_at <= now()
+              AND (e.expires_at IS NULL OR e.expires_at > now())
+              AND (e.course_id = $2 OR e.course_id IN (SELECT bundle_id FROM bundle_items WHERE course_id = $2)) LIMIT 1`,
+          [ctx.user.id, course.id])).rows.length > 0;
+          if (alreadyOwned) throw new HttpError(409, `Hai già accesso al corso “${course.title}”. Rimuovilo dal carrello e riprova.`);
+
+          const price = Number(priceOf(course));
+          const existing = (await t.query(`SELECT id, agreed_price_cents, provider, method, source FROM orders
+            WHERE user_id = $1 AND course_id = $2 AND status IN ('pending','partial')
+            ORDER BY id DESC LIMIT 1 FOR UPDATE`, [ctx.user.id, course.id])).rows[0];
+          if (existing) {
+            if (existing.source === 'online' && existing.provider === 'salone' && existing.method === 'salone'
+              && Number(existing.agreed_price_cents) === price) {
+              created.push(Number(existing.id));
+              continue;
+            }
+            throw new HttpError(409, `Esiste già un ordine in attesa per “${course.title}”. Verifica la sezione I miei acquisti.`);
+          }
+
+          const order = (await t.query(`INSERT INTO orders(contact_id, user_id, course_id, list_price_cents, agreed_price_cents,
+              method, provider, simulated, source)
+            VALUES ($1,$2,$3,$4,$5,'salone','salone',false,'online') RETURNING id`,
+          [contact.id, ctx.user.id, course.id, course.list_price_cents, price])).rows[0];
+          await t.query(`INSERT INTO contact_events(contact_id, kind, course_id, message)
+            VALUES ($1,'order',$2,$3)`, [contact.id, course.id, `Ordine in attesa di pagamento presso il centro #${order.id}`]);
+          created.push(Number(order.id));
+        }
+        return created;
+      });
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 409) {
+        ctx.flashNext(error.message, 'err');
+        return ctx.redirect('/area/carrello');
+      }
+      throw error;
+    }
+
+    for (const id of orderIds) await saveOrderDocument(db, id, ctx.user, ctx.settings, 'salone');
+    ctx.clearCookie('mb_cart');
+    return ctx.redirect('/area/acquisti?ordine=ricevuto');
+  });
 
   async function onlineCourse(ctx) {
     const c = (await db.query(`SELECT id, slug, title, sales_open, sale_mode, status, list_price_cents, offer_price_cents, offer_ends_at, price_note FROM courses WHERE slug = $1 AND status = 'published'`, [ctx.params.slug])).rows[0];

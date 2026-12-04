@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerStudentRoutes } from '../src/routes/student.js';
 import { registerAccountRoutes } from '../src/routes/account.js';
 import { studentCatalog, studentOrders, studentCertificates, studentResume } from '../src/services/student-area.js';
-import { renderDashboard, renderStudentCatalog, renderStudentOrders, renderStudentCertificates } from '../src/views/student-dashboard.js';
+import { renderDashboard, renderStudentCatalog, renderStudentOrders, renderStudentCertificates, renderStudentCart } from '../src/views/student-dashboard.js';
 
 const student = { id: 71, role: 'student', first_name: 'Allieva', last_name: 'Prova', email: 'allieva@example.test' };
 const course = { id: 4, title: 'Laminazione Base', slug: 'corso-base-laminazione-ciglia', subtitle: '', duration: 'Online' };
@@ -15,7 +15,7 @@ function context(path, user = student) {
   return {
     result, user, url: new URL(path, 'https://academy.example.test'), params: {}, body: {},
     cookies: {}, csrf: 'csrf-di-test', nonce: 'nonce-di-test',
-    settings: { academy: {}, tracking: {}, accounts: { registration_open: true } },
+    settings: { academy: {}, tracking: {}, accounts: { registration_open: true }, payment_methods: { salon: true } },
     html(value, status = 200) { result.html = String(value); result.status = status; },
     redirect(path) { result.location = path; },
     flashNext() {}, setCookie() {},
@@ -114,20 +114,21 @@ test('Dashboard con iscrizione valida mostra avanzamento e ultima lezione autori
   assert.match(lastLesson.sql, /last_viewed_at DESC/);
 });
 
-test('Catalogo mostra soltanto corsi pubblicati e rispetta le abilitazioni, senza leggere prezzi o video', async () => {
+test('Catalogo autenticato mostra il prezzo solo per acquisti disponibili in salone', async () => {
   let sqlRead;
   const db = { async query(sql, params) {
     sqlRead = sql;
     assert.deepEqual(params, [student.id]);
     return { rows: [
-      { ...course, sale_mode: 'online', sales_open: true, has_access: false },
+      { ...course, sale_mode: 'contact', sales_open: true, has_access: false, list_price_cents: 10000 },
       { ...course, id: 5, has_access: true, sale_mode: 'online', sales_open: true },
       { ...course, id: 6, sale_mode: 'online', sales_open: false },
-      { ...course, id: 7, sale_mode: 'call', sales_open: true },
+      { ...course, id: 7, sale_mode: 'call', sales_open: true, list_price_cents: 15000 },
     ] };
   } };
   const on = await studentCatalog(db, student.id, { payments: { simulation: true } }, {});
-  assert.deepEqual(on.map(c => c.can_buy), [true, false, false, false]);
+  assert.deepEqual(on.map(c => c.can_buy), [true, false, false, true]);
+  assert.equal(on[0].salon_price_cents, 10000);
   const off = await studentCatalog(db, student.id, {}, { payment_methods: { salon: false } });
   assert.ok(off.every(c => !c.can_buy));
   assert.match(sqlRead, /c\.status = 'published'/);
@@ -136,23 +137,39 @@ test('Catalogo mostra soltanto corsi pubblicati e rispetta le abilitazioni, senz
   assert.match(sqlRead, /e\.starts_at <= now\(\)/);
   assert.match(sqlRead, /e\.expires_at > now\(\)/);
   assert.match(sqlRead, /bundle_items/);
-  assert.doesNotMatch(sqlRead, /price|video_url|lessons|password/i);
+  assert.match(sqlRead, /list_price_cents/);
+  assert.doesNotMatch(sqlRead, /video_url|lessons|password/i);
 });
 
-test('Il catalogo distingue acquisto, corsi posseduti e consulenza senza esporre prezzi', () => {
-  const html = String(renderStudentCatalog({ courses: [
-    { ...course, id: 1, slug: 'base', can_buy: true },
+test('Il catalogo allieve collega i corsi acquistabili al carrello senza esporre prezzi pubblicamente', () => {
+  const html = String(renderStudentCatalog({ ctx: { csrf: 'token' }, courses: [
+    { ...course, id: 1, slug: 'base', can_buy: true, salon_price_cents: 10000 },
     { ...course, id: 2, slug: 'mio', has_access: true, can_buy: false },
     { ...course, id: 3, slug: 'completo', has_access: true, is_bundle: true },
     { ...course, id: 4, slug: 'su-richiesta', can_buy: false },
   ] }));
-  assert.match(html, /href="\/acquista\/base"/);
+  assert.match(html, /action="\/area\/carrello\/aggiungi\/base"/);
+  assert.match(html, /Aggiungi al carrello/);
   assert.match(html, /href="\/area\/corsi\/2"/);
   assert.match(html, /href="\/area\/corsi"/);
   assert.match(html, /href="\/corsi\/su-richiesta"/);
   assert.match(html, /href="\/call"/);
-  assert.doesNotMatch(html, /€|iframe|youtube|href="\/acquista\/mio"/);
+  assert.match(html, /€|EUR/);
+  assert.doesNotMatch(html, /iframe|youtube|href="\/acquista\/|action="\/area\/carrello\/aggiungi\/mio"/);
   assert.match(String(renderStudentCatalog({ courses: [course] })), /corso-base-laminazione-ciglia\.webp/);
+});
+
+test('Il carrello mostra un solo metodo, richiede le condizioni e spiega lo sblocco manuale', () => {
+  const html = String(renderStudentCart({
+    ctx: { csrf: 'token' },
+    confirmation: true,
+    courses: [{ ...course, salon_price_cents: 12000 }],
+  }));
+  assert.match(html, /Pagamento presso il centro/);
+  assert.match(html, /name="terms"/);
+  assert.match(html, /Conferma ordine con obbligo di pagamento/);
+  assert.match(html, /corso sarà sbloccato/);
+  assert.doesNotMatch(html, /Stripe|PayPal|Carta di credito/);
 });
 
 test('Acquisti e attestati sono selezionati esclusivamente per la proprietaria', async () => {
@@ -171,11 +188,14 @@ test('Pagamenti riprendibili solo per ordini aperti e attestati scaricabili solo
   const orders = String(renderStudentOrders({ orders: [
     pendingOrder,
     { ...pendingOrder, id: 32, status: 'partial', payment_token: 'parziale' },
+    { ...pendingOrder, id: 35, method: 'salone', payment_token: 'attesa-salone' },
     { ...pendingOrder, id: 33, status: 'paid', payment_token: 'pagato' },
     { ...pendingOrder, id: 34, status: 'cancelled', payment_token: 'annullato' },
   ] }));
   assert.match(orders, /href="\/paga\/token-ordine-proprio"/);
   assert.match(orders, /href="\/paga\/parziale"/);
+  assert.doesNotMatch(orders, /href="\/paga\/attesa-salone"/);
+  assert.match(orders, /in attesa della conferma del saldo/);
   assert.doesNotMatch(orders, /href="\/paga\/(?:pagato|annullato)"/);
   const certs = String(renderStudentCertificates({ certificates: [
     { id: 1, title: 'Base', status: 'issued' }, { id: 2, title: 'Altro', status: 'pending' },

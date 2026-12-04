@@ -31,11 +31,11 @@ export function registerStudentRoutes(router, { db, config }) {
   });
 
   router.get('/area/esplora', requireStudent, async (ctx) => {
-    page(ctx, 'Esplora i corsi', renderStudentCatalog({ courses: await studentCatalog(db, ctx.user.id, config, ctx.settings) }));
+    page(ctx, 'Esplora i corsi', renderStudentCatalog({ courses: await studentCatalog(db, ctx.user.id, config, ctx.settings), ctx }));
   });
 
   router.get('/area/acquisti', requireStudent, async (ctx) => {
-    page(ctx, 'I miei acquisti', renderStudentOrders({ orders: await studentOrders(db, ctx.user.id) }));
+    page(ctx, 'I miei acquisti', renderStudentOrders({ orders: await studentOrders(db, ctx.user.id), orderReceived: ctx.query?.ordine === 'ricevuto' }));
   });
 
   router.get('/area/attestati', requireStudent, async (ctx) => {

@@ -93,6 +93,24 @@ export async function salonBrowser(base) {
         }
         console.log('OK browser allieva: identità confermata nei moduli di prezzo, contatto e call a 375/430/1440 px.');
       },
+      async studentCart(jar) {
+        for (const width of [375, 430, 1440]) {
+          await visit('/area/carrello', jar, width);
+          const metrics = await evaluate(`({
+            width:innerWidth,doc:document.documentElement.scrollWidth,
+            area:document.body.innerText.includes('Il tuo carrello'),
+            terms:Boolean(document.querySelector('input[name="terms"][required]')),
+            salon:document.body.innerText.includes('Pagamento presso il centro'),
+            otherMethods:/Stripe|PayPal|Carta di credito/.test(document.body.innerText),
+            button:[...document.querySelectorAll('button')].find(e=>e.textContent.includes('Conferma ordine'))?.getBoundingClientRect().height
+          })`);
+          assert.ok(metrics.doc <= metrics.width + 1, '/area/carrello ' + JSON.stringify(metrics));
+          assert.ok(metrics.area && metrics.terms && metrics.salon && !metrics.otherMethods
+            && metrics.button >= 44, '/area/carrello ' + JSON.stringify(metrics));
+          if (width === 375 || width === 1440) await screenshot('carrello-allieve-' + width);
+        }
+        console.log('OK browser carrello allieve: accesso, condizioni, metodo in salone e layout a 375/430/1440 px.');
+      },
       async management(jar, courseId, orderId) {
         const pages = ['/admin', `/admin/corsi/${courseId}`, '/admin/vendite', '/admin/impostazioni'];
         const checkPage = async route => {

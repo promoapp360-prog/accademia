@@ -6,6 +6,7 @@ const navItems = [
   ['/area', 'La mia area', 'heart', 'dashboard'],
   ['/area/corsi', 'I miei corsi', 'book-open', 'courses'],
   ['/area/esplora', 'Esplora i corsi', 'arrow-right', 'catalog'],
+  ['/area/carrello', 'Carrello', 'credit-card', 'cart'],
   ['/area/acquisti', 'I miei acquisti', 'credit-card', 'orders'],
   ['/area/materiali', 'Materiali', 'book-open', 'materials'],
   ['/area/attestati', 'Attestati', 'award', 'certificates'],
@@ -17,6 +18,7 @@ function isActive(path, key) {
   if (key === 'dashboard') return path === '/area' || path === '/area/';
   if (key === 'courses') return path === '/area/corsi' || path.startsWith('/area/corsi/') || path.startsWith('/area/lezioni/');
   if (key === 'catalog') return path === '/area/esplora' || path.startsWith('/area/esplora/');
+  if (key === 'cart') return path === '/area/carrello' || path.startsWith('/area/carrello/');
   if (key === 'orders') return path === '/area/acquisti' || path.startsWith('/area/acquisti/');
   if (key === 'materials') return path === '/area/materiali' || path.startsWith('/area/materiali/');
   if (key === 'certificates') return path === '/area/attestati' || path.startsWith('/area/attestati/');

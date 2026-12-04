@@ -167,6 +167,10 @@
 .sa-progress-copy { margin: 0; display: flex; justify-content: space-between; gap: .6rem; font-size: .8rem; color: var(--sa-muted); }
 .sa-card-actions { margin-top: .8rem; display: flex; flex-wrap: wrap; gap: .55rem; }
 .sa-card-actions .sa-btn { flex: 1 1 150px; }
+.sa-cart-buy { width: 100%; padding-top: .55rem; border-top: 1px solid var(--sa-line); }
+.sa-cart-buy .sa-order-total { margin: 0 0 .55rem; }
+.sa-cart-buy form { margin: 0; }
+.sa-cart-buy .sa-btn { width: 100%; }
 
 .sa-discovery {
   display: grid; gap: 1rem; padding: 1.2rem; color: #fff; background: #302128;
@@ -196,6 +200,25 @@
 .sa-order h2, .sa-certificate h2 { font-size: 1.45rem; line-height: 1.15; }
 .sa-order p, .sa-certificate p { margin: .3rem 0; color: var(--sa-muted); }
 .sa-order-total { font-size: 1.08rem; color: var(--sa-ink) !important; font-weight: 600; }
+.sa-cart-list { display: grid; gap: .8rem; }
+.sa-cart-item, .sa-cart-summary, .sa-cart-confirmation {
+  padding: 1rem; background: var(--sa-paper); border: 1px solid var(--sa-line); border-radius: 14px;
+}
+.sa-cart-item { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
+.sa-cart-item .sa-course-photo, .sa-cart-item .sa-course-art { min-height: 100px; aspect-ratio: 16 / 10; border-radius: 10px; }
+.sa-cart-item-copy h2 { margin: 0 0 .35rem; font-size: 1.25rem; }
+.sa-cart-item-copy p { margin: .2rem 0 .45rem; color: var(--sa-muted); }
+.sa-cart-item-copy strong { display: block; margin-top: .45rem; font-size: 1.08rem; }
+.sa-cart-item form { margin: 0; }
+.sa-cart-summary { display: grid; gap: .65rem; }
+.sa-cart-summary h2, .sa-cart-confirmation h2 { margin: 0; }
+.sa-cart-summary > p { margin: 0; display: flex; justify-content: space-between; gap: .75rem; }
+.sa-cart-summary .small { display: block; }
+.sa-cart-summary .form { margin-top: .45rem; }
+.sa-cart-summary .sa-btn { width: 100%; }
+.sa-cart-confirmation { margin: 0 0 1rem; background: #fff8fa; border-color: #e9c6cf; }
+.sa-cart-confirmation p { margin: .4rem 0; }
+.sa-cart-confirmation a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 500; }
 .sa-support-grid { display: grid; gap: .8rem; }
 .sa-support-card { padding: 1.1rem; background: var(--sa-paper); border: 1px solid var(--sa-line); border-radius: 14px; }
 .sa-support-card h2 { margin: .5rem 0 .35rem; font-size: 1.55rem; }
@@ -224,6 +247,9 @@
   .student-area .sa-resume, .student-area .sa-order-top { flex-direction: column; align-items: stretch; }
   .student-area .sa-resume .sa-btn { align-self: flex-start; }
   .student-area .sa-order-top .sa-status { align-self: flex-start; }
+  .student-area .sa-cart-item { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .student-area .sa-cart-item .sa-course-photo, .student-area .sa-cart-item .sa-course-art { max-height: 180px; }
+  .student-area .sa-cart-item .sa-btn { width: 100%; }
 }
 
 @media (min-width: 640px) {

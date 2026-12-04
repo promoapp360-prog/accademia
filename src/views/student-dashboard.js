@@ -1,6 +1,7 @@
 import { html, euro, dateIt } from './html.js';
 import { uiIcon } from './icons.js';
 import { courseCover } from './course-cover.js';
+import { csrfField } from './layout.js';
 
 const icon = (name, size = 20) => uiIcon(name, { size });
 const list = (value) => Array.isArray(value) ? value : [];
@@ -75,7 +76,7 @@ export function renderDashboard({ user, courses, certificates, orders, catalog, 
       <p class="sa-eyebrow">Area personale</p>
       <h1>${greeting}</h1>
       <p>Questo è il tuo spazio per imparare, fare pratica e ritrovare i tuoi corsi quando vuoi.</p>
-      <a class="sa-btn" href="/area/esplora">Esplora i corsi ${icon('arrow-right', 18)}</a>
+      <div class="sa-card-actions"><a class="sa-btn" href="/area/esplora">Esplora i corsi ${icon('arrow-right', 18)}</a><a class="sa-btn sa-btn--quiet" href="/area/carrello">Vai al carrello ${icon('credit-card', 18)}</a></div>
     </section>
 
     <section class="sa-summary" aria-label="Il tuo riepilogo">
@@ -128,17 +129,13 @@ export function renderStudentCourses({ courses } = {}) {
   </div>`;
 }
 
-export function renderStudentCatalog({ courses } = {}) {
+export function renderStudentCatalog({ courses, ctx } = {}) {
   const items = list(courses);
   return html`<div class="sa-page">
     ${pageHeading('Formazione Mary Beauty', 'Esplora i corsi', 'Scopri i percorsi dell’Academy e scegli quello più vicino ai tuoi obiettivi professionali.')}
     ${items.length ? html`<div class="sa-catalog-list">${items.map((course) => {
       const owns = Boolean(course.has_access);
       const buyable = Boolean(course.can_buy);
-      const href = owns
-        ? (course.is_bundle ? '/area/corsi' : `/area/corsi/${segment(course.id)}`)
-        : buyable ? `/acquista/${segment(course.slug)}` : catalogHref(course);
-      const label = owns ? 'Vai ai miei corsi' : buyable ? 'Scopri come acquistare' : 'Scopri il corso';
       return html`<article class="sa-catalog-card">
         ${courseArt(course)}
         <div class="sa-course-body">
@@ -150,7 +147,9 @@ export function renderStudentCatalog({ courses } = {}) {
             ${course.is_bundle ? html`<span class="sa-status">Percorso completo</span>` : ''}
           </div>
           <div class="sa-card-actions">
-            <a class="sa-btn ${owns ? 'sa-btn--quiet' : ''}" href="${href}">${label}${icon('arrow-right', 18)}</a>
+            ${owns ? html`<a class="sa-btn sa-btn--quiet" href="${course.is_bundle ? '/area/corsi' : courseHref(course)}">Vai ai miei corsi ${icon('arrow-right', 18)}</a>`
+              : html`<a class="sa-btn sa-btn--quiet" href="${catalogHref(course)}">Dettagli del corso ${icon('arrow-right', 18)}</a>`}
+            ${buyable && ctx ? html`<div class="sa-cart-buy"><p class="sa-order-total">${euro(course.salon_price_cents)}</p><form method="post" action="/area/carrello/aggiungi/${segment(course.slug)}">${csrfField(ctx)}<button class="sa-btn">Aggiungi al carrello</button></form></div>` : ''}
             ${!owns && !buyable ? html`<a class="sa-btn sa-btn--quiet" href="/call">Parlane con noi</a>` : ''}
           </div>
         </div>
@@ -164,6 +163,30 @@ export function renderStudentCatalog({ courses } = {}) {
   </div>`;
 }
 
+export function renderStudentCart({ courses = [], ctx, confirmation = false, paymentAvailable = true } = {}) {
+  const items = list(courses);
+  const total = items.reduce((sum, course) => sum + Number(course.salon_price_cents || 0), 0);
+  return html`<div class="sa-page">
+    ${pageHeading('Acquisto corsi', 'Il tuo carrello', 'Scegli i corsi che vuoi acquistare e completa l’ordine con pagamento presso il centro.')}
+    ${confirmation ? html`<div class="sa-cart-confirmation" role="status"><h2>Ordine ricevuto</h2><p>Attendi la contabilizzazione del saldo da parte dell’Academy. Il corso sarà sbloccato nella tua area quando l’amministrazione avrà confermato il pagamento.</p><a href="/area/acquisti">Controlla lo stato dell’ordine</a></div>` : ''}
+    ${!paymentAvailable ? html`<div class="sa-cart-confirmation" role="status"><p>Il pagamento presso il centro non è al momento disponibile. Contatta l’Academy per assistenza.</p></div>` : ''}
+    ${items.length ? html`<div class="sa-cart-list">${items.map((course) => html`<article class="sa-cart-item">
+      ${courseArt(course)}
+      <div class="sa-cart-item-copy"><h2>${course.title}</h2>${course.subtitle ? html`<p>${course.subtitle}</p>` : ''}
+        ${course.price_note ? html`<p class="small">${course.price_note}</p>` : ''}<strong>${euro(course.salon_price_cents)}</strong>
+      </div>
+      <form method="post" action="/area/carrello/rimuovi/${segment(course.id)}">${csrfField(ctx)}<button class="sa-btn sa-btn--quiet" type="submit">Rimuovi</button></form>
+    </article>`)}
+      <section class="sa-cart-summary"><h2>Riepilogo ordine</h2><p><span>Totale</span><strong>${euro(total)}</strong></p>
+        <p>Metodo di pagamento: <strong>Pagamento presso il centro</strong></p>
+        <p class="small">Le lezioni resteranno bloccate fino alla conferma del saldo da parte dell’Academy.</p>
+        ${paymentAvailable ? html`<form method="post" action="/area/carrello/checkout" class="form">${csrfField(ctx)}
+          <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto le <a href="/termini" target="_blank" rel="noopener">condizioni di vendita</a>. <span class="req">*</span></label></div>
+          <button class="sa-btn" type="submit">Conferma ordine con obbligo di pagamento</button></form>` : ''}
+      </section></div>` : html`<section class="sa-empty"><span class="sa-empty-mark">${icon('credit-card', 20)}</span><h2>Il carrello è vuoto</h2><p>Esplora il catalogo e aggiungi i corsi che vuoi acquistare.</p><a class="sa-btn" href="/area/esplora">Esplora i corsi ${icon('arrow-right', 18)}</a></section>`}
+  </div>`;
+}
+
 const orderStatus = {
   pending: ['In attesa di pagamento', 'warn'],
   partial: ['Pagamento parziale', 'warn'],
@@ -172,18 +195,19 @@ const orderStatus = {
   cancelled: ['Annullato', ''],
 };
 
-export function renderStudentOrders({ orders } = {}) {
+export function renderStudentOrders({ orders, orderReceived = false } = {}) {
   const items = list(orders);
   return html`<div class="sa-page">
     ${pageHeading('Riepilogo personale', 'I miei acquisti', 'Consulta i dettagli e lo stato degli ordini collegati al tuo account. L’accesso ai corsi è indicato nella sezione I miei corsi.')}
+    ${orderReceived ? html`<div class="sa-cart-confirmation" role="status"><h2>Ordine ricevuto</h2><p>Attendi la contabilizzazione del saldo. L’Academy sbloccherà il corso dopo aver confermato il pagamento presso il centro.</p></div>` : ''}
     ${items.length ? html`<div class="sa-order-list">${items.map((order) => {
       const [label, tone] = orderStatus[order.status] || [String(order.status || 'Ordine'), ''];
-      const canPay = ['pending', 'partial'].includes(order.status) && order.payment_token;
+      const canPay = ['pending', 'partial'].includes(order.status) && order.payment_token && order.method !== 'salone';
       return html`<article class="sa-order">
         <div class="sa-order-top"><div><p class="sa-eyebrow">Ordine #${order.id}</p><h2>${order.title}</h2></div><span class="sa-status ${tone === 'warn' ? 'sa-status--warn' : ''}">${label}</span></div>
         <p class="sa-order-total">${euro(order.agreed_price_cents)}</p>
         ${order.created_at ? html`<p>Data ordine: ${dateIt(order.created_at)}</p>` : ''}
-        ${order.method === 'salone' ? html`<p>Pagamento in salone${canPay ? ': in attesa della conferma del saldo da parte dell’Academy.' : '.'}</p>` : ''}
+        ${order.method === 'salone' ? html`<p>Pagamento in salone${['pending', 'partial'].includes(order.status) ? ': in attesa della conferma del saldo da parte dell’Academy.' : '.'}</p>` : ''}
         ${canPay ? html`<div class="sa-card-actions"><a class="sa-btn" href="/paga/${segment(order.payment_token)}">Completa il pagamento ${icon('arrow-right', 18)}</a></div>` : ''}
         ${order.has_document ? html`<p><a href="/area/acquisti/${segment(order.id)}/conferma.txt">Scarica la conferma e le condizioni</a></p>` : ''}
       </article>`;

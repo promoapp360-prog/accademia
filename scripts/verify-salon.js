@@ -41,8 +41,12 @@ try {
     const student = await createStudent(isolated, 'salone.test@example.test');
     const stranger = await createStudent(isolated, 'altra.test@example.test');
     const course = (await isolated.query('SELECT id, slug FROM courses WHERE NOT is_bundle ORDER BY id LIMIT 1')).rows[0];
+    const cartCourse = (await isolated.query('SELECT id, slug FROM courses WHERE NOT is_bundle AND id <> $1 ORDER BY id LIMIT 1', [course.id])).rows[0];
+    if (!cartCourse) throw new Error('Per verificare il carrello servono almeno due corsi standard nel catalogo di prova.');
     await isolated.query(`UPDATE courses SET sale_mode='online', sales_open=true, status='published',
       list_price_cents=10000,offer_price_cents=NULL,video_url='https://youtu.be/Abcdefgh123' WHERE id=$1`, [course.id]);
+    await isolated.query(`UPDATE courses SET sale_mode='contact', sales_open=true, status='published',
+      list_price_cents=14500,offer_price_cents=NULL WHERE id=$1`, [cartCourse.id]);
     const module = (await isolated.query('INSERT INTO modules(course_id,title) VALUES ($1,$2) RETURNING id', [course.id, 'Modulo di prova'])).rows[0];
     const lesson = (await isolated.query(`INSERT INTO lessons(module_id,title,body,video_url,published)
       VALUES ($1,'Lezione di prova','CONTENUTO RISERVATO DI TEST','https://youtu.be/Abcdefgh123',true) RETURNING id`, [module.id])).rows[0];
@@ -53,12 +57,60 @@ try {
     let browser;
     try {
       const base = `http://127.0.0.1:${server.address().port}`;
-      const client = new Client(base); const other = new Client(base); const admin = new Client(base);
+      const client = new Client(base); const other = new Client(base); const admin = new Client(base); const guest = new Client(base);
       if (process.env.SALON_BROWSER_CHECK === '1') browser = await salonBrowser(base);
       await isolated.query("UPDATE users SET phone = '3331234567' WHERE id = $1", [student.id]);
       await client.login(student.email, student.password);
       await other.login(stranger.email, stranger.password);
       await admin.loginAdmin(config.adminPassword);
+      check((await guest.get('/area/carrello')).status === 303, 'Il carrello richiede un account allieva autenticato');
+      const adminCart = await admin.get('/area/carrello');
+      check(adminCart.status === 303 && adminCart.headers.get('location') === '/admin', 'Il carrello non è accessibile al ruolo admin');
+      const learnerCatalog = await other.get('/area/esplora');
+      check(learnerCatalog.status === 200 && learnerCatalog.text.includes('/area/carrello/aggiungi/'),
+        'L’allieva può acquistare dal catalogo riservato');
+      const publicCourse = await other.get(`/corsi/${cartCourse.slug}`);
+      check(publicCourse.status === 200 && !publicCourse.text.includes('145,00'),
+        'Il prezzo resta nascosto nella pagina pubblica');
+      check((await other.post(`/area/carrello/aggiungi/${cartCourse.slug}`, {})).status === 303,
+        'Corso su richiesta aggiunto al carrello senza consulenza');
+      check((await other.post(`/area/carrello/aggiungi/${course.slug}`, {})).status === 303,
+        'Secondo corso aggiunto al carrello');
+      const cartPage = await other.get('/area/carrello');
+      check(cartPage.status === 200 && cartPage.text.includes('Pagamento presso il centro')
+        && cartPage.text.includes('name="terms"') && cartPage.text.includes('145,00')
+        && cartPage.text.includes('100,00'), 'Carrello riepiloga i corsi e richiede le condizioni');
+      if (browser) await browser.studentCart(other.jar);
+      check((await other.post('/area/carrello/checkout', {})).status === 303,
+        'Ordine non creato senza accettazione delle condizioni');
+      check((await isolated.query('SELECT id FROM orders WHERE user_id=$1', [stranger.id])).rows.length === 0,
+        'La mancata accettazione non crea vendite');
+      const cartCheckout = await other.post('/area/carrello/checkout', { terms: '1' });
+      check(cartCheckout.status === 303 && cartCheckout.location === '/area/acquisti?ordine=ricevuto',
+        'Carrello confermato senza una precedente consulenza');
+      const cartOrders = (await isolated.query('SELECT * FROM orders WHERE user_id=$1 ORDER BY id', [stranger.id])).rows;
+      check(cartOrders.length === 2 && cartOrders.every((order) => order.status === 'pending'
+        && order.method === 'salone' && order.provider === 'salone' && !order.checkout_token),
+      'Ogni corso crea un ordine in attesa di saldo presso il centro');
+      const cartDocuments = (await isolated.query(`SELECT count(*)::int AS total FROM order_documents
+        WHERE order_id IN (SELECT id FROM orders WHERE user_id=$1)
+          AND snapshot->>'accettazione_condizioni' = 'true'`, [stranger.id])).rows[0];
+      check(cartDocuments.total === 2, 'Accettazione delle condizioni archiviata per entrambi gli ordini');
+      check((await other.get('/area/acquisti?ordine=ricevuto')).text.includes('Attendi la contabilizzazione del saldo'),
+        'Conferma spiega l’attesa e lo sblocco successivo');
+      check(!(await other.get('/area/carrello')).text.includes('145,00'),
+        'Carrello svuotato dopo la conferma');
+      check((await isolated.query(`SELECT id FROM bookings WHERE contact_id IN
+        (SELECT id FROM contacts WHERE user_id=$1)`, [stranger.id])).rows.length === 0,
+      'Acquisto diretto disponibile senza aver prenotato una call');
+      for (const cartOrder of cartOrders) {
+        check((await isolated.query('SELECT id FROM enrollments WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL',
+          [stranger.id, cartOrder.course_id])).rows.length === 0, 'Corso ancora bloccato prima del saldo');
+        check((await admin.post(`/admin/vendite/${cartOrder.id}/conferma-salone`)).status === 303,
+          'Admin conferma il saldo del singolo corso');
+        check((await isolated.query('SELECT id FROM enrollments WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL',
+          [stranger.id, cartOrder.course_id])).rows.length === 1, 'Conferma admin sblocca soltanto il corso saldato');
+      }
       const learnerArea = await client.get('/area');
       check(learnerArea.status === 200 && !learnerArea.text.includes('href="/recesso"')
         && !learnerArea.text.includes('>Recedi dal contratto<'), 'Footer area allieve senza pulsante di recesso');
