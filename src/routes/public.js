@@ -295,6 +295,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     }
     ctx.setCookie('mb_unlock', result.token, { maxAge: result.maxAge });
     ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    await sendTemplate(db, config, ctx.settings, data.email, 'infoReceived', { name: data.first_name, course: c.title });
     await notifyAdmin(db, config, ctx.settings, { kind: 'price_request', what: 'richiesta prezzo', who: `${data.first_name} ${data.last_name}`, course: c.title, link: `${baseUrl(ctx, config)}/admin/crm/${result.contactId}` });
     ctx.redirect(landing ? `/l/${landing.slug}/prezzo` : `/corsi/${c.slug}/prezzo`);
   }

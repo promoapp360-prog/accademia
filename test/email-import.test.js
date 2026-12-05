@@ -51,6 +51,9 @@ test('recupero password autonomo: email solo per account esistenti, risposta ide
 
 test('richiesta prezzo e call: avviso a Mariangela e conferma alla persona', async () => {
   await new Client(ctx.base).post('/corsi/corso-base-laminazione-ciglia/prezzo', VALID_FORM);
+  const priceReceipt = smtp.messages.find((x) => x.to === VALID_FORM.email);
+  assert.equal(priceReceipt.subject, 'Abbiamo ricevuto la tua richiesta di informazioni');
+  assert.match(priceReceipt.text, /Corso base di laminazione ciglia/);
   const notice = smtp.messages.find((x) => x.to === 'mariangela@example.test' && /richiesta prezzo/.test(x.subject));
   assert.ok(notice); assert.match(notice.text, /academy\.example\.test\/admin\/crm\/\d+/);
   assert.doesNotMatch(notice.text, /€/);
