@@ -40,6 +40,8 @@ try {
     await bootstrapAdmin(isolated, config);
     const student = await createStudent(isolated, 'salone.test@example.test');
     const stranger = await createStudent(isolated, 'altra.test@example.test');
+    const stripeStudent = await createStudent(isolated, 'stripe.test@example.test');
+    const switchStudent = await createStudent(isolated, 'switch.test@example.test');
     const course = (await isolated.query('SELECT id, slug FROM courses WHERE NOT is_bundle ORDER BY id LIMIT 1')).rows[0];
     const cartCourse = (await isolated.query('SELECT id, slug FROM courses WHERE NOT is_bundle AND id <> $1 ORDER BY id LIMIT 1', [course.id])).rows[0];
     if (!cartCourse) throw new Error('Per verificare il carrello servono almeno due corsi standard nel catalogo di prova.');
@@ -85,7 +87,7 @@ try {
         'Ordine non creato senza accettazione delle condizioni');
       check((await isolated.query('SELECT id FROM orders WHERE user_id=$1', [stranger.id])).rows.length === 0,
         'La mancata accettazione non crea vendite');
-      const cartCheckout = await other.post('/area/carrello/checkout', { terms: '1' });
+      const cartCheckout = await other.post('/area/carrello/checkout', { terms: '1', provider: 'salone' });
       check(cartCheckout.status === 303 && cartCheckout.location === '/area/acquisti?ordine=ricevuto',
         'Carrello confermato senza una precedente consulenza');
       const cartOrders = (await isolated.query('SELECT * FROM orders WHERE user_id=$1 ORDER BY id', [stranger.id])).rows;
@@ -98,6 +100,112 @@ try {
       check(cartDocuments.total === 2, 'Accettazione delle condizioni archiviata per entrambi gli ordini');
       check((await other.get('/area/acquisti?ordine=ricevuto')).text.includes('Attendi la contabilizzazione del saldo'),
         'Conferma spiega l’attesa e lo sblocco successivo');
+
+      const savedPayments = config.payments;
+      const originalFetch = globalThis.fetch;
+      const webhookSecret = 'whsec_test_synthetic_only';
+      let stripeSession;
+      let stripeSessionNumber = 0;
+      config.payments = { ...config.payments, stripe: {
+        secretKey: 'sk_test_synthetic_only', webhookSecret, apiBase: 'https://api.stripe.com', testMode: true,
+      } };
+      globalThis.fetch = async (input, init = {}) => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (!String(url).startsWith('https://api.stripe.com/')) return originalFetch(input, init);
+        const parsed = new URL(url);
+        if (parsed.pathname === '/v1/checkout/sessions' && init.method === 'POST') {
+          const form = new URLSearchParams(String(init.body || ''));
+          const lineIndexes = [...new Set([...form.keys()].map((key) => key.match(/^line_items\[(\d+)\]\[price_data\]\[unit_amount\]$/)?.[1]).filter(Boolean))];
+          const amount = lineIndexes.reduce((sum, index) => sum + Number(form.get(`line_items[${index}][price_data][unit_amount]`)), 0);
+          stripeSession = {
+            id: `cs_test_cart_verify_${++stripeSessionNumber}`, status: 'open', payment_status: 'unpaid',
+            currency: 'eur', amount_total: amount, payment_intent: `pi_test_cart_verify_${stripeSessionNumber}`,
+            client_reference_id: form.get('client_reference_id'),
+            metadata: {
+              cart_checkout: form.get('metadata[cart_checkout]'),
+              cart_order_ids: form.get('metadata[cart_order_ids]'),
+              cart_user_id: form.get('metadata[cart_user_id]'),
+            },
+          };
+          return new Response(JSON.stringify({ id: stripeSession.id, url: `https://checkout.stripe.com/c/pay/${stripeSession.id}` }),
+            { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        const match = parsed.pathname.match(/^\/v1\/checkout\/sessions\/(cs_[\w]+)(\/expire)?$/);
+        if (match && init.method === 'POST' && match[2]) {
+          stripeSession = { ...stripeSession, status: 'expired' };
+          return new Response(JSON.stringify(stripeSession), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        if (match && init.method !== 'POST' && stripeSession?.id === match[1]) {
+          return new Response(JSON.stringify(stripeSession), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        return new Response(JSON.stringify({ error: { code: 'unexpected_test_request' } }), {
+          status: 400, headers: { 'content-type': 'application/json' },
+        });
+      };
+      try {
+        const stripeBuyer = new Client(base);
+        await stripeBuyer.login(stripeStudent.email, stripeStudent.password);
+        check((await stripeBuyer.post(`/area/carrello/aggiungi/${cartCourse.slug}`, {})).status === 303
+          && (await stripeBuyer.post(`/area/carrello/aggiungi/${course.slug}`, {})).status === 303,
+        'L’allieva può mettere più corsi nel carrello Stripe');
+        const stripeCart = await stripeBuyer.get('/area/carrello');
+        check(stripeCart.status === 200 && stripeCart.text.includes('Pagamento online con Stripe')
+          && stripeCart.text.includes('Pagamento presso il centro'), 'Il carrello mostra Stripe e pagamento in sede');
+        const stripeStart = await stripeBuyer.post('/area/carrello/checkout', { terms: '1', provider: 'stripe' });
+        check(stripeStart.status === 303 && stripeStart.location === `https://checkout.stripe.com/c/pay/${stripeSession.id}`,
+          'Il carrello avvia una singola sessione Stripe per tutti i corsi');
+        const waitingStripe = (await isolated.query('SELECT * FROM orders WHERE user_id=$1 ORDER BY id', [stripeStudent.id])).rows;
+        check(waitingStripe.length === 2 && waitingStripe.every((order) => order.status === 'pending'
+          && order.provider === 'stripe' && order.provider_session === stripeSession.id),
+        'Gli ordini restano bloccati e collegati alla stessa sessione Stripe');
+        check((await isolated.query('SELECT id FROM enrollments WHERE user_id=$1', [stripeStudent.id])).rows.length === 0,
+          'Nessun corso si sblocca prima della conferma Stripe');
+
+        const expectedCartAmount = stripeSession.amount_total;
+        stripeSession = { ...stripeSession, status: 'complete', payment_status: 'paid', amount_total: expectedCartAmount + 1 };
+        const mismatchedReturn = await stripeBuyer.get(`/area/carrello/esito?session_id=${stripeSession.id}`);
+        check(mismatchedReturn.status === 303 && mismatchedReturn.headers.get('location') === '/area/carrello'
+          && (await isolated.query('SELECT id FROM enrollments WHERE user_id=$1', [stripeStudent.id])).rows.length === 0,
+        'Un importo Stripe non corrispondente non sblocca gli accessi');
+        stripeSession = { ...stripeSession, amount_total: expectedCartAmount };
+        const stripeReturn = await stripeBuyer.get(`/area/carrello/esito?session_id=${stripeSession.id}`);
+        check(stripeReturn.status === 303 && stripeReturn.headers.get('location') === '/area/acquisti?ordine=pagato',
+          'Il ritorno Stripe conferma il pagamento e porta agli acquisti');
+        const paidStripe = (await isolated.query('SELECT * FROM orders WHERE user_id=$1 ORDER BY id', [stripeStudent.id])).rows;
+        check(paidStripe.every((order) => order.status === 'paid')
+          && (await isolated.query('SELECT id FROM enrollments WHERE user_id=$1', [stripeStudent.id])).rows.length === 2,
+        'Pagamento Stripe confermato, registrato una volta e accessi sbloccati');
+
+        const eventBody = JSON.stringify({ type: 'checkout.session.completed', data: { object: stripeSession } });
+        const timestamp = Math.floor(Date.now() / 1000);
+        const signature = crypto.createHmac('sha256', webhookSecret).update(`${timestamp}.${eventBody}`).digest('hex');
+        const webhookResponse = await originalFetch(`${base}/pagamenti/webhook/stripe`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${timestamp},v1=${signature}` },
+          body: eventBody,
+        });
+        check(webhookResponse.status === 200, 'Il webhook Stripe riconosce il pagamento già elaborato senza duplicarlo');
+        check((await isolated.query('SELECT id FROM payments WHERE order_id IN (SELECT id FROM orders WHERE user_id=$1)', [stripeStudent.id])).rows.length === 2,
+          'Il webhook non duplica gli incassi');
+
+        const firstSessionId = stripeSession.id;
+        const switchBuyer = new Client(base);
+        await switchBuyer.login(switchStudent.email, switchStudent.password);
+        check((await switchBuyer.post(`/area/carrello/aggiungi/${course.slug}`, {})).status === 303,
+          'Aggiunta corso per verificare il cambio metodo');
+        check((await switchBuyer.post('/area/carrello/checkout', { terms: '1', provider: 'stripe' })).status === 303,
+          'Avvio checkout Stripe prima del cambio metodo');
+        const abandonedSessionId = stripeSession.id;
+        const switchToSalon = await switchBuyer.post('/area/carrello/checkout', { terms: '1', provider: 'salone' });
+        check(switchToSalon.status === 303 && switchToSalon.headers.get('location') === '/area/acquisti?ordine=ricevuto'
+          && stripeSession.status === 'expired', 'La sessione Stripe viene chiusa prima del passaggio al pagamento in sede');
+        const switchedOrder = (await isolated.query('SELECT * FROM orders WHERE user_id=$1', [switchStudent.id])).rows[0];
+        check(switchedOrder.provider === 'salone' && switchedOrder.provider_session === '' && switchedOrder.status === 'pending',
+          'Il cambio metodo mantiene l’ordine in attesa senza una sessione Stripe attiva');
+        check(abandonedSessionId !== firstSessionId, 'Il carrello crea una sessione distinta per l’ordine successivo');
+      } finally {
+        globalThis.fetch = originalFetch;
+        config.payments = savedPayments;
+      }
       check(!(await other.get('/area/carrello')).text.includes('145,00'),
         'Carrello svuotato dopo la conferma');
       check((await isolated.query(`SELECT id FROM bookings WHERE contact_id IN

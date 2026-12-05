@@ -20,7 +20,7 @@ function startFake() {
       calls.stripe = { amount: +p.get('line_items[0][price_data][unit_amount]'), order: p.get('metadata[order_id]'), auth: req.headers.authorization };
       return send(200, { id: 'cs_test_abc123', url: 'https://checkout.stripe.com/c/pay/cs_test_abc123' });
     }
-    if (req.url === '/v1/checkout/sessions/cs_test_abc123') return send(200, { id: 'cs_test_abc123', payment_status: calls.stripe.unpaid ? 'unpaid' : 'paid', currency: 'eur', amount_total: calls.stripe.amount, metadata: { order_id: calls.stripe.order }, payment_intent: 'pi_test_1' });
+    if (req.url === '/v1/checkout/sessions/cs_test_abc123') return send(200, { id: 'cs_test_abc123', status: 'complete', payment_status: calls.stripe.unpaid ? 'unpaid' : 'paid', currency: 'eur', amount_total: calls.stripe.amount, metadata: { order_id: calls.stripe.order }, payment_intent: 'pi_test_1' });
     if (req.url === '/v1/oauth2/token') return send(200, { access_token: 'tok' });
     if (req.url === '/v2/checkout/orders' && req.method === 'POST') {
       const b = JSON.parse(body); calls.paypal = { value: b.purchase_units[0].amount.value, custom: b.purchase_units[0].custom_id };
@@ -120,7 +120,7 @@ test('Stripe (test): sessione con importo del server, conferma verificata, webho
   assert.equal((await c.get(`/paga/${order.checkout_token}/esito?p=stripe&session_id=cs_test_abc123`)).status, 402, 'non ancora pagato');
   calls.stripe.unpaid = false;
   // webhook con firma valida
-  const payload = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: 'cs_test_abc123', payment_status: 'paid', currency: 'eur', amount_total: 35000, metadata: { order_id: String(order.id) }, payment_intent: 'pi_test_1' } } });
+  const payload = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: 'cs_test_abc123', status: 'complete', payment_status: 'paid', currency: 'eur', amount_total: 35000, metadata: { order_id: String(order.id) }, payment_intent: 'pi_test_1' } } });
   const t = Math.floor(Date.now() / 1000);
   const sig = crypto.createHmac('sha256', 'whsec_test').update(`${t}.${payload}`).digest('hex');
   const bad = await fetch(ctx.base + '/pagamenti/webhook/stripe', { method: 'POST', body: payload, headers: { 'stripe-signature': `t=${t},v1=${'0'.repeat(64)}`, 'content-type': 'application/json' } });

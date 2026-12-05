@@ -1,4 +1,4 @@
-import { html, euro, dateIt } from './html.js';
+import { html, raw, euro, dateIt } from './html.js';
 import { uiIcon } from './icons.js';
 import { courseCover } from './course-cover.js';
 import { csrfField } from './layout.js';
@@ -163,13 +163,15 @@ export function renderStudentCatalog({ courses, ctx } = {}) {
   </div>`;
 }
 
-export function renderStudentCart({ courses = [], ctx, confirmation = false, paymentAvailable = true } = {}) {
+export function renderStudentCart({ courses = [], ctx, confirmation = false, paymentAvailable = true, paymentMethods = ['salone'], paymentCancelled = false } = {}) {
   const items = list(courses);
   const total = items.reduce((sum, course) => sum + Number(course.salon_price_cents || 0), 0);
+  const methods = paymentAvailable ? list(paymentMethods).filter((method) => ['salone', 'stripe'].includes(method)) : [];
   return html`<div class="sa-page">
-    ${pageHeading('Acquisto corsi', 'Il tuo carrello', 'Scegli i corsi che vuoi acquistare e completa l’ordine con pagamento presso il centro.')}
+    ${pageHeading('Acquisto corsi', 'Il tuo carrello', 'Rivedi i corsi scelti, seleziona il pagamento e conferma le condizioni di vendita.')}
     ${confirmation ? html`<div class="sa-cart-confirmation" role="status"><h2>Ordine ricevuto</h2><p>Attendi la contabilizzazione del saldo da parte dell’Academy. Il corso sarà sbloccato nella tua area quando l’amministrazione avrà confermato il pagamento.</p><a href="/area/acquisti">Controlla lo stato dell’ordine</a></div>` : ''}
-    ${!paymentAvailable ? html`<div class="sa-cart-confirmation" role="status"><p>Il pagamento presso il centro non è al momento disponibile. Contatta l’Academy per assistenza.</p></div>` : ''}
+    ${paymentCancelled ? html`<div class="sa-cart-confirmation" role="status"><h2>Pagamento non completato</h2><p>Nessun corso è stato sbloccato. Puoi riprovare con uno dei metodi disponibili qui sotto.</p></div>` : ''}
+    ${!paymentAvailable ? html`<div class="sa-cart-confirmation" role="status"><p>Non sono disponibili metodi di pagamento per questo carrello. Contatta l’Academy per assistenza.</p></div>` : ''}
     ${items.length ? html`<div class="sa-cart-list">${items.map((course) => html`<article class="sa-cart-item">
       ${courseArt(course)}
       <div class="sa-cart-item-copy"><h2>${course.title}</h2>${course.subtitle ? html`<p>${course.subtitle}</p>` : ''}
@@ -178,9 +180,13 @@ export function renderStudentCart({ courses = [], ctx, confirmation = false, pay
       <form method="post" action="/area/carrello/rimuovi/${segment(course.id)}">${csrfField(ctx)}<button class="sa-btn sa-btn--quiet" type="submit">Rimuovi</button></form>
     </article>`)}
       <section class="sa-cart-summary"><h2>Riepilogo ordine</h2><p><span>Totale</span><strong>${euro(total)}</strong></p>
-        <p>Metodo di pagamento: <strong>Pagamento presso il centro</strong></p>
-        <p class="small">Le lezioni resteranno bloccate fino alla conferma del saldo da parte dell’Academy.</p>
-        ${paymentAvailable ? html`<form method="post" action="/area/carrello/checkout" class="form">${csrfField(ctx)}
+        ${paymentAvailable && methods.length ? html`<form method="post" action="/area/carrello/checkout" class="form">${csrfField(ctx)}
+          <fieldset class="sa-cart-methods"><legend>Metodo di pagamento</legend>
+            ${methods.map((method, index) => html`<label><input type="radio" name="provider" value="${method}" ${index === 0 ? raw('checked') : ''} required>
+              <span>${method === 'stripe' ? 'Pagamento online con Stripe' : 'Pagamento presso il centro'}</span></label>`)}
+          </fieldset>
+          ${methods.includes('stripe') ? html`<p class="small">Stripe mostrerà i metodi attivi nell’account dell’Academy, come carte, wallet o Klarna se disponibili.</p>` : ''}
+          ${methods.includes('salone') ? html`<p class="small">Con il pagamento in sede, le lezioni restano bloccate fino alla conferma del saldo da parte dell’Academy.</p>` : ''}
           <div class="check"><input type="checkbox" id="f-terms" name="terms" value="1" required><label for="f-terms">Ho letto e accetto le <a href="/termini" target="_blank" rel="noopener">condizioni di vendita</a>. <span class="req">*</span></label></div>
           <button class="sa-btn" type="submit">Conferma ordine con obbligo di pagamento</button></form>` : ''}
       </section></div>` : html`<section class="sa-empty"><span class="sa-empty-mark">${icon('credit-card', 20)}</span><h2>Il carrello è vuoto</h2><p>Esplora il catalogo e aggiungi i corsi che vuoi acquistare.</p><a class="sa-btn" href="/area/esplora">Esplora i corsi ${icon('arrow-right', 18)}</a></section>`}

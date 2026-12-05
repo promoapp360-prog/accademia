@@ -159,17 +159,34 @@ test('Il catalogo allieve collega i corsi acquistabili al carrello senza esporre
   assert.match(String(renderStudentCatalog({ courses: [course] })), /corso-base-laminazione-ciglia\.webp/);
 });
 
-test('Il carrello mostra un solo metodo, richiede le condizioni e spiega lo sblocco manuale', () => {
+test('Il catalogo consente l’acquisto diretto quando Stripe è attivo anche senza pagamento in sede', async () => {
+  const row = { ...course, sales_open: true, has_access: false, list_price_cents: 15000, offer_price_cents: null };
+  const db = { async query() { return { rows: [row] }; } };
+  const [withStripe] = await studentCatalog(db, student.id, { payments: { stripe: { secretKey: 'configured' } } }, {
+    payment_methods: { salon: false, stripe: true },
+  });
+  const [withoutStripe] = await studentCatalog(db, student.id, { payments: {} }, {
+    payment_methods: { salon: false, stripe: true },
+  });
+  assert.equal(withStripe.can_buy, true);
+  assert.equal(withoutStripe.can_buy, false);
+});
+
+test('Il carrello mostra Stripe e pagamento in centro, richiedendo le condizioni', () => {
   const html = String(renderStudentCart({
     ctx: { csrf: 'token' },
     confirmation: true,
     courses: [{ ...course, salon_price_cents: 12000 }],
+    paymentMethods: ['stripe', 'salone'],
   }));
   assert.match(html, /Pagamento presso il centro/);
+  assert.match(html, /Pagamento online con Stripe/);
+  assert.match(html, /Klarna se disponibili/);
+  assert.match(html, /name="provider" value="stripe"/);
   assert.match(html, /name="terms"/);
   assert.match(html, /Conferma ordine con obbligo di pagamento/);
   assert.match(html, /corso sarà sbloccato/);
-  assert.doesNotMatch(html, /Stripe|PayPal|Carta di credito/);
+  assert.doesNotMatch(html, /PayPal/);
 });
 
 test('Acquisti e attestati sono selezionati esclusivamente per la proprietaria', async () => {

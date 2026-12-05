@@ -35,11 +35,17 @@ async function stripeApi(cfg, method, path, body) {
   return data;
 }
 
-export async function stripeCreateSession(cfg, { orderId, amountCents, title, email, successUrl, cancelUrl, metadata }) {
+export async function stripeCreateSession(cfg, { orderId, amountCents, title, email, successUrl, cancelUrl, metadata, lineItems }) {
+  const items = Array.isArray(lineItems) && lineItems.length
+    ? lineItems.map((item) => ({ quantity: 1, price_data: {
+      currency: 'eur', unit_amount: item.amountCents,
+      product_data: { name: String(item.title || 'Corso').slice(0, 120) },
+    } }))
+    : [{ quantity: 1, price_data: { currency: 'eur', unit_amount: amountCents, product_data: { name: title } } }];
   const s = await stripeApi(cfg, 'POST', '/v1/checkout/sessions', {
     mode: 'payment', client_reference_id: String(orderId), customer_email: email || undefined,
     success_url: successUrl, cancel_url: cancelUrl, locale: 'it', metadata: metadata || { order_id: String(orderId) },
-    line_items: { 0: { quantity: 1, price_data: { currency: 'eur', unit_amount: amountCents, product_data: { name: title } } } },
+    line_items: items,
   });
   return { id: s.id, url: s.url };
 }
@@ -47,6 +53,11 @@ export async function stripeCreateSession(cfg, { orderId, amountCents, title, em
 export async function stripeGetSession(cfg, id) {
   if (!/^cs_[\w]+$/.test(id)) throw new PaymentError('Sessione non valida');
   return stripeApi(cfg, 'GET', `/v1/checkout/sessions/${id}`);
+}
+
+export async function stripeExpireSession(cfg, id) {
+  if (!/^cs_[\w]+$/.test(id)) throw new PaymentError('Sessione non valida');
+  return stripeApi(cfg, 'POST', `/v1/checkout/sessions/${id}/expire`, {});
 }
 
 // Verifica della firma dei webhook Stripe (header Stripe-Signature: t=...,v1=...)

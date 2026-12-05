@@ -1,5 +1,6 @@
 import { accessibleCourses, courseProgress } from './access.js';
 import { priceInfo } from './contacts.js';
+import { availableProviders } from './payments.js';
 
 export async function studentCourses(db, userId) {
   const courses = await accessibleCourses(db, userId);
@@ -9,7 +10,7 @@ export async function studentCourses(db, userId) {
 }
 
 // Il prezzo è visibile solo nel catalogo autenticato; video e materiali restano protetti.
-export async function studentCatalog(db, userId, _config, settings) {
+export async function studentCatalog(db, userId, config, settings) {
   const result = await db.query(`
     SELECT c.id, c.slug, c.title, c.subtitle, c.duration, c.cover_file_id,
       c.is_bundle, c.sale_mode, c.sales_open,
@@ -22,14 +23,14 @@ export async function studentCatalog(db, userId, _config, settings) {
             (SELECT bundle_id FROM bundle_items WHERE course_id = c.id))
       ) AS has_access
     FROM courses c WHERE c.status = 'published' ORDER BY c.position, c.id`, [userId]);
-  const salonAvailable = settings.payment_methods?.salon !== false;
+  const checkoutAvailable = availableProviders(config, settings).some((provider) => ['salone', 'stripe'].includes(provider));
   return result.rows.map((course) => {
     const pricing = priceInfo(course);
     const price = pricing.offer ?? pricing.list;
     return {
       ...course,
       salon_price_cents: price,
-      can_buy: !course.has_access && course.sales_open && salonAvailable && Number(price) > 0,
+      can_buy: !course.has_access && course.sales_open && checkoutAvailable && Number(price) > 0,
     };
   });
 }

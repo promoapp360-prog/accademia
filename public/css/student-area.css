@@ -216,6 +216,10 @@
 .sa-cart-summary .small { display: block; }
 .sa-cart-summary .form { margin-top: .45rem; }
 .sa-cart-summary .sa-btn { width: 100%; }
+.sa-cart-methods { display: grid; gap: .4rem; margin: 0; padding: .8rem; border: 1px solid var(--sa-line); border-radius: 10px; }
+.sa-cart-methods legend { padding-inline: .25rem; font-weight: 500; }
+.sa-cart-methods label { min-height: 44px; display: flex; align-items: center; gap: .6rem; }
+.sa-cart-methods input { width: 18px; height: 18px; accent-color: var(--sa-rose-deep); }
 .sa-cart-confirmation { margin: 0 0 1rem; background: #fff8fa; border-color: #e9c6cf; }
 .sa-cart-confirmation p { margin: .4rem 0; }
 .sa-cart-confirmation a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 500; }

@@ -8,8 +8,9 @@ import { renderStudentCart } from '../views/student-dashboard.js';
 import { requireStudent } from '../services/auth.js';
 import { isPriceUnlocked, priceInfo, normalizePhone } from '../services/contacts.js';
 import { redeemCode, discountedPrice, describeCode, DiscountError } from '../services/discounts.js';
-import { availableProviders, PROVIDER_LABEL, PaymentError, stripeCreateSession, stripeGetSession, stripeVerifySignature, paypalCreateOrder, paypalCapture } from '../services/payments.js';
+import { availableProviders, PROVIDER_LABEL, PaymentError, stripeCreateSession, stripeGetSession, stripeExpireSession, stripeVerifySignature, paypalCreateOrder, paypalCapture } from '../services/payments.js';
 import { recordOnlinePayment } from '../services/orders.js';
+import { settleStripeCart, stripeCartOrderIds } from '../services/stripe-cart.js';
 import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 import { applyGiftCard, GiftError } from '../services/gifts.js';
 import { confirmGiftStripe } from './gifts.js';
@@ -23,7 +24,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
   const page = (ctx, title, body, status = 200) => ctx.html(layout(ctx, { title, noindex: true, body: html`<section class="wrap narrow block">${body}</section>` }), status);
   const loginFirst = (ctx) => { ctx.redirect('/accedi?next=' + encodeURIComponent(ctx.url.pathname)); return false; };
   const studentPage = (ctx, title, body) => ctx.html(studentLayout(ctx, { title, body }));
-  const salonAvailable = (ctx) => ctx.settings.payment_methods?.salon !== false;
+  const cartPaymentMethods = (ctx) => providers(ctx).filter((provider) => ['salone', 'stripe'].includes(provider));
 
   function studentCartIds(ctx) {
     try {
@@ -40,10 +41,21 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
   async function loadStudentCart(ctx, ids = studentCartIds(ctx)) {
     if (!ids.length) return [];
     const rows = (await db.query(`SELECT c.id, c.slug, c.title, c.subtitle, c.duration, c.cover_file_id, c.is_bundle,
-        c.list_price_cents, c.offer_price_cents, c.offer_ends_at, c.price_note
+        c.list_price_cents, c.offer_price_cents, c.offer_ends_at, c.price_note,
+        pending.id AS pending_order_id, pending.pending_price,
+        pending.provider AS pending_provider, pending.provider_session AS pending_session
       FROM jsonb_array_elements_text($1::jsonb) WITH ORDINALITY AS selected(id, position)
       JOIN courses c ON c.id = selected.id::bigint
-      WHERE c.status = 'published' AND c.sales_open
+      LEFT JOIN LATERAL (
+        SELECT o.id, o.provider, o.provider_session,
+          GREATEST(o.agreed_price_cents - COALESCE((SELECT sum(CASE WHEN p.kind='payment' THEN p.amount_cents ELSE -p.amount_cents END)
+            FROM payments p WHERE p.order_id=o.id),0),0)::int AS pending_price
+        FROM orders o WHERE o.user_id = $2 AND o.course_id = c.id
+          AND o.source = 'online' AND o.provider IN ('salone','stripe')
+          AND o.status IN ('pending','partial')
+        ORDER BY o.id DESC LIMIT 1
+      ) pending ON true
+      WHERE ((c.status = 'published' AND c.sales_open) OR pending.id IS NOT NULL)
         AND NOT EXISTS (
           SELECT 1 FROM enrollments e
           WHERE e.user_id = $2 AND e.revoked_at IS NULL AND e.starts_at <= now()
@@ -52,8 +64,70 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
               (SELECT bundle_id FROM bundle_items WHERE course_id = c.id))
         )
       ORDER BY selected.position`, [JSON.stringify(ids), ctx.user.id])).rows;
-    return rows.map((course) => ({ ...course, salon_price_cents: priceOf(course) }))
+    return rows.map((course) => ({ ...course,
+      salon_price_cents: course.pending_price ?? priceOf(course),
+      price_note: course.pending_order_id ? '' : course.price_note,
+    }))
       .filter((course) => Number(course.salon_price_cents) > 0);
+  }
+
+  async function pendingCartOrders(ctx, ids) {
+    if (!ids.length) return [];
+    return (await db.query(`SELECT o.id, o.course_id, o.user_id, o.source, o.status, o.provider, o.method,
+        o.provider_session, o.agreed_price_cents,
+        COALESCE((SELECT sum(CASE WHEN p.kind='payment' THEN p.amount_cents ELSE -p.amount_cents END)
+          FROM payments p WHERE p.order_id=o.id),0)::int AS received
+      FROM jsonb_array_elements_text($1::jsonb) WITH ORDINALITY AS selected(id, position)
+      JOIN orders o ON o.course_id = selected.id::bigint
+      WHERE o.user_id = $2 AND o.status IN ('pending','partial')
+      ORDER BY selected.position, o.id DESC`, [JSON.stringify(ids), ctx.user.id])).rows;
+  }
+
+  async function processPaidCartSession(ctx, session) {
+    const payment = await settleStripeCart(db, session, { userId: ctx.user.id });
+    for (let index = 0; index < payment.orders.length; index++) {
+      await afterPaid(ctx, payment.orders[index], payment.due?.[index] || 0, payment.results[index]);
+    }
+    return payment;
+  }
+
+  async function prepareCartPayment(ctx, ids, provider) {
+    const pending = await pendingCartOrders(ctx, ids);
+    if (pending.some((order) => order.source !== 'online' || !['salone', 'stripe'].includes(order.provider))) {
+      throw new HttpError(409, 'Esiste già un ordine gestito dall’Academy per uno dei corsi. Verifica I miei acquisti prima di procedere.');
+    }
+    const sessionIds = [...new Set(pending.filter((order) => order.provider === 'stripe' && order.provider_session)
+      .map((order) => order.provider_session))];
+    let reusable = null;
+    for (const sessionId of sessionIds) {
+      if (!config.payments.stripe) throw new HttpError(409, 'È presente un pagamento Stripe in corso. Completa la sessione esistente o contatta l’Academy.');
+      const session = await stripeGetSession(config.payments.stripe, sessionId);
+      if (session.status === 'complete') {
+        if (session.payment_status === 'paid') {
+          await processPaidCartSession(ctx, session);
+          return { paid: true };
+        }
+        throw new HttpError(409, 'Il pagamento Stripe è in verifica. Attendi l’aggiornamento dell’ordine prima di riprovare.');
+      }
+      if (session.status !== 'open') continue;
+      let matchesBasket = false;
+      try {
+        const sessionOrderIds = stripeCartOrderIds(session);
+        const pendingIds = pending.filter((order) => order.provider_session === sessionId).map((order) => String(order.id)).sort();
+        matchesBasket = sessionOrderIds.slice().sort().join(',') === pendingIds.join(',')
+          && pending.length === ids.length && pendingIds.length === ids.length;
+      } catch { /* Sessioni Stripe anteriori al carrello non vengono riutilizzate. */ }
+      if (provider === 'stripe' && matchesBasket && !reusable) {
+        if (pending.some((order) => order.provider_session === sessionId && Number(order.received) > 0)) {
+          await stripeExpireSession(config.payments.stripe, sessionId);
+          continue;
+        }
+        reusable = session;
+      } else {
+        await stripeExpireSession(config.payments.stripe, sessionId);
+      }
+    }
+    return { pending, reusable };
   }
 
   router.get('/area/carrello', async (ctx) => {
@@ -62,12 +136,16 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     const courses = await loadStudentCart(ctx, ids);
     const validIds = courses.map((course) => String(course.id));
     if (ids.join(',') !== validIds.join(',')) saveStudentCart(ctx, validIds);
-    return studentPage(ctx, 'Il tuo carrello', renderStudentCart({ courses, ctx, paymentAvailable: salonAvailable(ctx) }));
+    const paymentMethods = cartPaymentMethods(ctx);
+    return studentPage(ctx, 'Il tuo carrello', renderStudentCart({
+      courses, ctx, paymentAvailable: paymentMethods.length > 0, paymentMethods,
+      paymentCancelled: ctx.query.pagamento === 'annullato',
+    }));
   });
 
   router.post('/area/carrello/aggiungi/:slug', async (ctx) => {
     if (!requireStudent(ctx)) return false;
-    if (!salonAvailable(ctx)) { ctx.flashNext('Il pagamento presso il centro non è al momento disponibile.', 'err'); return ctx.redirect('/area/esplora'); }
+    if (!cartPaymentMethods(ctx).length) { ctx.flashNext('Non sono disponibili metodi di pagamento online.', 'err'); return ctx.redirect('/area/esplora'); }
     const course = (await db.query(`SELECT c.id, c.slug, c.title, c.sales_open, c.status,
         c.list_price_cents, c.offer_price_cents, c.offer_ends_at
       FROM courses c WHERE c.slug = $1 AND c.status = 'published'`, [ctx.params.slug])).rows[0];
@@ -81,6 +159,9 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
         AND (e.course_id = $2 OR e.course_id IN (SELECT bundle_id FROM bundle_items WHERE course_id = $2)) LIMIT 1`,
     [ctx.user.id, course.id])).rows.length > 0;
     if (alreadyOwned) { ctx.flashNext('Hai già accesso a questo corso.', 'err'); return ctx.redirect('/area/corsi'); }
+    const pending = (await db.query(`SELECT id FROM orders WHERE user_id = $1 AND course_id = $2
+      AND status IN ('pending','partial') ORDER BY id DESC LIMIT 1`, [ctx.user.id, course.id])).rows[0];
+    if (pending) { ctx.flashNext('Hai già un ordine in attesa per questo corso. Controlla I miei acquisti.', 'err'); return ctx.redirect('/area/acquisti'); }
     const ids = studentCartIds(ctx);
     if (ids.includes(String(course.id))) {
       ctx.flashNext('Il corso è già nel tuo carrello.');
@@ -101,11 +182,35 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
 
   router.post('/area/carrello/checkout', async (ctx) => {
     if (!requireStudent(ctx)) return false;
-    if (!salonAvailable(ctx)) { ctx.flashNext('Il pagamento presso il centro non è al momento disponibile.', 'err'); return ctx.redirect('/area/carrello'); }
     if (ctx.body.terms !== '1') { ctx.flashNext('Per procedere devi accettare le condizioni di vendita.', 'err'); return ctx.redirect('/area/carrello'); }
+    const paymentMethods = cartPaymentMethods(ctx);
+    const provider = String(ctx.body.provider || '');
+    if (!paymentMethods.includes(provider)) {
+      ctx.flashNext('Seleziona un metodo di pagamento disponibile.', 'err');
+      return ctx.redirect('/area/carrello');
+    }
     if (!rateLimit(`student-cart:${ctx.user.id}`, 8, 10 * 60_000)) throw new HttpError(429, 'Hai inviato troppi ordini. Riprova tra qualche minuto.');
     const ids = studentCartIds(ctx);
     if (!ids.length) { ctx.flashNext('Il tuo carrello è vuoto.', 'err'); return ctx.redirect('/area/carrello'); }
+
+    let prepared;
+    try {
+      prepared = await prepareCartPayment(ctx, ids, provider);
+      if (prepared.paid) {
+        ctx.clearCookie('mb_cart');
+        return ctx.redirect('/area/acquisti?ordine=pagato');
+      }
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 409) {
+        ctx.flashNext(error.message, 'err');
+        return ctx.redirect('/area/carrello');
+      }
+      if (error instanceof PaymentError) {
+        ctx.flashNext('Non è stato possibile verificare la sessione Stripe. Il carrello è ancora disponibile; riprova o contatta l’Academy.', 'err');
+        return ctx.redirect('/area/carrello');
+      }
+      throw error;
+    }
 
     let orderIds;
     try {
@@ -122,9 +227,7 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
         for (const id of ids) {
           const course = (await t.query(`SELECT id, slug, title, sales_open, status, list_price_cents, offer_price_cents, offer_ends_at
             FROM courses WHERE id = $1 FOR UPDATE`, [id])).rows[0];
-          if (!course || course.status !== 'published' || !course.sales_open || Number(priceOf(course)) <= 0) {
-            throw new HttpError(409, 'Un corso nel carrello non è più disponibile o non ha un prezzo definito. Controlla il carrello e riprova.');
-          }
+          if (!course) throw new HttpError(409, 'Un corso nel carrello non è più disponibile. Controlla il carrello e riprova.');
           const alreadyOwned = (await t.query(`SELECT 1 FROM enrollments e
             WHERE e.user_id = $1 AND e.revoked_at IS NULL AND e.starts_at <= now()
               AND (e.expires_at IS NULL OR e.expires_at > now())
@@ -132,25 +235,34 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
           [ctx.user.id, course.id])).rows.length > 0;
           if (alreadyOwned) throw new HttpError(409, `Hai già accesso al corso “${course.title}”. Rimuovilo dal carrello e riprova.`);
 
-          const price = Number(priceOf(course));
-          const existing = (await t.query(`SELECT id, agreed_price_cents, provider, method, source FROM orders
+          const existing = (await t.query(`SELECT id, agreed_price_cents, provider, method, source, provider_session, status FROM orders
             WHERE user_id = $1 AND course_id = $2 AND status IN ('pending','partial')
             ORDER BY id DESC LIMIT 1 FOR UPDATE`, [ctx.user.id, course.id])).rows[0];
           if (existing) {
-            if (existing.source === 'online' && existing.provider === 'salone' && existing.method === 'salone'
-              && Number(existing.agreed_price_cents) === price) {
+            if (existing.source === 'online' && ['salone', 'stripe'].includes(existing.provider)
+              && ['pending', 'partial'].includes(existing.status)) {
+              const keepSession = prepared.reusable && existing.provider_session === prepared.reusable.id;
+              if (!keepSession) {
+                await t.query(`UPDATE orders SET provider = $2, method = $2, provider_session = '', updated_at = now()
+                  WHERE id = $1`, [existing.id, provider]);
+              }
               created.push(Number(existing.id));
               continue;
             }
             throw new HttpError(409, `Esiste già un ordine in attesa per “${course.title}”. Verifica la sezione I miei acquisti.`);
           }
+          if (course.status !== 'published' || !course.sales_open || Number(priceOf(course)) <= 0) {
+            throw new HttpError(409, 'Un corso nel carrello non è più disponibile o non ha un prezzo definito. Controlla il carrello e riprova.');
+          }
 
+          const price = Number(priceOf(course));
           const order = (await t.query(`INSERT INTO orders(contact_id, user_id, course_id, list_price_cents, agreed_price_cents,
               method, provider, simulated, source)
-            VALUES ($1,$2,$3,$4,$5,'salone','salone',false,'online') RETURNING id`,
-          [contact.id, ctx.user.id, course.id, course.list_price_cents, price])).rows[0];
+            VALUES ($1,$2,$3,$4,$5,$6,$6,false,'online') RETURNING id`,
+          [contact.id, ctx.user.id, course.id, course.list_price_cents, price, provider])).rows[0];
           await t.query(`INSERT INTO contact_events(contact_id, kind, course_id, message)
-            VALUES ($1,'order',$2,$3)`, [contact.id, course.id, `Ordine in attesa di pagamento presso il centro #${order.id}`]);
+            VALUES ($1,'order',$2,$3)`, [contact.id, course.id,
+            provider === 'stripe' ? `Ordine in attesa di pagamento Stripe #${order.id}` : `Ordine in attesa di pagamento presso il centro #${order.id}`]);
           created.push(Number(order.id));
         }
         return created;
@@ -163,9 +275,73 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
       throw error;
     }
 
-    for (const id of orderIds) await saveOrderDocument(db, id, ctx.user, ctx.settings, 'salone');
-    ctx.clearCookie('mb_cart');
-    return ctx.redirect('/area/acquisti?ordine=ricevuto');
+    for (const id of orderIds) await saveOrderDocument(db, id, ctx.user, ctx.settings, provider);
+    if (provider === 'salone') {
+      ctx.clearCookie('mb_cart');
+      return ctx.redirect('/area/acquisti?ordine=ricevuto');
+    }
+
+    try {
+      let session = prepared.reusable;
+      if (!session) {
+        const lineItems = (await db.query(`SELECT o.id, o.agreed_price_cents, co.title,
+            COALESCE((SELECT sum(CASE WHEN p.kind='payment' THEN p.amount_cents ELSE -p.amount_cents END)
+              FROM payments p WHERE p.order_id=o.id),0)::int AS received
+          FROM jsonb_array_elements_text($1::jsonb) WITH ORDINALITY AS selected(id, position)
+          JOIN orders o ON o.id = selected.id::bigint
+          JOIN courses co ON co.id = o.course_id
+          WHERE o.user_id = $2 AND o.provider = 'stripe' AND o.status IN ('pending','partial')
+          ORDER BY selected.position`, [JSON.stringify(orderIds), ctx.user.id])).rows
+          .map((order) => ({
+            title: order.title,
+            amountCents: Number(order.agreed_price_cents) - Number(order.received),
+          }));
+        if (lineItems.length !== orderIds.length || lineItems.some((item) => !Number.isSafeInteger(item.amountCents) || item.amountCents <= 0)) {
+          throw new PaymentError('Saldo del carrello non valido.');
+        }
+        const amountCents = lineItems.reduce((sum, item) => sum + item.amountCents, 0);
+        const site = baseUrl(ctx, config);
+        session = await stripeCreateSession(config.payments.stripe, {
+          orderId: orderIds[0], amountCents, lineItems, email: ctx.user.email,
+          title: `Acquisto corsi Academy (${lineItems.length})`,
+          metadata: {
+            cart_checkout: 'student_cart',
+            cart_order_ids: JSON.stringify(orderIds),
+            cart_user_id: String(ctx.user.id),
+          },
+          successUrl: `${site}/area/carrello/esito?session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${site}/area/carrello?pagamento=annullato`,
+        });
+        const updated = await db.query(`UPDATE orders SET provider_session = $2, provider = 'stripe', method = 'stripe', updated_at = now()
+          WHERE user_id = $3 AND id IN (SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb))
+            AND status IN ('pending','partial') AND source = 'online'`, [JSON.stringify(orderIds), session.id, ctx.user.id]);
+        if (updated.rowCount !== orderIds.length) throw new PaymentError('Non tutti gli ordini sono stati collegati alla sessione Stripe.');
+      }
+      return ctx.redirect(session.url);
+    } catch (error) {
+      if (error instanceof PaymentError) {
+        ctx.flashNext('Non è stato possibile aprire il pagamento Stripe. Il carrello è ancora disponibile; riprova.', 'err');
+        return ctx.redirect('/area/carrello');
+      }
+      throw error;
+    }
+  });
+
+  router.get('/area/carrello/esito', async (ctx) => {
+    if (!requireStudent(ctx)) return false;
+    if (!config.payments.stripe) throw new HttpError(503, 'Il pagamento Stripe non è al momento disponibile.');
+    try {
+      const session = await stripeGetSession(config.payments.stripe, String(ctx.query.session_id || ''));
+      await processPaidCartSession(ctx, session);
+      ctx.clearCookie('mb_cart');
+      return ctx.redirect('/area/acquisti?ordine=pagato');
+    } catch (error) {
+      if (error instanceof PaymentError) {
+        ctx.flashNext('Il pagamento non risulta ancora confermato. Controlla lo stato in I miei acquisti o riprova dal carrello.', 'err');
+        return ctx.redirect('/area/carrello');
+      }
+      throw error;
+    }
   });
 
   async function onlineCourse(ctx) {
@@ -423,7 +599,9 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
         const sid = String(ctx.query.session_id || '');
         if (sid !== o.provider_session) throw new PaymentError('Sessione non corrispondente all\'ordine');
         const s = await stripeGetSession(config.payments.stripe, sid);
-        if (s.payment_status === 'paid' && String(s.metadata?.order_id) === String(o.id) && s.currency === 'eur') {
+        const due = Math.max(0, Number(o.agreed_price_cents) - Number(o.received));
+        if (s.status === 'complete' && s.payment_status === 'paid' && String(s.metadata?.order_id) === String(o.id)
+          && s.currency === 'eur' && Number(s.amount_total) === due) {
           const r = await recordOnlinePayment(db, { orderId: o.id, provider: 'stripe', providerRef: s.payment_intent || s.id, amountCents: s.amount_total });
           await afterPaid(ctx, o, s.amount_total, r);
           return resultPage(ctx, r.status === 'paid', o, r.status === 'paid' ? 'Il corso è attivo nella tua area allieve.' : 'Il pagamento è registrato; l\'Academy verificherà l\'importo.', r.duplicate ? 0 : s.amount_total);
@@ -499,8 +677,21 @@ export function registerCheckoutRoutes(router, { db, config, rateLimit, log }) {
     }
     if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(ev.type)) {
       const s = ev.data?.object || {};
+      if (s.metadata?.cart_checkout === 'student_cart') {
+        const verified = await stripeGetSession(cfg, String(s.id || ''));
+        if (verified.payment_status === 'paid') {
+          const payment = await settleStripeCart(db, verified);
+          for (let index = 0; index < payment.orders.length; index++) {
+            await afterPaid(ctx, payment.orders[index], payment.due?.[index] || 0, payment.results[index]);
+          }
+        }
+        return ctx.json({ received: true });
+      }
       const o = (await db.query(`SELECT o.*, c.title FROM orders o JOIN courses c ON c.id = o.course_id WHERE o.id = $1 AND o.provider_session = $2`, [Number(s.metadata?.order_id) || 0, String(s.id || '')])).rows[0];
-      if (o && s.payment_status === 'paid' && s.currency === 'eur') {
+      const received = o ? Number((await db.query(`SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_cents ELSE -amount_cents END),0)::int AS received
+        FROM payments WHERE order_id = $1`, [o.id])).rows[0]?.received || 0) : 0;
+      if (o && s.status === 'complete' && s.payment_status === 'paid' && s.currency === 'eur'
+        && Number(s.amount_total) === Math.max(0, Number(o.agreed_price_cents) - received)) {
         const r = await recordOnlinePayment(db, { orderId: o.id, provider: 'stripe', providerRef: s.payment_intent || s.id, amountCents: s.amount_total });
         await afterPaid(ctx, o, s.amount_total, r);
       }

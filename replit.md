@@ -13,7 +13,7 @@ Applicazione Node.js con pagine HTML renderizzate sul server e PostgreSQL. Non u
 
 - `/area`: dashboard, riepilogo personale e ripresa dell’ultima lezione autorizzata.
 - `/area/corsi`, `/area/esplora`, `/area/acquisti`, `/area/materiali`, `/area/attestati`, `/area/profilo`, `/area/assistenza`.
-- `/area/carrello`: carrello per allieve registrate, con pagamento esclusivamente presso il centro.
+- `/area/carrello`: carrello per allieve registrate, con pagamento presso il centro o Stripe quando Stripe è configurato e attivo.
 - Le query di riepilogo e catalogo sono in `src/services/student-area.js`.
 - La presentazione usa `src/views/student-layout.js`, `src/views/student-dashboard.js` e `public/css/student-area.css`.
 - Il catalogo utilizza il flusso di acquisto già presente, senza introdurre connettori di pagamento.
@@ -31,7 +31,7 @@ Il gestionale conserva `adminLayout` e i controlli `requireAdmin`. Il profilo am
 
 - Il metodo è attivabile in **Impostazioni → Metodi di pagamento**. Non richiede Stripe né cambia le modalità commerciali dei singoli corsi.
 - Un’allieva registrata può acquistare dal catalogo i corsi pubblicati, con vendite aperte e prezzo definito, anche senza consulenza e indipendentemente dalla modalità commerciale impostata. I prezzi compaiono solo nell’area autenticata; le pagine pubbliche non li mostrano.
-- Il carrello usa soltanto il pagamento presso il centro e richiede l’accettazione delle condizioni. Registra un ordine per ogni corso selezionato; ciascun ordine resta bloccato finché l’amministrazione non conferma il saldo in Vendite. Non abilita Stripe, PayPal o altri metodi.
+- Il carrello consente il pagamento presso il centro o, quando configurato e attivo, Stripe. Richiede l’accettazione delle condizioni e registra un ordine per ogni corso selezionato. Con Stripe gli ordini vengono saldati insieme in un’unica sessione verificata lato server; con il pagamento in sede restano bloccati finché l’amministrazione non conferma il saldo in Vendite.
 - Per vendite concordate fuori dal carrello, il gestionale può continuare a creare un ordine con prezzo concordato e generare un link privato.
 - L’ordine in salone resta in attesa. In **Vendite → Ordine**, «Conferma pagamento e sblocca corso» registra il residuo e attiva l’iscrizione nella stessa transazione. Un doppio clic non duplica incasso o accesso.
 - Le copie contrattuali e i consensi sono conservati separatamente dalle impostazioni modificabili. Durante il termine ordinario di recesso, i contenuti acquistati richiedono due dichiarazioni esplicite, la consegna di una conferma scaricabile e una richiesta separata di avvio. Il controllo comprende pacchetti, video e file didattici. La registrazione dell’avvio non certifica quanti secondi di video siano stati visti.
