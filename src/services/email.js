@@ -78,6 +78,13 @@ const defs = {
       { type: 'p', text: `la tua consulenza è confermata per ${when}.` },
       { type: 'details', rows: [['Quando', when], ['Stato', 'Confermata']] },
     ] } }),
+  infoReceived: (s, { name, course }) => ({ subject: 'Abbiamo ricevuto la tua richiesta di informazioni', mail: {
+    preheader: 'La tua richiesta è stata inoltrata all’Academy.', eyebrow: 'Richiesta ricevuta',
+    title: 'Grazie per averci scritto', greeting: hello(name), blocks: [
+      { type: 'p', text: `abbiamo ricevuto la tua richiesta di informazioni${course ? ` sul corso "${course}"` : ''}.` },
+      { type: 'p', text: 'Mariangela la esaminerà e ti risponderà all’indirizzo email che hai indicato.' },
+      { type: 'note', text: 'Se non hai inviato tu questa richiesta, puoi ignorare il messaggio.' },
+    ] } }),
   certificate: (s, { name, course, site }) => ({ subject: 'Il tuo attestato è disponibile', mail: {
     preheader: `Complimenti per aver completato “${course}”.`, eyebrow: 'Complimenti', title: 'Il tuo attestato è pronto', greeting: hello(name), blocks: [
       { type: 'p', text: `l'attestato del corso "${course}" è disponibile nella tua area allieve. È il risultato del tuo impegno: sii orgogliosa del traguardo raggiunto!` },
@@ -184,6 +191,7 @@ export const SAMPLE_DATA = {
   callRequested: { name: 'Giulia', when: '12/12/2026, 10:00', confirmed: true, mode: 'video', cancelLink: '#', site: '#' },
   callReminder: { name: 'Giulia', when: '12/12/2026, 10:00', mode: 'telefono' },
   callUpdated: { name: 'Giulia', when: '12/12/2026, 10:00', status: 'cancelled', site: '#' },
+  infoReceived: { name: 'Giulia', course: 'Lami Advance' },
   certificate: { name: 'Giulia', course: 'Corso base di laminazione ciglia', site: '#' },
   purchase: { name: 'Giulia', course: 'Corso base di laminazione ciglia', amount: '390,00 €', method: 'Carta di credito', site: '#' },
   bankPending: { name: 'Giulia', what: 'il corso “Corso base di laminazione ciglia”', amount: '390,00 €', holder: 'Mary Beauty Expert Academy', iban: 'IT60X0542811101000000123456', reason: 'Ordine 128 - Corso base' },
@@ -199,6 +207,7 @@ export const SAMPLE_DATA = {
 export const TEMPLATE_LABELS = {
   verify: 'Registrazione: benvenuto e conferma email', reset: 'Recupero password', invite: 'Invito all’area allieve',
   callRequested: 'Consulenza: richiesta / conferma', callReminder: 'Consulenza: promemoria', callUpdated: 'Consulenza: aggiornamento o annullamento',
+  infoReceived: 'Richiesta informazioni: conferma alla persona',
   certificate: 'Attestato disponibile', purchase: 'Acquisto confermato', bankPending: 'Istruzioni per il bonifico',
   giftReceived: 'Regalo: email alla destinataria', giftPurchased: 'Regalo: conferma a chi regala', giftRedeemed: 'Regalo: avviso di riscatto a chi ha regalato',
   giftRequested: 'Regalo su richiesta: conferma a chi regala', giftPaymentLink: 'Regalo su richiesta: link di pagamento',

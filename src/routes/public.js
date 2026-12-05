@@ -665,6 +665,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       await c.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, message) VALUES ($1,'info_request',$2,'/contatti',$3)`, [id, data.course_id, data.message]);
       return id;
     });
+    const course = data.course_id ? (await db.query('SELECT title FROM courses WHERE id = $1', [data.course_id])).rows[0]?.title || '' : '';
+    await sendTemplate(db, config, ctx.settings, data.email, 'infoReceived', { name: data.first_name, course });
     await notifyAdmin(db, config, ctx.settings, { kind: 'info', what: 'richiesta di informazioni', who: `${data.first_name} ${data.last_name}`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
     ctx.flashNext('Richiesta inviata. Ti risponderemo ai recapiti indicati.');
     ctx.redirect('/contatti');

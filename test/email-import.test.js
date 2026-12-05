@@ -64,6 +64,17 @@ test('richiesta prezzo e call: avviso a Mariangela e conferma alla persona', asy
   assert.equal(smtp.messages.find((x) => x.to === 'call@example.test').subject, 'Consulenza confermata');
 });
 
+test('richiesta informazioni: conferma alla persona e avviso all’Academy', async () => {
+  const r = await new Client(ctx.base).post('/contatti', { ...VALID_FORM, email: 'info@example.test', message: 'Vorrei conoscere i dettagli del corso.' });
+  assert.equal(r.status, 303);
+  const confirmation = smtp.messages.find((x) => x.to === 'info@example.test');
+  assert.equal(confirmation.subject, 'Abbiamo ricevuto la tua richiesta di informazioni');
+  assert.match(confirmation.text, /Mariangela la esaminerà/);
+  const notice = smtp.messages.find((x) => x.to === 'mariangela@example.test' && /richiesta di informazioni/.test(x.subject));
+  assert.ok(notice);
+  assert.match(notice.text, /\/admin\/crm\/\d+/);
+});
+
 test('invito allieva con invio del link via email', async () => {
   await admin.post('/admin/allieve/nuova', { first_name: 'Ivana', last_name: 'Invito', email: 'ivana@example.test' });
   const m = smtp.messages.find((x) => x.to === 'ivana@example.test');
