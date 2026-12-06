@@ -67,7 +67,7 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
 
       <section class="lami-enquiry" aria-labelledby="lami-enquiry-title">
         <div><h2 id="lami-enquiry-title">Lami Advance è adatto alla tua preparazione?</h2><p>Parla con Mariangela dei requisiti del corso e delle modalità di iscrizione. La consulenza è gratuita.</p></div>
-        <a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una consulenza</a>
+        <a class="btn lami-primary" href="/call?corso=${c.id}">${uiIcon('phone')}Prenota una call</a>
       </section>
 
       ${(hasAudience || hasRequirements) ? html`<section class="lami-section lami-audience" aria-labelledby="lami-audience-title">
@@ -91,10 +91,10 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
       </section>` : ''}
 
       <section class="lami-last-call" aria-label="Richiesta di iscrizione">
-        <a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una consulenza</a>
+        <a class="btn lami-primary" href="/call?corso=${c.id}">${uiIcon('phone')}Prenota una call</a>
       </section>
     </div>
 
-    <div class="course-sticky lami-sticky"><a class="btn lami-primary" href="/call?corso=${c.id}">Prenota una consulenza</a></div>
+    <div class="course-sticky lami-sticky"><a class="btn lami-primary" href="/call?corso=${c.id}">${uiIcon('phone')}Prenota una call</a></div>
   </div>`;
 }

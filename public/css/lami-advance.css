@@ -6,6 +6,7 @@
   --lami-line: #e7d5da;
   --lami-paper: #fff9fa;
   color: var(--lami-ink);
+  font-family: 'Poppins', system-ui, sans-serif;
   padding-bottom: 1rem;
 }
 

@@ -30,13 +30,13 @@ test('Navigazione e piè di pagina usano testi italiani senza cambiare collegame
 test('Le CTA descrivono la destinazione e non mostrano importi o pulsanti prezzo duplicati', () => {
   const c = { id: 1, slug: 'corso-prova', title: 'Lami Expert', list_price_cents: 12345 };
   const hero = String(renderCourseHero(c));
-  assert.equal((hero.match(/>Vedi il prezzo<\/a>/g) || []).length, 1);
+  assert.equal((hero.match(/>Richiedi il prezzo<\/a>/g) || []).length, 1);
   assert.match(hero, /href="\/corsi\/corso-prova\/prezzo"/);
   assert.match(hero, /href="\/call\?corso=1"/);
   assert.doesNotMatch(hero, /12345|123,45|€/);
   assert.match(hero, /Lami Expert/);
   const callOnly = String(renderCourseHero(c, { callOnly: true }));
-  assert.match(callOnly, />Prenota una consulenza<\/a>/);
+  assert.match(callOnly, />Prenota una call<\/a>/);
   assert.doesNotMatch(callOnly, /\/prezzo/);
 });
 

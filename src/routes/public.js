@@ -11,6 +11,7 @@ import { availableSlots, bookSlot, SlotTakenError, romeToUtc, romeParts } from '
 import { renderLanding } from '../views/landing.js';
 import { renderLamiAdvance } from '../views/lami-advance.js';
 import { renderCourseHero } from '../views/course-hero.js';
+import { renderCourseDetails } from '../views/course-details.js';
 import { reviewCarousel } from '../views/review-carousel.js';
 import { giftableCourses } from '../services/gifts.js';
 import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
@@ -49,8 +50,6 @@ function courseCard(c) {
     <div class="card-actions"><a class="btn btn-small" href="/corsi/${c.slug}/prezzo">Vedi il prezzo</a><a class="card-more" href="/corsi/${c.slug}">Programma e dettagli</a></div></div>
   </article>`;
 }
-
-function section(title, content) { return content && String(content).trim() ? html`<section class="block"><h2>${title}</h2>${content}</section>` : ''; }
 
 function sourceInfo(ctx) {
   const ref = String(ctx.body.source_page || ctx.query.from || ctx.url.pathname).slice(0, 300);
@@ -184,34 +183,18 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (isLamiAdvance) {
       ctx.html(layout(ctx, {
         title: c.title, description: c.subtitle, ogImage: courseCover(c),
-        stylesheets: ['/static/css/lami-advance.css?v=2', '/static/css/course-hero.css?v=2'],
+        stylesheets: ['/static/css/lami-advance.css?v=3', '/static/css/course-hero.css?v=3'],
         body: html`${courseSchema}${renderLamiAdvance(c, {
           cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), settings: ctx.settings, reviews,
         })}`,
       }));
       return;
     }
-    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), stylesheets: ['/static/css/course-hero.css?v=2'], body: html`
+    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), stylesheets: ['/static/css/course-hero.css?v=3', '/static/css/course-details.css?v=1'], body: html`
       ${courseSchema}
       ${renderCourseHero(c, { cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), giftable: ctx.settings.gifts?.enabled !== false && (await giftableCourses(db)).some((x) => x.id === c.id) })}
-      <div class="wrap narrow">
-        ${section('Descrizione', paragraphs(c.description))}
-        ${included.length ? html`<section class="block"><h2>Corsi inclusi</h2><ul class="list">${included.map((i) => html`<li><a href="/corsi/${i.slug}">${i.title}</a></li>`)}</ul></section>` : ''}
-        ${section('Cosa imparerai', bulletList(c.program))}
-        ${section('Modalità e accesso', paragraphs(c.duration))}
-        ${section('Obiettivi', bulletList(c.objectives))}
-        ${section('A chi è rivolto', bulletList(c.audience))}
-        ${section('Requisiti', bulletList(c.requirements))}
-        ${section('Cosa include il corso', bulletList(c.materials))}
-        ${section('Attestato', paragraphs(c.certificate_info))}
-        ${imageGrid(c.gallery, c.title) ? html`<section class="block"><h2>Galleria</h2>${imageGrid(c.gallery, c.title)}</section>` : ''}
-        ${reviewsBlock(reviews)}
-        ${beforeAfter(c.before_after)}
-        ${faqBlock(c.faq)}
-        ${ctx.settings.academy?.teacher_bio ? html`<section class="block course-teacher"><h2>Con chi impari</h2>
-          <div class="teacher-article"><img class="teacher-photo" src="${teacherPhoto(ctx.settings.academy)}" alt="${ctx.settings.academy.teacher_name || 'La docente'}" width="720" height="720" loading="lazy">
-          ${paragraphs(String(ctx.settings.academy.teacher_bio).split(/\n{2,}/)[0])}<p><a href="/academy">Leggi la sua storia</a></p></div></section>` : ''}
-      </div>` }));
+      ${renderCourseDetails(c, { included, reviews, academy: ctx.settings.academy })}
+      <div class="course-sticky"><a class="btn" href="/call?corso=${c.id}">${uiIcon('phone')}Prenota una consulenza gratuita</a></div>` }));
   });
 
   // ---- Prezzi riservati ----

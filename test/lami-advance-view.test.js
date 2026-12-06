@@ -26,7 +26,7 @@ test('Lami Advance presenta le informazioni ordinate con collegamenti reali e pr
   assert.equal((page.match(/class="lami-technique-copy"/g) || []).length, 5);
   assert.doesNotMatch(page, /href="\/corsi\/corso-laminazione-avanzato\/prezzo"/);
   assert.match(page, /href="\/call\?corso=2"/);
-  assert.equal((page.match(/>Prenota una consulenza<\/a>/g) || []).length, 4);
+  assert.equal((page.match(/>Prenota una call<\/a>/g) || []).length, 4);
   assert.match(page, /Due attestati/);
   assert.match(page, /<details class="faq">/);
   assert.doesNotMatch(page, /26900|23900/);

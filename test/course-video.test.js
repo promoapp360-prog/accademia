@@ -36,7 +36,7 @@ test('Il video del corso non compare nelle presentazioni pubbliche', () => {
   assert.doesNotMatch(lami, /<iframe|autoplay/);
   assert.match(lami, /<img/);
   assert.doesNotMatch(lami, /href="\/corsi\/corso-prova\/prezzo"/);
-  assert.match(lami, /Prenota una consulenza/);
+  assert.match(lami, /Prenota una call/);
 });
 
 function studentCourseHarness(hasAccess) {

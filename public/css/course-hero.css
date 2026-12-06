@@ -1,15 +1,38 @@
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/static/fonts/Poppins-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/static/fonts/Poppins-500.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/static/fonts/Poppins-600.woff2') format('woff2');
+}
+
 .course-presentation {
   --course-ink: #1d1d1f;
-  --course-muted: #e7dfe2;
+  --course-muted: #66575c;
   --course-pink: #f2aab8;
   --course-pink-dark: #a04a60;
   position: relative;
   overflow: hidden;
   padding: clamp(1.65rem, 5vw, 4rem) 0;
-  color: #f9f1f3;
-  background:
-    radial-gradient(ellipse at 78% 14%, #4b2d36 0, transparent 40%),
-    #0d0d0d;
+  color: var(--course-ink);
+  background: linear-gradient(130deg, #fbe9ed 0%, #f7dfe4 58%, #fff7f9 100%);
+  font-family: 'Poppins', system-ui, sans-serif;
 }
 
 .course-presentation *,
@@ -17,7 +40,7 @@
 .course-presentation *::after { box-sizing: border-box; }
 
 .course-presentation-inner {
-  width: min(1120px, 100% - 2rem);
+  width: min(1180px, 100% - 2rem);
   margin-inline: auto;
   display: grid;
   gap: clamp(1.4rem, 4vw, 2.6rem);
@@ -28,9 +51,9 @@
 
 .course-presentation h1 {
   margin: 0;
-  color: var(--course-pink);
+  color: #2a1c21;
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(2.3rem, 8vw, 4.15rem);
+  font-size: clamp(2.3rem, 6.5vw, 4.15rem);
   font-weight: 600;
   letter-spacing: -.02em;
   line-height: 1.02;
@@ -40,7 +63,7 @@
 .course-presentation-subtitle {
   max-width: 58ch;
   margin: .9rem 0 0;
-  color: #f1e8eb;
+  color: #57494e;
   font-size: clamp(1rem, 2.2vw, 1.16rem);
   line-height: 1.65;
   text-wrap: pretty;
@@ -65,17 +88,17 @@
 }
 
 .course-presentation .course-presentation-secondary {
-  color: #fff4f6;
-  border-color: #e3cfd5;
+  color: #693847;
+  border-color: #a04a60;
 }
 
 .course-presentation .course-presentation-secondary:hover {
-  color: #fff;
-  background: #ffffff14;
+  color: #4c2633;
+  background: #f7dce2;
 }
 
 .course-presentation :is(a, button):focus-visible {
-  outline: 3px solid #fff;
+  outline: 3px solid #71384a;
   outline-offset: 4px;
 }
 
@@ -112,9 +135,11 @@
   width: auto;
   max-width: 100%;
   height: auto;
-  max-height: min(300px, 45vh);
+  max-height: min(420px, 58vh);
   object-fit: contain;
   object-position: center;
+  border-radius: 14px;
+  box-shadow: 0 14px 30px rgba(85, 40, 51, .15);
 }
 
 @media (min-width: 760px) {
@@ -125,10 +150,14 @@
 
   .course-presentation-media { justify-self: end; }
   .course-presentation-cover { justify-content: flex-end; }
-  .course-presentation-cover img { max-height: 300px; }
+  .course-presentation-cover img { max-height: 420px; }
 }
 
 @media (max-width: 759px) {
+  .course-presentation { padding-block: 1.5rem 1.8rem; }
+  .course-presentation-inner { gap: 1.25rem; }
+  .course-presentation h1 { font-size: clamp(2.1rem, 8vw, 3rem); }
+  .course-presentation-subtitle { margin-top: .65rem; font-size: 1rem; line-height: 1.65; }
   .course-presentation-actions {
     align-items: stretch;
     flex-direction: column;
@@ -136,6 +165,7 @@
   }
 
   .course-presentation-actions .btn { width: 100%; }
+  .course-presentation-cover img { max-height: min(360px, 48vh); }
 }
 
 @media (prefers-reduced-motion: reduce) {

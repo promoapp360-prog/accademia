@@ -1,4 +1,5 @@
 import { html, raw } from './html.js';
+import { uiIcon } from './icons.js';
 
 export function renderCourseHero(c, { cover, coverDimensions, callOnly = false, giftable = false } = {}) {
   const title = String(c?.title || '').trim();
@@ -17,9 +18,9 @@ export function renderCourseHero(c, { cover, coverDimensions, callOnly = false, 
         ${subtitle ? html`<p class="course-presentation-subtitle">${subtitle}</p>` : ''}
         <nav class="course-presentation-actions" aria-label="Azioni del corso">
           ${callOnly
-            ? html`<a class="btn course-presentation-primary" href="/call?corso=${courseId}">Prenota una consulenza</a>`
-            : html`<a class="btn course-presentation-primary" href="/corsi/${c?.slug}/prezzo">Vedi il prezzo</a>
-              <a class="btn btn-outline course-presentation-secondary" href="/call?corso=${courseId}">Prenota una consulenza gratuita</a>`}
+            ? html`<a class="btn course-presentation-primary" href="/call?corso=${courseId}">${uiIcon('phone')}Prenota una call</a>`
+            : html`<a class="btn course-presentation-primary" href="/corsi/${c?.slug}/prezzo">Richiedi il prezzo</a>
+              <a class="btn btn-outline course-presentation-secondary" href="/call?corso=${courseId}">${uiIcon('phone')}Prenota una consulenza gratuita</a>`}
         </nav>
         ${giftable ? html`<p class="course-gift-link"><a href="/regala?corso=${c.slug}">Vuoi regalarlo? Regala questo corso</a></p>` : ''}
       </div>
