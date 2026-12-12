@@ -67,7 +67,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=45">
+<link rel="stylesheet" href="/static/css/app.css?v=46">
 ${stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 <link rel="stylesheet" href="/static/css/mobile.css?v=1">
 ${orgJsonLd(ctx, site)}
@@ -196,7 +196,7 @@ export function adminLayout(ctx, { title, body }) {
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=45"><link rel="stylesheet" href="/static/css/admin-area.css?v=1">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=46"><link rel="stylesheet" href="/static/css/admin-area.css?v=1">
 </head><body class="admin">
 <a class="admin-skip" href="#main">Vai al contenuto</a>
 <header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert Academy" width="40" height="40"><span>Gestionale<small>Area privata</small></span></a>

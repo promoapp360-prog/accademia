@@ -659,7 +659,7 @@ body:not(.admin) .academy-teacher h2 { margin-top: 0; }
 
 /* Foto della docente con le proporzioni originali (niente cerchio) */
 .home-intro-photo, .call-host-photo, .teacher-photo, .lp-teacher-photo {
-  border-radius: 16px; border: 0; box-shadow: 0 22px 50px -30px rgba(60, 10, 25, .6);
+  border-radius: 16px; border: 0; box-shadow: none;
   height: auto; aspect-ratio: auto; object-fit: contain;
 }
 .home-intro-top { display: grid; gap: 1.2rem; }

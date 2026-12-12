@@ -122,5 +122,5 @@ export function reviewsBlock(reviews) {
 // Foto della docente: quella caricata dal gestionale, altrimenti la foto predefinita del sito
 export function teacherPhoto(a = {}, size = 'large') {
   if (a.teacher_photo_file_id) return `/file/${a.teacher_photo_file_id}`;
-  return size === 'small' ? '/static/img/mariangela-nevola-360.webp' : '/static/img/mariangela-nevola.webp';
+  return size === 'small' ? '/static/img/mariangela-nevola-360.webp?v=2' : '/static/img/mariangela-nevola.webp?v=2';
 }
