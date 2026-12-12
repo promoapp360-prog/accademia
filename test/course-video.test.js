@@ -44,7 +44,7 @@ function studentCourseHarness(hasAccess) {
   const db = { async query(sql) {
     if (sql.includes('LEFT JOIN digital_access_consents')) return { rows: [] };
     if (sql.startsWith('SELECT 1 FROM enrollments e')) return { rows: hasAccess ? [{}] : [] };
-    if (sql.startsWith('SELECT id, title, subtitle, video_url FROM courses')) return { rows: [{ id: 7, title: course.title, subtitle: '', video_url: course.video_url }] };
+    if (sql.startsWith('SELECT id, title, subtitle, video_url')) return { rows: [{ id: 7, title: course.title, subtitle: '', video_url: course.video_url, certificate_mode: 'manual' }] };
     if (sql.startsWith('SELECT id, title FROM modules')) return { rows: [{ id: 11, title: 'Modulo 1' }] };
     if (sql.startsWith('SELECT l.id, l.module_id, l.title, p.completed_at')) return { rows: [{ id: 21, module_id: 11, title: 'Lezione 1', completed_at: null }] };
     if (sql.startsWith('SELECT sequential FROM courses')) return { rows: [{ sequential: false }] };

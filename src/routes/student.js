@@ -6,10 +6,10 @@ import { studentLayout } from '../views/student-layout.js';
 import { renderDashboard, renderStudentCourses, renderStudentCatalog, renderStudentOrders, renderStudentCertificates, renderStudentSupport } from '../views/student-dashboard.js';
 import { studentCourses, studentCatalog, studentOrders, studentCertificates, studentResume } from '../services/student-area.js';
 import { requireStudent } from '../services/auth.js';
-import { accessibleCourses, hasCourseAccess, courseProgress, courseOutline, afterLessonCompleted } from '../services/access.js';
+import { accessibleCourses, hasCourseAccess, courseProgress, courseOutline, afterLessonCompleted, requestCourseCertificate } from '../services/access.js';
 import { buildCertificate } from '../services/certificates.js';
-import { sendTemplate, baseUrl } from '../services/email.js';
-import { renderCourseLessons } from '../views/course-lessons.js';
+import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
+import { renderCourseLessons, renderCourseCompletion } from '../views/course-lessons.js';
 import { digitalGateState, acceptDigitalStart, confirmationText } from '../services/course-contracts.js';
 import { digitalConsent } from '../views/digital-consent.js';
 
@@ -121,18 +121,56 @@ export function registerStudentRoutes(router, { db, config }) {
   router.get('/area/corsi/:id', requireStudent, async (ctx) => {
     const id = Number(ctx.params.id); if (!Number.isInteger(id)) throw new HttpError(404, 'Corso non trovato.');
     await requireAccess(ctx, id);
-    const c = (await db.query('SELECT id, title, subtitle, video_url FROM courses WHERE id = $1', [id])).rows[0];
+    const c = (await db.query('SELECT id, title, subtitle, video_url, certificate_mode FROM courses WHERE id = $1', [id])).rows[0];
     const outline = await courseOutline(db, id, ctx.user.id);
     const { locked } = await lockState(id, ctx.user.id);
     const prog = await courseProgress(db, ctx.user.id, id);
     const first = outline.flatMap((m) => m.lessons)[0];
     const resume = prog.lastLessonId || first?.id;
     const gate = c.video_url ? await digitalGateState(db, ctx.user.id, id) : null;
+    const cert = prog.state === 'completato' && c.certificate_mode !== 'disabled'
+      ? (await db.query('SELECT id, status, issued_at FROM certificates WHERE user_id = $1 AND course_id = $2', [ctx.user.id, id])).rows[0] || null
+      : null;
     page(ctx, c.title, html`<p><a href="/area/corsi">${uiIcon('arrow-left')} I miei corsi</a></p><h1>${c.title}</h1>
       ${c.video_url ? html`<section class="block"><h2>Video del corso</h2>${gate ? digitalConsent(ctx, id, gate, `/area/corsi/${id}`) : videoBlock(c.video_url, `Video del corso: ${c.title}`, { eager: true })}</section>` : ''}
       <div class="progress"><span style="width:${prog.percent}%"></span></div><p class="small">${prog.state} · ${prog.percent}%</p>
       ${resume ? html`<p><a class="btn" href="/area/lezioni/${resume}">${prog.lastLessonId ? 'Riprendi da dove eri rimasta' : 'Inizia il corso'}</a></p>` : html`<p class="empty">Non ci sono ancora lezioni disponibili per questo corso.</p>`}
-      ${renderCourseLessons(outline, { locked })}`, ['/static/css/course-lessons.css?v=1']);
+      ${renderCourseLessons(outline, { locked })}
+      ${prog.state === 'completato' && c.certificate_mode !== 'disabled' ? renderCourseCompletion({ courseId: id, certificate: cert, csrf: csrfField(ctx) }) : ''}`, ['/static/css/course-lessons.css?v=2']);
+  });
+
+  router.post('/area/corsi/:id/richiedi-attestato', requireStudent, async (ctx) => {
+    const id = Number(ctx.params.id); if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(404, 'Corso non trovato.');
+    await requireAccess(ctx, id);
+    const prog = await courseProgress(db, ctx.user.id, id);
+    if (prog.state !== 'completato') throw new HttpError(403, 'Completa tutte le lezioni del corso prima di richiedere l’attestato.');
+    const res = await requestCourseCertificate(db, ctx.user.id, id);
+    if (res.status === 'disabled') throw new HttpError(400, 'Questo corso non prevede il rilascio di un attestato.');
+    if (res.status === 'revoked') {
+      ctx.flashNext('L’attestato per questo corso non è disponibile. Contatta l’assistenza.');
+      return ctx.redirect(`/area/corsi/${id}`);
+    }
+    if (res.status === 'issued') {
+      if (res.created) {
+        await sendTemplate(db, config, ctx.settings, ctx.user.email, 'certificate', { name: ctx.user.first_name, course: res.title, site: baseUrl(ctx, config) });
+        ctx.flashNext('Il tuo attestato è pronto per il download.');
+      } else {
+        ctx.flashNext('Il tuo attestato è già disponibile.');
+      }
+      return ctx.redirect(`/area/corsi/${id}`);
+    }
+    if (res.created) {
+      await notifyAdmin(db, config, ctx.settings, {
+        what: 'richiesta di attestato',
+        who: `${ctx.user.first_name || ''} ${ctx.user.last_name || ''}`.trim() || ctx.user.email,
+        course: res.title,
+        link: `${baseUrl(ctx, config)}/admin/attestati`,
+      });
+      ctx.flashNext('Richiesta inviata! Riceverai un’email appena il tuo attestato sarà pronto.');
+    } else {
+      ctx.flashNext('Hai già inviato la richiesta per questo attestato.');
+    }
+    ctx.redirect(`/area/corsi/${id}`);
   });
 
   async function lessonWithCourse(id) {
@@ -164,6 +202,15 @@ export function registerStudentRoutes(router, { db, config }) {
     const files = allFiles.filter((f) => !/^image\//.test(f.mime));
     const idx = flat.findIndex((x) => x.id === id);
     const done = flat[idx]?.completed_at;
+    const courseCompleted = flat.length > 0 && flat.every((x) => x.completed_at);
+    let completionBlock = '';
+    if (courseCompleted) {
+      const certMode = (await db.query('SELECT certificate_mode FROM courses WHERE id = $1', [l.course_id])).rows[0]?.certificate_mode;
+      if (certMode && certMode !== 'disabled') {
+        const cert = (await db.query('SELECT id, status, issued_at FROM certificates WHERE user_id = $1 AND course_id = $2', [ctx.user.id, l.course_id])).rows[0] || null;
+        completionBlock = renderCourseCompletion({ courseId: l.course_id, certificate: cert, csrf: csrfField(ctx) });
+      }
+    }
     page(ctx, l.title, html`<p><a href="/area/corsi/${l.course_id}">${uiIcon('arrow-left')} Indice del corso</a></p>
       <div class="lesson-heading"><p class="lesson-heading-label">Lezione ${idx + 1} di ${flat.length}</p><h1>${l.title}</h1></div>
       ${l.video_url ? html`<div class="lesson-player">${videoBlock(l.video_url, l.title, { eager: true })}</div>` : ''}
@@ -174,7 +221,8 @@ export function registerStudentRoutes(router, { db, config }) {
         ${done ? html`<span class="badge">Lezione completata</span>` : html`<form method="post" action="/area/lezioni/${id}/completa">${csrfField(ctx)}<button class="btn">Segna come completata</button></form>`}
         ${idx > 0 ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx - 1].id}">${uiIcon('arrow-left')} Lezione precedente</a>` : ''}
         ${idx >= 0 && idx < flat.length - 1 && !locked.has(flat[idx + 1].id) ? html`<a class="btn btn-outline" href="/area/lezioni/${flat[idx + 1].id}">Lezione successiva ${uiIcon('arrow-right')}</a>` : ''}
-      </div>`, ['/static/css/course-lessons.css?v=1']);
+      </div>
+      ${completionBlock}`, ['/static/css/course-lessons.css?v=2']);
   });
 
   router.post('/area/lezioni/:id/completa', requireStudent, async (ctx) => {

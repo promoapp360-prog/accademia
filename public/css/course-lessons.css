@@ -33,6 +33,23 @@ a.course-lesson-link:focus-visible { outline: 3px solid var(--pink-dark); outlin
 .lesson-heading h1 { margin: .25rem 0 0; }
 .lesson-heading-label { margin: 0; color: var(--muted); font-size: .9rem; letter-spacing: .04em; }
 .lesson-player { max-width: 960px; margin-bottom: 1.5rem; }
+.course-completion {
+  margin-top: 2rem; padding: 1.5rem;
+  background: var(--surface, #fff); border: 1.5px solid var(--pink-dark);
+  border-radius: var(--radius); display: grid; gap: .7rem;
+}
+.course-completion-head {
+  display: flex; align-items: center; gap: .5rem;
+  color: var(--pink-dark); font-size: .82rem; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+.course-completion h2 {
+  margin: 0; font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 1.85rem; line-height: 1.15;
+}
+.course-completion p { margin: 0; color: var(--muted); max-width: 60ch; }
+.course-completion-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .35rem; }
+.course-completion-actions form { margin: 0; }
 @media (min-width: 900px) {
   .course-lessons-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

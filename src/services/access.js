@@ -48,23 +48,40 @@ export async function courseOutline(db, courseId, userId = null) {
   return mods.map((m) => ({ ...m, lessons: lessons.filter((l) => l.module_id === m.id) }));
 }
 
-// Dopo il completamento di una lezione: se il corso è completato gestisce l'attestato secondo la modalità del corso.
+// Dopo il completamento di una lezione: se il corso è completato e il rilascio è automatico emette l'attestato.
+// In modalità manuale l'allieva invia la richiesta esplicita tramite il pulsante a fine corso.
 export async function afterLessonCompleted(db, userId, courseId) {
   const p = await courseProgress(db, userId, courseId);
   if (p.state !== 'completato') return p;
   const c = (await db.query('SELECT certificate_mode FROM courses WHERE id = $1', [courseId])).rows[0];
-  if (!c || c.certificate_mode === 'disabled') return p;
+  if (!c || c.certificate_mode !== 'auto') return p;
   const { randomToken } = await import('../http/core.js');
   const code = 'MBE-' + randomToken(6).replace(/[^A-Za-z0-9]/g, 'X').toUpperCase().slice(0, 8);
-  if (c.certificate_mode === 'auto') {
-    const r = await db.query(`INSERT INTO certificates(code, user_id, course_id, status, issued_at) VALUES ($1,$2,$3,'issued',now())
-      ON CONFLICT (user_id, course_id) DO NOTHING`, [code, userId, courseId]);
-    p.certificateIssued = r.rowCount > 0;
-  } else {
-    await db.query(`INSERT INTO certificates(code, user_id, course_id, status) VALUES ($1,$2,$3,'pending')
-      ON CONFLICT (user_id, course_id) DO NOTHING`, [code, userId, courseId]);
-  }
+  const r = await db.query(`INSERT INTO certificates(code, user_id, course_id, status, issued_at) VALUES ($1,$2,$3,'issued',now())
+    ON CONFLICT (user_id, course_id) DO NOTHING`, [code, userId, courseId]);
+  p.certificateIssued = r.rowCount > 0;
   return p;
+}
+
+export async function requestCourseCertificate(db, userId, courseId) {
+  const existing = (await db.query('SELECT id, status FROM certificates WHERE user_id = $1 AND course_id = $2', [userId, courseId])).rows[0];
+  if (existing) return { created: false, status: existing.status, id: existing.id };
+  const c = (await db.query('SELECT title, certificate_mode FROM courses WHERE id = $1', [courseId])).rows[0];
+  if (!c || c.certificate_mode === 'disabled') return { created: false, status: 'disabled', title: c?.title || '' };
+  const { randomToken } = await import('../http/core.js');
+  const code = 'MBE-' + randomToken(6).replace(/[^A-Za-z0-9]/g, 'X').toUpperCase().slice(0, 8);
+  const status = c.certificate_mode === 'auto' ? 'issued' : 'pending';
+  const r = await db.query(
+    status === 'issued'
+      ? `INSERT INTO certificates(code, user_id, course_id, status, issued_at) VALUES ($1,$2,$3,'issued',now())
+         ON CONFLICT (user_id, course_id) DO NOTHING RETURNING id, status`
+      : `INSERT INTO certificates(code, user_id, course_id, status) VALUES ($1,$2,$3,'pending')
+         ON CONFLICT (user_id, course_id) DO NOTHING RETURNING id, status`,
+    [code, userId, courseId],
+  );
+  if (r.rowCount > 0) return { created: true, status: r.rows[0].status, id: r.rows[0].id, title: c.title };
+  const again = (await db.query('SELECT id, status FROM certificates WHERE user_id = $1 AND course_id = $2', [userId, courseId])).rows[0];
+  return { created: false, status: again?.status || status, id: again?.id, title: c.title };
 }
 
 export async function grantAccess(c, { userId, courseId, source = 'manual', orderId = null, accessDays = null, note = '' }) {
