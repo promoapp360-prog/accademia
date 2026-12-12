@@ -1,0 +1,132 @@
+@font-face {
+  font-family: 'Poppins';
+  src: url('/static/fonts/Poppins-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('/static/fonts/Poppins-500.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('/static/fonts/Poppins-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+.potential {
+  --potential-ink: #23191c;
+  --potential-muted: #66565b;
+  --potential-paper: #fffaf8;
+  --potential-rose: #f4b4c1;
+  --potential-dark-rose: #9d4e62;
+  background: #f8e9eb;
+  color: var(--potential-ink);
+  padding: clamp(3.5rem, 8vw, 7rem) 0;
+  scroll-margin-top: 90px;
+  font-family: 'Poppins', 'Jost', sans-serif;
+}
+
+.potential-wrap { max-width: 1120px; }
+.potential-heading { max-width: 780px; margin: 0 auto clamp(2rem, 4vw, 3.25rem); text-align: center; }
+.potential-eyebrow { margin: 0 0 .55rem; color: var(--potential-dark-rose); font-size: .77rem; font-weight: 600; letter-spacing: .14em; line-height: 1.4; text-transform: uppercase; }
+.potential-heading h2 { max-width: 760px; margin: 0 auto 1rem; font-size: clamp(2rem, 4.4vw, 3.35rem); line-height: 1.08; }
+.potential-intro { max-width: 66ch; margin: 0 auto; color: var(--potential-muted); font-size: 1rem; line-height: 1.8; }
+
+.potential-treatments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.potential-treatment { min-width: 0; display: flex; flex-direction: column; padding: clamp(1.1rem, 2.4vw, 1.7rem); background: var(--potential-paper); border: 1px solid #eadde0; border-radius: 18px; }
+.potential-treatment-combo { border: 1px solid #d79aaa; background: #fff6f7; }
+.potential-treatment-top { min-height: 112px; }
+.potential-treatment h3 { margin: 0 0 .45rem; font-size: clamp(1.25rem, 2vw, 1.55rem); line-height: 1.16; }
+.potential-price { margin: 0; color: var(--potential-dark-rose); font-size: 1.28rem; font-weight: 600; }
+.potential-price span { display: block; color: var(--potential-muted); font-size: .78rem; font-weight: 400; }
+.potential-combo-label { margin: 0 0 .55rem; color: var(--potential-dark-rose); font-size: .68rem; font-weight: 600; letter-spacing: .08em; line-height: 1.45; text-transform: uppercase; }
+.potential-breakdown { margin: 1.25rem 0 1.5rem; }
+.potential-breakdown > div { display: flex; justify-content: space-between; gap: .75rem; padding: .55rem 0; border-bottom: 1px solid #eee5e7; font-size: .84rem; }
+.potential-breakdown dt { color: var(--potential-muted); }
+.potential-breakdown dd { margin: 0; font-weight: 500; text-align: right; white-space: nowrap; }
+.potential-monthly { margin-top: auto; padding-top: 1rem; border-top: 1px solid #e5d7db; }
+.potential-monthly span { display: block; color: var(--potential-muted); font-size: .78rem; }
+.potential-monthly strong { display: block; margin-top: .15rem; color: var(--potential-ink); font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(2rem, 3vw, 2.7rem); font-weight: 600; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.potential-treatment-combo .potential-monthly strong { color: var(--potential-dark-rose); }
+
+.potential-calculator { margin-top: clamp(2.5rem, 6vw, 4.5rem); padding: clamp(1.25rem, 3.6vw, 2.6rem); background: #171214; border: 1px solid #36272b; border-radius: 22px; color: #fff7f8; }
+.potential-calculator-heading { max-width: 660px; margin-bottom: 1.8rem; }
+.potential-calculator-heading h3 { margin: 0 0 .6rem; color: #fff; font-size: clamp(1.7rem, 3vw, 2.35rem); line-height: 1.12; }
+.potential-calculator-heading p { margin: 0; color: #e3d4d8; font-size: .94rem; }
+.potential-calculator-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .85fr); gap: clamp(1.5rem, 4vw, 3rem); align-items: stretch; }
+.potential-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.15rem 1rem; align-content: start; }
+.potential-field { min-width: 0; }
+.potential-field label, .potential-range-label label { display: block; margin-bottom: .45rem; color: #f8e8eb; font-size: .85rem; font-weight: 500; }
+.potential-field select, .potential-price-input { width: 100%; min-height: 48px; border: 1px solid #766168; border-radius: 10px; background: #241c1f; color: #fff; font: inherit; }
+.potential-field select { padding: .7rem .8rem; }
+.potential-price-input { display: flex; align-items: center; gap: .5rem; padding: 0 .85rem; }
+.potential-price-input input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.potential-price-input input:focus-visible { outline: 2px solid var(--potential-rose); outline-offset: 2px; border-radius: 3px; }
+.potential-price-input span { color: #eac4cd; }
+.potential-range { grid-column: 1 / -1; }
+.potential-range-label { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+.potential-range-label label { margin: 0; }
+.potential-range-label output { color: var(--potential-rose); font-size: .92rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.potential-range input { display: block; width: 100%; min-height: 32px; margin: .35rem 0 0; accent-color: var(--potential-rose); cursor: pointer; }
+
+.potential-results { display: flex; flex-direction: column; justify-content: center; padding: clamp(1.2rem, 2.5vw, 1.8rem); border: 1px solid #59434a; border-radius: 16px; background: #21191c; }
+.potential-results-label { margin: 0 0 1.1rem; color: #f5c6d0; font-size: .75rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.potential-result-monthly { padding-bottom: 1.1rem; border-bottom: 1px solid #58434a; }
+.potential-result-monthly span { display: block; color: #e7d8dc; font-size: .8rem; }
+.potential-result-monthly strong { display: block; margin-top: .25rem; color: #ffc5d1; font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(2.8rem, 5vw, 4.5rem); font-weight: 600; line-height: 1; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.potential-result-support { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin: 1rem 0 0; }
+.potential-result-support > div { min-width: 0; }
+.potential-result-support dt { color: #d9c9ce; font-size: .72rem; }
+.potential-result-support dd { margin: .2rem 0 0; color: #fff; font-size: .9rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.potential-value-changed { animation: potential-update .24s ease-out; }
+@keyframes potential-update { 0% { opacity: .55; transform: translateY(3px); } 100% { opacity: 1; transform: translateY(0); } }
+
+.potential-motivation { max-width: 760px; margin: clamp(2.7rem, 6vw, 4.5rem) auto 0; }
+.potential-motivation h3 { margin: 0 0 1rem; font-size: clamp(1.75rem, 3vw, 2.35rem); line-height: 1.13; }
+.potential-motivation p { margin: .8rem 0; color: var(--potential-muted); line-height: 1.8; }
+.potential-motivation .potential-final-line { margin-top: 1.2rem; color: var(--potential-ink); font-weight: 600; }
+.potential-cta { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; margin-top: 2.4rem; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid #e1cbd1; border-radius: 18px; background: #fff7f8; }
+.potential-cta-copy { max-width: 560px; }
+.potential-cta-copy h3 { margin: 0 0 .4rem; font-size: 1.45rem; line-height: 1.2; }
+.potential-cta-copy p { margin: 0; color: var(--potential-muted); font-size: .9rem; }
+.potential-cta-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; }
+.potential-cta .btn { min-height: 46px; padding: .6rem 1rem; font-family: inherit; font-size: .88rem; white-space: nowrap; }
+.potential-cta .btn-outline { color: var(--potential-dark-rose); border-color: var(--potential-dark-rose); }
+.potential-disclaimer { max-width: 880px; margin: 1.35rem auto 0; color: #59494e; font-size: .76rem; line-height: 1.65; }
+
+@media (max-width: 760px) {
+  .potential-treatments { grid-template-columns: 1fr; gap: .75rem; }
+  .potential-treatment { padding: 1.2rem; }
+  .potential-treatment-top { min-height: 0; }
+  .potential-treatment h3 { font-size: 1.4rem; }
+  .potential-breakdown { margin: 1rem 0; }
+  .potential-monthly strong { font-size: 2.45rem; }
+  .potential-calculator-grid { grid-template-columns: 1fr; }
+  .potential-results { min-height: 250px; }
+  .potential-cta { align-items: flex-start; flex-direction: column; }
+  .potential-cta-actions { justify-content: flex-start; }
+}
+
+@media (max-width: 430px) {
+  .potential { padding: 3rem 0; }
+  .potential-wrap { width: min(100% - 1.25rem, 1120px); }
+  .potential-heading { text-align: left; }
+  .potential-heading h2 { font-size: clamp(1.85rem, 8vw, 2.25rem); }
+  .potential-intro { font-size: .94rem; }
+  .potential-controls { grid-template-columns: 1fr; }
+  .potential-field select { font-size: 1rem; }
+  .potential-result-monthly strong { font-size: clamp(2.65rem, 13vw, 3.6rem); }
+  .potential-result-support { gap: .35rem; }
+  .potential-result-support dt { font-size: .68rem; }
+  .potential-result-support dd { font-size: .82rem; }
+  .potential-cta-actions { width: 100%; }
+  .potential-cta .btn { width: 100%; white-space: normal; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .potential-value-changed { animation: none; }
+}

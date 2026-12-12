@@ -41,7 +41,7 @@ function consentBanner(ctx) {
   </form>`;
 }
 
-export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '', ogTitle = '', overlayHeader = false, minimal = false, stylesheets = [] }) {
+export function layout(ctx, { title, description = '', body, noindex = false, bare = false, ogImage = '', ogTitle = '', overlayHeader = false, minimal = false, stylesheets = [], moduleScripts = [] }) {
   const a = ctx.settings.academy || {};
   const site = a.name || 'Mary Beauty Expert Academy';
   const fullTitle = title ? `${title} | ${site}` : site;
@@ -52,6 +52,7 @@ export function layout(ctx, { title, description = '', body, noindex = false, ba
     <a href="/corsi">Corsi</a>
     <a href="/formazione">Come funziona</a>
     <a href="/#dicono-di-noi">Dicono di noi</a>
+    <a href="/#potenziale-di-guadagno">Potenziale di guadagno</a>
     <a href="/call">Consulenza gratuita</a>
     ${ctx.settings.gifts?.enabled === false ? '' : html`<a href="/regala">Regala</a>`}
     <a href="/contatti">Contatti</a>
@@ -67,7 +68,7 @@ ${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.p
 <meta property="og:type" content="website">
 <meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=46">
+<link rel="stylesheet" href="/static/css/app.css?v=47">
 ${stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 <link rel="stylesheet" href="/static/css/mobile.css?v=1">
 ${orgJsonLd(ctx, site)}
@@ -85,6 +86,7 @@ ${bare ? '' : siteFooter(ctx, site, wa, minimal)}
 ${consentBanner(ctx)}
 <script src="/static/js/site.js?v=3" defer></script>
 <script src="/static/js/video-consent.js?v=1" defer></script>
+${moduleScripts.map((src) => html`<script type="module" src="${src}"></script>`)}
 </body></html>`);
 }
 

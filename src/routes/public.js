@@ -13,6 +13,7 @@ import { renderLamiAdvance } from '../views/lami-advance.js';
 import { renderCourseHero } from '../views/course-hero.js';
 import { renderCourseDetails } from '../views/course-details.js';
 import { reviewCarousel } from '../views/review-carousel.js';
+import { potentialEarningSection } from '../views/potential-earning.js';
 import { giftableCourses } from '../services/gifts.js';
 import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 import crypto from 'node:crypto';
@@ -72,7 +73,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const reviews = (await db.query(`SELECT author, body FROM reviews WHERE course_id IS NULL AND published AND authorized ORDER BY created_at DESC, id DESC LIMIT 30`)).rows;
     // risultati: foto prima/dopo (autorizzate) dei corsi in evidenza
     const results = courses.flatMap((c) => (Array.isArray(c.before_after) ? c.before_after : [])).slice(0, 6);
-    ctx.html(layout(ctx, { overlayHeader: false, stylesheets: ['/static/css/review-carousel.css?v=2'], description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Corsi di laminazione ciglia, sopracciglia e tinta grafica, dalle basi alle tecniche avanzate.',
+    ctx.html(layout(ctx, { overlayHeader: false, stylesheets: ['/static/css/review-carousel.css?v=2', '/static/css/potential-earning.css?v=1'], moduleScripts: ['/static/js/potential-earning.js?v=2'], description: a.tagline && !a.tagline.startsWith('[') ? a.tagline : 'Corsi di laminazione ciglia, sopracciglia e tinta grafica, dalle basi alle tecniche avanzate.',
       body: html`
       <section class="home-hero" aria-labelledby="home-title">
         <h1 id="home-title" class="visually-hidden">Mary Beauty Expert Academy: formazione in laminazione ciglia e sopracciglia</h1>
@@ -104,6 +105,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       <section class="wrap block home-courses"><h2>Corsi in evidenza</h2>
         ${courses.length ? html`<div class="cards">${courses.map(courseCard)}</div>` : html`<p class="empty">Al momento non ci sono corsi pubblicati.</p>`}
         <p class="center"><a class="btn btn-outline" href="/corsi">Tutti i corsi</a></p></section>
+      ${potentialEarningSection()}
       ${reviewCarousel(reviews)}
       ${results.length ? html`<div class="wrap">${beforeAfter(results)}</div>` : ''}
       <section class="cta-band cta-beauty"><div class="wrap"><div class="cta-beauty-copy"><h2>Da quale corso iniziare?</h2><p>Parla con Mariangela della tua esperienza e del corso che vuoi seguire. La consulenza è gratuita e non richiede un acquisto.</p><a class="btn btn-light" href="/call">${uiIcon('phone')}Prenota una consulenza</a></div></div></section>` }));
