@@ -19,7 +19,7 @@ import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 import crypto from 'node:crypto';
 import { LEGAL_NOTICE } from '../services/legal-documents.js';
 import { confirmationText } from '../services/course-contracts.js';
-import { hasExternalTrackingConsent, hasInternalStatsConsent } from '../services/tracking-consent.js';
+import { hasExternalTrackingConsent, hasGoogleConsent, hasInternalStatsConsent, hasMetaConsent } from '../services/tracking-consent.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
 export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, description,
@@ -683,8 +683,8 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
         <p>I cookie necessari sono sempre attivi. Puoi scegliere separatamente gli strumenti facoltativi e modificare la scelta in qualsiasi momento.</p>
         <form method="post" action="/consenso" class="form">${csrfField(ctx)}<input type="hidden" name="choice" value="preferences"><input type="hidden" name="back" value="/cookie#preferenze">
           <div class="check"><input id="cookie-stats" name="stats" type="checkbox" value="1" ${hasInternalStatsConsent(ctx) ? raw('checked') : ''}><label for="cookie-stats">Statistiche interne delle pagine promozionali</label></div>
-          <div class="check"><input id="cookie-google" name="google" type="checkbox" value="1" ${hasExternalTrackingConsent(ctx) && ctx.cookies.mb_google === 'yes' || ctx.cookies.mb_consent === 'all' ? raw('checked') : ''} ${ctx.settings.tracking?.google_tag_id ? '' : raw('disabled')}><label for="cookie-google">Google Tag (Analytics o Google Ads)${ctx.settings.tracking?.google_tag_id ? '' : ' (non configurato)'}</label></div>
-          <div class="check"><input id="cookie-meta" name="meta" type="checkbox" value="1" ${ctx.cookies.mb_meta === 'yes' || ctx.cookies.mb_consent === 'all' ? raw('checked') : ''} ${ctx.settings.tracking?.meta_pixel_id ? '' : raw('disabled')}><label for="cookie-meta">Meta Pixel (misurazione pubblicitaria)${ctx.settings.tracking?.meta_pixel_id ? '' : ' (non configurato)'}</label></div>
+          <div class="check"><input id="cookie-google" name="google" type="checkbox" value="1" ${hasGoogleConsent(ctx) ? raw('checked') : ''} ${ctx.settings.tracking?.google_tag_id ? '' : raw('disabled')}><label for="cookie-google">Google Tag (Analytics o Google Ads)${ctx.settings.tracking?.google_tag_id ? '' : ' (non configurato)'}</label></div>
+          <div class="check"><input id="cookie-meta" name="meta" type="checkbox" value="1" ${hasMetaConsent(ctx) ? raw('checked') : ''} ${ctx.settings.tracking?.meta_pixel_id ? '' : raw('disabled')}><label for="cookie-meta">Meta Pixel (misurazione pubblicitaria)${ctx.settings.tracking?.meta_pixel_id ? '' : ' (non configurato)'}</label></div>
           <div class="check"><input id="cookie-media" name="media" type="checkbox" value="1" ${ctx.cookies.mb_media === 'yes' ? raw('checked') : ''}><label for="cookie-media">Ricorda il consenso al caricamento dei video YouTube/Vimeo</label></div>
           <button class="btn">Salva le preferenze</button><button class="btn btn-outline" name="necessary" value="1">Rifiuta gli strumenti facoltativi</button>
         </form></section>` : ''}
@@ -782,9 +782,16 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   router.post('/consenso', (ctx) => {
     const all = ctx.body.choice === 'all' && ctx.body.necessary !== '1';
     const preferences = ctx.body.choice === 'preferences' && ctx.body.necessary !== '1';
-    const hasTracking = Boolean(ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id);
-    ctx.setCookie('mb_consent', hasTracking && (all || (preferences && ctx.body.tracking === '1')) ? 'all' : 'necessary', { maxAge: 180 * 86400 });
-    ctx.setCookie('mb_media', all || (preferences && ctx.body.media === '1') ? 'yes' : 'no', { maxAge: 180 * 86400 });
+    const selected = (key) => all || (preferences && ctx.body[key] === '1');
+    const maxAge = 186 * 86400;
+    ctx.setCookie('mb_consent', all ? 'all' : preferences ? 'custom' : 'necessary', { maxAge });
+    ctx.setCookie('mb_stats', selected('stats') ? 'yes' : 'no', { maxAge });
+    ctx.setCookie('mb_google', ctx.settings.tracking?.google_tag_id && selected('google') ? 'yes' : 'no', { maxAge });
+    ctx.setCookie('mb_meta', ctx.settings.tracking?.meta_pixel_id && selected('meta') ? 'yes' : 'no', { maxAge });
+    ctx.setCookie('mb_media', selected('media') ? 'yes' : 'no', { maxAge });
+    // Una nuova scelta non deve riutilizzare dati o conversioni raccolti in precedenza.
+    ctx.clearCookie('mb_lv');
+    ctx.clearCookie('mb_ev');
     const back = String(ctx.body.back || '/');
     ctx.redirect(back.startsWith('/') && !back.startsWith('//') ? back : '/');
   });
@@ -798,14 +805,21 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     ctx.send(f.data, { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=86400', 'Content-Disposition': `inline; filename="${encodeURIComponent(f.name)}"` });
   });
 
-  router.get('/robots.txt', (ctx) => ctx.send(`User-agent: *\nDisallow: /admin\nDisallow: /area\nDisallow: /corsi/*/prezzo\nDisallow: /l/*/prezzo\n${config.publicBaseUrl ? `Sitemap: ${config.publicBaseUrl}/sitemap.xml\n` : ''}`, { 'Content-Type': 'text/plain; charset=utf-8' }));
+  router.get('/robots.txt', (ctx) => {
+    const host = ctx.req.headers['x-forwarded-host'] || ctx.req.headers.host;
+    const base = config.publicBaseUrl || `${ctx.req.headers['x-forwarded-proto'] || 'https'}://${host}`;
+    return ctx.send(`User-agent: *\nDisallow: /admin\nDisallow: /area\nDisallow: /corsi/*/prezzo\nDisallow: /l/*/prezzo\nSitemap: ${base}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' });
+  });
   router.get('/sitemap.xml', async (ctx) => {
-    const base = config.publicBaseUrl || `${ctx.req.headers['x-forwarded-proto'] || 'http'}://${ctx.req.headers.host}`;
+    const host = ctx.req.headers['x-forwarded-host'] || ctx.req.headers.host;
+    const base = config.publicBaseUrl || `${ctx.req.headers['x-forwarded-proto'] || 'https'}://${host}`;
     const courses = (await db.query(`SELECT slug, updated_at FROM courses WHERE status = 'published' ORDER BY position`)).rows;
-    const lps = (await db.query(`SELECT slug, updated_at FROM landings WHERE status = 'published'`)).rows;
+    const lps = (await db.query(`SELECT slug, updated_at, online_from, online_until, content FROM landings WHERE status = 'published'`)).rows
+      .filter((l) => landingState(l).online && l.content?.noindex !== true);
     const urls = [['/', null], ['/academy', null], ['/corsi', null], ['/formazione', null], ['/call', null], ['/contatti', null],
+      ['/privacy', null], ['/cookie', null], ['/termini', null],
       ...courses.map((c) => [`/corsi/${c.slug}`, c.updated_at]), ...lps.map((l) => [`/l/${l.slug}`, l.updated_at])];
-    const x = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const x = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     ctx.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `<url><loc>${x(base + u)}</loc>${d ? `<lastmod>${new Date(d).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`,
       { 'Content-Type': 'application/xml; charset=utf-8' });
   });

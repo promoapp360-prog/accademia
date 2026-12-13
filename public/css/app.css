@@ -235,7 +235,20 @@ main > .flash { width: min(1120px, 100% - 2rem); }
 }
 .social a { margin: 0 .5rem; }
 .consent { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 2px solid var(--pink); padding: 1rem; box-shadow: 0 -4px 20px rgba(0,0,0,.08); z-index: 20; }
-.consent p { margin: 0 0 .6rem; font-size: .9rem; } .consent .row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.consent-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.consent-top p { flex: 1; margin: 0 0 .35rem; font-size: .9rem; }
+.consent-close { position: relative; flex: 0 0 44px; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: #fff; color: var(--ink); cursor: pointer; }
+.consent-close::before, .consent-close::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 2px; background: currentColor; transform: translate(-50%, -50%) rotate(45deg); }
+.consent-close::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.consent-links { margin: 0 0 .6rem; font-size: .85rem; }
+.consent .row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.consent-actions .btn { min-width: 160px; min-height: 44px; }
+.consent-actions .btn-outline { color: var(--ink); border-color: var(--ink); }
+@media (max-width: 520px) {
+  .consent { padding: .75rem; }
+  .consent-actions { display: grid; grid-template-columns: 1fr; }
+  .consent-actions .btn { width: 100%; min-width: 0; }
+}
 
 /* Admin */
 body.admin { background: #f8f5f6; }

@@ -1,5 +1,6 @@
 function selected(ctx, category) {
-  return ctx.cookies?.mb_consent === 'all' || ctx.cookies?.[`mb_${category}`] === 'yes';
+  const value = ctx.cookies?.[`mb_${category}`];
+  return value === 'yes' || (ctx.cookies?.mb_consent === 'all' && value === undefined);
 }
 
 export function hasGoogleConsent(ctx) {
