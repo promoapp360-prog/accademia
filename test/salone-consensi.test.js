@@ -4,6 +4,7 @@ import { availableProviders } from '../src/services/payments.js';
 import { confirmSalonPayment } from '../src/services/orders.js';
 import { digitalGateState, acceptDigitalStart, confirmationText, snapshotHash } from '../src/services/course-contracts.js';
 import { legalDocuments, BUSINESS, COMPANY_INFO, DIGITAL_CONSENTS } from '../src/services/legal-documents.js';
+import { hasGoogleConsent, hasMetaConsent, hasInternalStatsConsent, hasExternalTrackingConsent } from '../src/services/tracking-consent.js';
 import { digitalConsent } from '../src/views/digital-consent.js';
 import { videoBlock } from '../src/views/html.js';
 
@@ -102,7 +103,38 @@ test('Le informative includono venditore, recapito, diritti e la distinzione fra
   assert.match(docs.terms_html, /59, comma 1, lettera o/);
   assert.match(docs.terms_html, /non esclude i rimedi/);
   assert.match(docs.terms_html, /non elimina automaticamente il recesso/);
-  assert.match(docs.cookie_html, /180 giorni/);
+  assert.match(docs.cookie_html, /186 giorni/);
+  assert.match(docs.cookie_html, /mb_stats, mb_google, mb_meta e mb_media/);
+  assert.match(docs.cookie_html, /pulsante di chiusura del banner/);
+});
+
+test('Il consenso ai cookie facoltativi è spento di default e separato per categoria', () => {
+  const settings = { tracking: { google_tag_id: 'G-TEST1234', meta_pixel_id: '1234567890' } };
+  const empty = { settings, cookies: {} };
+  assert.equal(hasInternalStatsConsent(empty), false);
+  assert.equal(hasGoogleConsent(empty), false);
+  assert.equal(hasMetaConsent(empty), false);
+  assert.equal(hasExternalTrackingConsent(empty), false);
+
+  const onlyGoogle = { settings, cookies: { mb_consent: 'custom', mb_google: 'yes', mb_meta: 'no', mb_stats: 'no' } };
+  assert.equal(hasGoogleConsent(onlyGoogle), true);
+  assert.equal(hasMetaConsent(onlyGoogle), false);
+  assert.equal(hasInternalStatsConsent(onlyGoogle), false);
+  assert.equal(hasExternalTrackingConsent(onlyGoogle), true);
+
+  const onlyStats = { settings, cookies: { mb_consent: 'custom', mb_stats: 'yes', mb_google: 'no', mb_meta: 'no' } };
+  assert.equal(hasInternalStatsConsent(onlyStats), true);
+  assert.equal(hasExternalTrackingConsent(onlyStats), false);
+
+  const legacyAll = { settings, cookies: { mb_consent: 'all' } };
+  assert.equal(hasInternalStatsConsent(legacyAll), true);
+  assert.equal(hasGoogleConsent(legacyAll), true);
+  assert.equal(hasMetaConsent(legacyAll), true);
+
+  const unconfigured = { settings: { tracking: {} }, cookies: { mb_consent: 'all', mb_google: 'yes', mb_meta: 'yes' } };
+  assert.equal(hasGoogleConsent(unconfigured), false);
+  assert.equal(hasMetaConsent(unconfigured), false);
+  assert.equal(hasExternalTrackingConsent(unconfigured), false);
 });
 
 test('Il lettore non effettua richieste esterne prima della scelta e rimuove autoplay dall’URL', () => {

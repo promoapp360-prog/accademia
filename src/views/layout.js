@@ -70,7 +70,7 @@ export function layout(ctx, { title, description = '', body, noindex = false, ba
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${fullTitle}</title>
 ${metaDescription ? html`<meta name="description" content="${metaDescription}">` : ''}
-${noindex ? raw('<meta name="robots" content="noindex,follow">') : ''}
+${noindex ? raw('<meta name="robots" content="noindex">') : ''}
 <meta property="og:title" content="${ogTitle || fullTitle}">
 ${metaDescription ? html`<meta property="og:description" content="${metaDescription}">` : ''}
 <meta property="og:locale" content="it_IT"><meta property="og:site_name" content="${site}">

@@ -44,6 +44,7 @@ test('landing: modulo nella pagina, clic contati, evento Lead solo con consenso'
   const page = await new Client(ctx.base).get('/l/lp?utm_campaign=ig-dic');
   assert.match(page.text, /action="\/l\/lp\/prezzo"/); assert.match(page.text, /name="utm_campaign" value="ig-dic"/);
   const c = new Client(ctx.base);
+  c.jar.mb_stats = 'yes';
   assert.equal((await c.get('/l/lp/clic/prezzo?utm_campaign=ig-dic')).headers.get('location'), '/l/lp/prezzo?utm_campaign=ig-dic');
   assert.match((await c.get('/l/lp/clic/whatsapp')).headers.get('location'), /^https:\/\/wa\.me\/393331112222/);
   assert.equal((await c.get('/l/lp/clic/altro')).status, 404);

@@ -333,7 +333,7 @@ try {
       check((await admin.get(`/admin/vendite/${order.id}/documenti`)).text.includes('Avvio dei contenuti richiesto'), 'Evidenza amministrativa');
       await client.post('/consenso', { choice: 'preferences', media: '1', back: '/cookie' });
       const media = await client.get('/area/lezioni/' + lesson.id);
-      check(media.text.includes('data-media-consent="yes"') && client.jar.mb_consent === 'necessary', 'Video separati da marketing');
+      check(media.text.includes('data-media-consent="yes"') && client.jar.mb_google === 'no' && client.jar.mb_meta === 'no' && client.jar.mb_stats === 'no', 'Video separati da marketing e statistiche');
       await client.post('/consenso', { choice: 'necessary' });
       check(client.jar.mb_media === 'no', 'Revoca consenso video');
       const withdrawal = await client.post('/recesso', { first_name: 'Test', last_name: 'Allieva', email: student.email, course: 'Corso test', order: String(order.id), confirm: '1', message: 'Richiesta sintetica di prova' });
