@@ -1,5 +1,6 @@
 import { html, raw, esc } from './html.js';
 import { uiIcon, brandIcon } from './icons.js';
+import { hasGoogleConsent, hasMetaConsent } from '../services/tracking-consent.js';
 
 function flashBlock(flash) {
   if (!flash) return '';
@@ -8,14 +9,15 @@ function flashBlock(flash) {
 
 function trackingScripts(ctx) {
   const t = ctx.settings.tracking || {};
-  if (!(t.meta_pixel_id || t.google_tag_id)) return '';
-  if (ctx.cookies.mb_consent !== 'all') return '';
+  const useGoogle = hasGoogleConsent(ctx) && /^[A-Z0-9-]{4,30}$/i.test(t.google_tag_id || '');
+  const useMeta = hasMetaConsent(ctx) && /^\d{5,20}$/.test(t.meta_pixel_id || '');
+  if (!useGoogle && !useMeta) return '';
   const n = ctx.nonce; const parts = [];
-  if (/^[A-Z0-9-]{4,30}$/i.test(t.google_tag_id || '')) {
+  if (useGoogle) {
     parts.push(`<script nonce="${n}" async src="https://www.googletagmanager.com/gtag/js?id=${esc(t.google_tag_id)}"></script>`);
     parts.push(`<script nonce="${n}">window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config',${JSON.stringify(t.google_tag_id)});</script>`);
   }
-  if (/^\d{5,20}$/.test(t.meta_pixel_id || '')) {
+  if (useMeta) {
     parts.push(`<script nonce="${n}">!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${JSON.stringify(t.meta_pixel_id)});fbq('track','PageView');</script>`);
   }
   // Eventi di conversione (solo con consenso, già verificato sopra). Nessun prezzo nei Lead.
@@ -30,14 +32,15 @@ function trackingScripts(ctx) {
 }
 
 function consentBanner(ctx) {
-  const t = ctx.settings.tracking || {};
   if (ctx.cookies.mb_consent || ctx.url.pathname === '/cookie') return '';
   return html`<form class="consent" method="post" action="/consenso">
     <input type="hidden" name="_csrf" value="${ctx.csrf}">
     <input type="hidden" name="back" value="${ctx.url.pathname}">
-    <p>Usiamo cookie necessari al funzionamento del sito. I video esterni${t.meta_pixel_id || t.google_tag_id ? ' e gli strumenti di analisi/pubblicità configurati' : ''} richiedono una scelta separata. <a href="/cookie#preferenze">Personalizza le preferenze</a>.</p>
-    <div class="row"><button class="btn btn-small" name="choice" value="all">Accetta tutti</button>
-    <button class="btn btn-small btn-outline" name="choice" value="necessary">Solo necessari</button></div>
+    <div class="consent-top"><p>I cookie necessari servono al funzionamento del sito. Statistiche interne, servizi Google/Meta configurati e video esterni si attivano secondo le preferenze che scegli.</p>
+      <button class="consent-close" type="submit" name="choice" value="necessary" aria-label="Chiudi e rifiuta i cookie facoltativi"></button></div>
+    <p class="consent-links"><a href="/cookie">Leggi l’informativa sui cookie</a> · <a href="/cookie#preferenze">Personalizza le preferenze</a></p>
+    <div class="row consent-actions"><button class="btn btn-small" name="choice" value="all">Accetta tutti</button>
+    <button class="btn btn-small btn-outline" name="choice" value="necessary">Rifiuta i facoltativi</button></div>
   </form>`;
 }
 
@@ -45,6 +48,12 @@ export function layout(ctx, { title, description = '', body, noindex = false, ba
   const a = ctx.settings.academy || {};
   const site = a.name || 'Mary Beauty Expert Academy';
   const fullTitle = title ? `${title} | ${site}` : site;
+  const metaDescription = String(description || (noindex ? '' : `${site}: corsi online di laminazione ciglia e sopracciglia, dalle basi alle tecniche avanzate.`)).replace(/\s+/g, ' ').trim().slice(0, 160);
+  const canonical = !noindex && ctx.siteBase ? `${ctx.siteBase}${ctx.url.pathname}` : '';
+  const imagePath = ogImage || '/static/img/logo-512.jpg';
+  const socialImage = ctx.siteBase
+    ? (/^https?:\/\//i.test(imagePath) ? imagePath : `${ctx.siteBase}${imagePath.startsWith('/') ? imagePath : `/${imagePath}`}`)
+    : '';
   const user = ctx.user;
   const wa = (a.whatsapp || '').replace(/\D/g, '');
   const nav = html`
@@ -60,15 +69,18 @@ export function layout(ctx, { title, description = '', body, noindex = false, ba
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${fullTitle}</title>
-${description ? html`<meta name="description" content="${description}">` : ''}
-${noindex ? raw('<meta name="robots" content="noindex">') : ''}
+${metaDescription ? html`<meta name="description" content="${metaDescription}">` : ''}
+${noindex ? raw('<meta name="robots" content="noindex,follow">') : ''}
 <meta property="og:title" content="${ogTitle || fullTitle}">
-${description ? html`<meta property="og:description" content="${description}">` : ''}
-${raw(ctx.siteBase ? `<link rel="canonical" href="${esc(ctx.siteBase + ctx.url.pathname)}">` : '')}
+${metaDescription ? html`<meta property="og:description" content="${metaDescription}">` : ''}
+<meta property="og:locale" content="it_IT"><meta property="og:site_name" content="${site}">
+${canonical ? raw(`<link rel="canonical" href="${esc(canonical)}"><meta property="og:url" content="${esc(canonical)}">`) : ''}
 <meta property="og:type" content="website">
-<meta property="og:image" content="${(ctx.siteBase || `${ctx.req?.headers?.['x-forwarded-proto'] || 'http'}://${ctx.req?.headers?.['x-forwarded-host'] || ctx.req?.headers?.host || ''}`) + (ogImage || '/static/img/logo-512.jpg')}">
+${socialImage ? html`<meta property="og:image" content="${socialImage}"><meta name="twitter:image" content="${socialImage}">` : ''}
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${ogTitle || fullTitle}">
+${metaDescription ? html`<meta name="twitter:description" content="${metaDescription}">` : ''}
 <link rel="icon" href="/static/img/logo-192.jpg">
-<link rel="stylesheet" href="/static/css/app.css?v=47">
+<link rel="stylesheet" href="/static/css/app.css?v=48">
 ${stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 <link rel="stylesheet" href="/static/css/mobile.css?v=1">
 ${orgJsonLd(ctx, site)}
@@ -174,8 +186,12 @@ function siteFooter(ctx, site, wa, minimal = false) {
 function orgJsonLd(ctx, site) {
   if (!ctx.siteBase) return '';
   const a = ctx.settings.academy || {};
-  const data = { '@context': 'https://schema.org', '@type': 'EducationalOrganization', name: site, url: ctx.siteBase + '/', logo: ctx.siteBase + '/static/img/logo-512.jpg',
-    ...(a.email ? { email: a.email } : {}), ...(a.phone ? { telephone: a.phone } : {}), sameAs: [a.instagram, a.facebook, a.tiktok].filter(Boolean) };
+  const organizationId = `${ctx.siteBase}/#organization`;
+  const data = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'EducationalOrganization', '@id': organizationId, name: site, url: `${ctx.siteBase}/`, logo: `${ctx.siteBase}/static/img/logo-512.jpg`,
+      ...(a.email ? { email: a.email } : {}), ...(a.phone ? { telephone: a.phone } : {}), sameAs: [a.instagram, a.facebook, a.tiktok].filter(Boolean) },
+    { '@type': 'WebSite', '@id': `${ctx.siteBase}/#website`, url: `${ctx.siteBase}/`, name: site, inLanguage: 'it-IT', publisher: { '@id': organizationId } },
+  ] };
   return raw(`<script type="application/ld+json" nonce="${ctx.nonce}">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`);
 }
 
@@ -198,7 +214,7 @@ export function adminLayout(ctx, { title, body }) {
   return raw(`<!doctype html>` + html`<html lang="it"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title} | Gestionale</title>
-<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=46"><link rel="stylesheet" href="/static/css/admin-area.css?v=1">
+<link rel="icon" href="/static/img/logo-192.jpg"><link rel="stylesheet" href="/static/css/app.css?v=48"><link rel="stylesheet" href="/static/css/admin-area.css?v=1">
 </head><body class="admin">
 <a class="admin-skip" href="#main">Vai al contenuto</a>
 <header class="admin-header"><a class="brand" href="/admin"><img src="/static/img/logo-192.jpg" alt="Logo Mary Beauty Expert Academy" width="40" height="40"><span>Gestionale<small>Area privata</small></span></a>

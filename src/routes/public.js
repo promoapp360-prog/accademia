@@ -19,6 +19,7 @@ import { sendTemplate, notifyAdmin, baseUrl } from '../services/email.js';
 import crypto from 'node:crypto';
 import { LEGAL_NOTICE } from '../services/legal-documents.js';
 import { confirmationText } from '../services/course-contracts.js';
+import { hasExternalTrackingConsent, hasInternalStatsConsent } from '../services/tracking-consent.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
 export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, description,
@@ -59,6 +60,10 @@ function sourceInfo(ctx) {
 }
 
 export function registerPublicRoutes(router, { db, config, rateLimit }) {
+  const recordLeadEvent = (ctx) => {
+    if (hasExternalTrackingConsent(ctx)) ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    else ctx.clearCookie('mb_ev');
+  };
   function validateRequestContact(ctx) {
     const body = ctx.user?.role === 'student'
       ? { ...ctx.body, first_name: ctx.user.first_name || '', last_name: ctx.user.last_name || '', email: ctx.user.email || '' }
@@ -113,7 +118,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
 
   router.get('/academy', async (ctx) => {
     const a = ctx.settings.academy;
-    ctx.html(layout(ctx, { title: 'L\'Academy', body: html`<section class="wrap block academy-page">
+    ctx.html(layout(ctx, { title: 'L\'Academy', description: 'Scopri Mary Beauty Expert Academy, la docente Mariangela Nevola e i percorsi online di laminazione per ciglia e sopracciglia.', body: html`<section class="wrap block academy-page">
       <h1>L'Academy</h1>
       ${a.intro_video_url ? videoBlock(a.intro_video_url, 'Presentazione dell\'Academy') : ''}
       ${a.about ? paragraphs(a.about) : a.teacher_bio ? '' : html`<p class="empty">La presentazione dell’Academy non è ancora disponibile.</p>`}
@@ -180,11 +185,12 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const isLamiAdvance = c.slug === 'corso-laminazione-avanzato';
     const reviews = (await db.query('SELECT author, body FROM reviews WHERE course_id = $1 AND published AND authorized ORDER BY created_at DESC', [c.id])).rows;
     const included = c.is_bundle ? (await db.query(`SELECT c.slug, c.title FROM bundle_items b JOIN courses c ON c.id = b.course_id WHERE b.bundle_id = $1 ORDER BY c.position`, [c.id])).rows : [];
-    const courseSchema = ctx.siteBase ? raw(`<script type="application/ld+json" nonce="${ctx.nonce}">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Course', name: c.title, description: c.subtitle || c.title,
+    const courseDescription = String(c.subtitle || `Corso online ${c.title}: programma, lezioni e competenze di laminazione ciglia o sopracciglia.`).replace(/\s+/g, ' ').trim().slice(0, 300);
+    const courseSchema = ctx.siteBase ? raw(`<script type="application/ld+json" nonce="${ctx.nonce}">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Course', name: c.title, description: courseDescription,
       url: `${ctx.siteBase}/corsi/${c.slug}`, inLanguage: 'it', provider: { '@type': 'EducationalOrganization', name: ctx.settings.academy.name, url: ctx.siteBase + '/' } }).replace(/</g, '\\u003c')}</script>`) : '';
     if (isLamiAdvance) {
       ctx.html(layout(ctx, {
-        title: c.title, description: c.subtitle, ogImage: courseCover(c),
+        title: c.title, description: courseDescription, ogImage: courseCover(c),
         stylesheets: ['/static/css/lami-advance.css?v=3', '/static/css/course-hero.css?v=3'],
         body: html`${courseSchema}${renderLamiAdvance(c, {
           cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), settings: ctx.settings, reviews,
@@ -192,7 +198,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       }));
       return;
     }
-    ctx.html(layout(ctx, { title: c.title, description: c.subtitle, ogImage: courseCover(c), stylesheets: ['/static/css/course-hero.css?v=3', '/static/css/course-details.css?v=1'], body: html`
+    ctx.html(layout(ctx, { title: c.title, description: courseDescription, ogImage: courseCover(c), stylesheets: ['/static/css/course-hero.css?v=3', '/static/css/course-details.css?v=1'], body: html`
       ${courseSchema}
       ${renderCourseHero(c, { cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), giftable: ctx.settings.gifts?.enabled !== false && (await giftableCourses(db)).some((x) => x.id === c.id) })}
       ${renderCourseDetails(c, { included, reviews, academy: ctx.settings.academy })}
@@ -279,7 +285,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       return pricePage(ctx, c, { errors: { _form: 'Non è stato possibile registrare la richiesta. Riprova tra poco.' }, values: ctx.body, landing });
     }
     ctx.setCookie('mb_unlock', result.token, { maxAge: result.maxAge });
-    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    recordLeadEvent(ctx);
     await sendTemplate(db, config, ctx.settings, data.email, 'infoReceived', { name: data.first_name, course: c.title });
     await notifyAdmin(db, config, ctx.settings, { kind: 'price_request', what: 'richiesta prezzo', who: `${data.first_name} ${data.last_name}`, course: c.title, link: `${baseUrl(ctx, config)}/admin/crm/${result.contactId}` });
     ctx.redirect(landing ? `/l/${landing.slug}/prezzo` : `/corsi/${c.slug}/prezzo`);
@@ -328,11 +334,13 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     const l = await findLanding(ctx.params.slug);
     if (!l || l.status === 'draft') throw new HttpError(404, 'Questa pagina non è disponibile.');
     if (!landingState(l).online) return offlineLanding(ctx, l);
-    // visite totali + visitatrici uniche (cookie tecnico di 24 ore con gli id delle landing viste)
-    const seen = String(ctx.cookies.mb_lv || '').split('.').filter((x) => /^\d+$/.test(x));
-    const isNew = !seen.includes(String(l.id));
-    await db.query(`UPDATE landings SET views = views + 1, unique_views = unique_views + $2 WHERE id = $1`, [l.id, isNew ? 1 : 0]);
-    if (isNew) ctx.setCookie('mb_lv', [...seen.slice(-29), l.id].join('.'), { maxAge: 86400 });
+    // Le statistiche interne si registrano soltanto dopo il consenso facoltativo.
+    if (hasInternalStatsConsent(ctx)) {
+      const seen = String(ctx.cookies.mb_lv || '').split('.').filter((x) => /^\d+$/.test(x));
+      const isNew = !seen.includes(String(l.id));
+      await db.query(`UPDATE landings SET views = views + 1, unique_views = unique_views + $2 WHERE id = $1`, [l.id, isNew ? 1 : 0]);
+      if (isNew) ctx.setCookie('mb_lv', [...seen.slice(-29), l.id].join('.'), { maxAge: 86400 });
+    } else if (ctx.cookies.mb_lv) ctx.clearCookie('mb_lv');
     const course = l.course_id ? (await db.query(`SELECT ${PUBLIC_COURSE_COLS} FROM courses WHERE id = $1 AND status = 'published'`, [l.course_id])).rows[0] : null;
     if (ctx.cookies.mb_ev === 'lead') { (ctx.trackEvents ||= []).push({ type: 'lead' }); ctx.clearCookie('mb_ev'); }
     ctx.html(await renderLanding(ctx, db, l, course));
@@ -353,7 +361,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       return id;
     });
     await notifyAdmin(db, config, ctx.settings, { kind: 'info', what: 'richiesta di informazioni', who: `${data.first_name} ${data.last_name} (landing ${l.title})`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
-    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    recordLeadEvent(ctx);
     ctx.flashNext('Grazie! Abbiamo ricevuto la tua richiesta: ti ricontatteremo al più presto.');
     ctx.redirect(`/l/${l.slug}#modulo`);
   });
@@ -387,7 +395,9 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     else if (/^b\d{1,2}$/.test(raw)) { const b = (k.blocks || [])[+raw.slice(1)]; if (b) { key = `sezione-${+raw.slice(1) + 1}`; to = await resolve(b.btn_target, b); } }
     else if (/^[cp]\d+$/.test(raw) && (k.courses || []).map(Number).includes(+raw.slice(1))) { key = `${raw[0] === 'c' ? 'corso' : 'prezzo'}-${raw.slice(1)}`; to = await coursePath(+raw.slice(1), raw[0] === 'p'); }
     if (!to) throw new HttpError(404, 'Pagina non trovata.');
-    await db.query(`UPDATE landings SET clicks = jsonb_set(clicks, ARRAY[$2::text], to_jsonb(COALESCE((clicks->>$2)::int, 0) + 1)) WHERE id = $1`, [l.id, key]);
+    if (hasInternalStatsConsent(ctx)) {
+      await db.query(`UPDATE landings SET clicks = jsonb_set(clicks, ARRAY[$2::text], to_jsonb(COALESCE((clicks->>$2)::int, 0) + 1)) WHERE id = $1`, [l.id, key]);
+    }
     ctx.redirect(to, 302);
   });
   router.get('/l/:slug/prezzo', async (ctx) => {
@@ -545,7 +555,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     await sendTemplate(db, config, ctx.settings, data.email, 'callRequested', { name: data.first_name, when, confirmed: booked.status === 'confirmed',
       cancelLink: canCancel ? `${baseUrl(ctx, config)}/call/annulla/${booked.token}` : '', mode, site: baseUrl(ctx, config) });
     await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'richiesta di call', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/call/calendario` });
-    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    recordLeadEvent(ctx);
     ctx.redirect(`/call/prenotata/${booked.token}`);
   });
 
@@ -595,7 +605,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
       return id;
     });
     await notifyAdmin(db, config, ctx.settings, { kind: 'call', what: 'richiesta di essere richiamata', who: `${data.first_name} ${data.last_name} (${when})`, course: '', link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
-    ctx.setCookie('mb_ev', 'lead', { maxAge: 120 });
+    recordLeadEvent(ctx);
     ctx.flashNext('Grazie! Ti richiameremo al più presto.');
     ctx.redirect('/call');
   });
@@ -634,7 +644,7 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   async function contactPage(ctx, { errors = {}, values = {} } = {}) {
     const a = ctx.settings.academy; const wa = String(a.whatsapp || '').replace(/\D/g, '');
     const courses = await publishedCourses(db);
-    ctx.html(layout(ctx, { title: 'Contatti', body: html`<section class="wrap narrow block"><h1>Contatti</h1>
+    ctx.html(layout(ctx, { title: 'Contatti', description: 'Contatta Mary Beauty Expert Academy per informazioni sui corsi online o per prenotare una consulenza gratuita.', body: html`<section class="wrap narrow block"><h1>Contatti</h1>
       <ul class="list plain">${a.email ? html`<li>Email: <a href="mailto:${a.email}">${a.email}</a></li>` : ''}${a.phone ? html`<li>Telefono: <a href="tel:${a.phone}">${a.phone}</a></li>` : ''}
       ${wa ? html`<li><a href="https://wa.me/${wa}" target="_blank" rel="noopener">${brandIcon('whatsapp')}Scrivici su WhatsApp</a></li>` : ''}</ul>
       <p><a class="btn btn-outline" href="/call">Prenota una consulenza gratuita</a></p>
@@ -661,13 +671,20 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
   // ---- Testi legali (modificabili da admin) ----
   const legal = (key, title) => (ctx) => {
     const text = ctx.settings.legal?.[key] || '';
-    ctx.html(layout(ctx, { title, body: html`<section class="wrap narrow block legal-copy"><h1>${title}</h1>
+    const descriptions = {
+      privacy_html: 'Informativa sul trattamento dei dati personali, sui diritti delle utenti e sui contatti del titolare.',
+      terms_html: 'Condizioni di vendita e fruizione dei corsi online di Mary Beauty Expert Academy.',
+      cookie_html: 'Informativa sui cookie necessari, sulle preferenze facoltative e sui contenuti video esterni.',
+    };
+    ctx.html(layout(ctx, { title, description: descriptions[key], body: html`<section class="wrap narrow block legal-copy"><h1>${title}</h1>
       <p class="flash">${LEGAL_NOTICE}</p>
       ${text ? paragraphs(text) : html`<p class="empty">Il documento non è ancora disponibile. Per informazioni, <a href="/contatti">contatta l’Academy</a>.</p>`}
       ${key === 'cookie_html' ? html`<section id="preferenze" class="edit-box"><h2>Le tue preferenze</h2>
         <p>I cookie necessari sono sempre attivi. Puoi scegliere separatamente gli strumenti facoltativi e modificare la scelta in qualsiasi momento.</p>
         <form method="post" action="/consenso" class="form">${csrfField(ctx)}<input type="hidden" name="choice" value="preferences"><input type="hidden" name="back" value="/cookie#preferenze">
-          <div class="check"><input id="cookie-tracking" name="tracking" type="checkbox" value="1" ${ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id ? (ctx.cookies.mb_consent === 'all' ? raw('checked') : '') : raw('disabled')}><label for="cookie-tracking">Analisi e pubblicità Google/Meta${ctx.settings.tracking?.meta_pixel_id || ctx.settings.tracking?.google_tag_id ? '' : ' (non attive)'}</label></div>
+          <div class="check"><input id="cookie-stats" name="stats" type="checkbox" value="1" ${hasInternalStatsConsent(ctx) ? raw('checked') : ''}><label for="cookie-stats">Statistiche interne delle pagine promozionali</label></div>
+          <div class="check"><input id="cookie-google" name="google" type="checkbox" value="1" ${hasExternalTrackingConsent(ctx) && ctx.cookies.mb_google === 'yes' || ctx.cookies.mb_consent === 'all' ? raw('checked') : ''} ${ctx.settings.tracking?.google_tag_id ? '' : raw('disabled')}><label for="cookie-google">Google Tag (Analytics o Google Ads)${ctx.settings.tracking?.google_tag_id ? '' : ' (non configurato)'}</label></div>
+          <div class="check"><input id="cookie-meta" name="meta" type="checkbox" value="1" ${ctx.cookies.mb_meta === 'yes' || ctx.cookies.mb_consent === 'all' ? raw('checked') : ''} ${ctx.settings.tracking?.meta_pixel_id ? '' : raw('disabled')}><label for="cookie-meta">Meta Pixel (misurazione pubblicitaria)${ctx.settings.tracking?.meta_pixel_id ? '' : ' (non configurato)'}</label></div>
           <div class="check"><input id="cookie-media" name="media" type="checkbox" value="1" ${ctx.cookies.mb_media === 'yes' ? raw('checked') : ''}><label for="cookie-media">Ricorda il consenso al caricamento dei video YouTube/Vimeo</label></div>
           <button class="btn">Salva le preferenze</button><button class="btn btn-outline" name="necessary" value="1">Rifiuta gli strumenti facoltativi</button>
         </form></section>` : ''}

@@ -47,3 +47,6 @@ SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = "587"
 SMTP_USER = "marynevola1990@gmail.com"
 EMAIL_SENDING_ENABLED = "1"
+
+[userenv.shared]
+PUBLIC_BASE_URL = "https://maryaccademy.com"
