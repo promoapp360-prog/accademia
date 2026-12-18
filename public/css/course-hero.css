@@ -168,6 +168,31 @@
   .course-presentation-cover img { max-height: min(360px, 48vh); }
 }
 
+.course-availability-badge {
+  display: inline-block;
+  margin: 0 0 .75rem;
+  padding: .3rem .8rem;
+  border: 1px solid #d999aa;
+  border-radius: 999px;
+  background: #fff4f7;
+  color: #7d364a;
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.course-korean-note {
+  max-width: 58ch;
+  margin: .85rem 0 0;
+  padding: .7rem .95rem;
+  border-left: 3px solid #a04a60;
+  border-radius: 0 10px 10px 0;
+  background: rgba(255, 255, 255, .75);
+  color: #462b33;
+  font-size: .92rem;
+  line-height: 1.55;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .course-presentation *,
   .course-presentation *::before,

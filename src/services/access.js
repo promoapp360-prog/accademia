@@ -84,8 +84,9 @@ export async function requestCourseCertificate(db, userId, courseId) {
   return { created: false, status: again?.status || status, id: again?.id, title: c.title };
 }
 
-export async function grantAccess(c, { userId, courseId, source = 'manual', orderId = null, accessDays = null, note = '' }) {
-  return (await c.query(`INSERT INTO enrollments(user_id, course_id, source, order_id, expires_at, note)
-    VALUES ($1,$2,$3,$4, CASE WHEN $5::int > 0 THEN now() + make_interval(days => $5::int) END, $6) RETURNING id`,
-  [userId, courseId, source, orderId, accessDays || 0, note])).rows[0].id;
+export async function grantAccess(c, { userId, courseId, source = 'manual', orderId = null, accessDays = null, startsAt = null, note = '' }) {
+  return (await c.query(`INSERT INTO enrollments(user_id, course_id, source, order_id, starts_at, expires_at, note)
+    VALUES ($1,$2,$3,$4, GREATEST(now(), COALESCE($6::timestamptz, now())),
+      CASE WHEN $5::int > 0 THEN GREATEST(now(), COALESCE($6::timestamptz, now())) + make_interval(days => $5::int) END, $7) RETURNING id`,
+  [userId, courseId, source, orderId, accessDays || 0, startsAt || null, note])).rows[0].id;
 }

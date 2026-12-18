@@ -1,6 +1,7 @@
 import { html, paragraphs, bulletList } from './html.js';
 import { beforeAfter, faqBlock, imageGrid, reviewsBlock, teacherPhoto } from './components.js';
 import { uiIcon } from './icons.js';
+import { COMMON_COURSE_GUARANTEES, courseAvailability } from '../services/course-availability.js';
 
 function textLines(value) {
   return String(value || '')
@@ -38,6 +39,7 @@ export function renderCourseDetails(course, { included = [], reviews = [], acade
   const hasOverview = description || duration || certificate;
   const hasTeacher = String(academy?.teacher_bio || '').trim();
   const courseId = course?.id;
+  const availability = courseAvailability(course);
 
   return html`<div class="course-detail">
     <div class="course-detail-inner">
@@ -68,6 +70,14 @@ export function renderCourseDetails(course, { included = [], reviews = [], acade
       </div>` : ''}
 
       ${materials}
+
+      ${availability ? html`<section class="course-detail-section course-guarantees" aria-labelledby="course-guarantees-title">
+        <h2 id="course-guarantees-title">Materiale didattico, attestati e aggiornamenti</h2>
+        <div class="course-guarantees-grid">
+          <div class="course-guarantee-card"><h3>Materiale didattico e attestati in PDF</h3><p>${COMMON_COURSE_GUARANTEES.materials}</p></div>
+          <div class="course-guarantee-card"><h3>Assistenza e aggiornamenti gratuiti</h3><p>${COMMON_COURSE_GUARANTEES.updates}</p></div>
+        </div>
+      </section>` : ''}
 
       ${imageGrid(course?.gallery, course?.title) ? html`<section class="course-detail-section course-gallery">
         <h2>Galleria</h2>${imageGrid(course.gallery, course.title)}

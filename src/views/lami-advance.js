@@ -2,6 +2,7 @@ import { html, raw, paragraphs, bulletList } from './html.js';
 import { uiIcon } from './icons.js';
 import { renderCourseHero } from './course-hero.js';
 import { faqBlock, imageGrid, beforeAfter, reviewsBlock, teacherPhoto } from './components.js';
+import { COMMON_COURSE_GUARANTEES } from '../services/course-availability.js';
 
 function curriculum(program) {
   const techniques = String(program || '')
@@ -60,6 +61,10 @@ export function renderLamiAdvance(c, { cover, coverDimensions, settings, reviews
             <h3>Attestati di partecipazione</h3>
             ${paragraphs(c.certificate_info)}
           </div>` : ''}
+        </div>
+        <div class="lami-prose" style="margin-top:1.1rem">
+          <p>${COMMON_COURSE_GUARANTEES.materials}</p>
+          <p>${COMMON_COURSE_GUARANTEES.updates}</p>
         </div>
       </section>` : ''}
 

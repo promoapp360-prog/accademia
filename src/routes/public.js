@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 import { LEGAL_NOTICE } from '../services/legal-documents.js';
 import { confirmationText } from '../services/course-contracts.js';
 import { hasExternalTrackingConsent, hasGoogleConsent, hasInternalStatsConsent, hasMetaConsent } from '../services/tracking-consent.js';
+import { courseAvailability, isPreenrollmentCourse } from '../services/course-availability.js';
 
 // Colonne pubbliche dei corsi: i campi prezzo NON vengono mai letti per le pagine pubbliche
 export const PUBLIC_COURSE_COLS = `id, slug, title, subtitle, is_bundle, status, sales_open, featured, position, cover_file_id, description,
@@ -45,11 +46,16 @@ function coverDims(src) {
 
 function courseCard(c) {
   const cover = courseCover(c);
+  const availability = courseAvailability(c);
+  const preenrollment = isPreenrollmentCourse(c);
+  const badgeText = c.badge || availability?.statusLabel || '';
   return html`<article class="card${c.badge ? ' card-featured' : ''}">
-    ${c.badge ? html`<span class="card-badge">${c.badge}</span>` : ''}
+    ${badgeText ? html`<span class="card-badge">${badgeText}</span>` : ''}
     ${cover ? html`<img class="card-img" src="${cover}" alt="${c.title}" loading="lazy" ${coverDims(cover)}>` : html`<div class="card-img card-img-placeholder" aria-hidden="true"><img src="/static/img/logo-192.jpg" alt=""></div>`}
     <div class="card-body"><h3><a class="card-title-link" href="/corsi/${c.slug}">${c.title}</a></h3>${c.subtitle ? html`<p>${c.subtitle}</p>` : ''}
-    <div class="card-actions"><a class="btn btn-small" href="/corsi/${c.slug}/prezzo">Vedi il prezzo</a><a class="card-more" href="/corsi/${c.slug}">Programma e dettagli</a></div></div>
+    <div class="card-actions">${preenrollment
+      ? html`<a class="btn btn-small" href="/corsi/${c.slug}/preiscrizione">Preiscrizione</a>`
+      : html`<a class="btn btn-small" href="/corsi/${c.slug}/prezzo">Vedi il prezzo</a>`}<a class="card-more" href="/corsi/${c.slug}">Programma e dettagli</a></div></div>
   </article>`;
 }
 
@@ -191,14 +197,14 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
     if (isLamiAdvance) {
       ctx.html(layout(ctx, {
         title: c.title, description: courseDescription, ogImage: courseCover(c),
-        stylesheets: ['/static/css/lami-advance.css?v=3', '/static/css/course-hero.css?v=3'],
+        stylesheets: ['/static/css/lami-advance.css?v=3', '/static/css/course-hero.css?v=4'],
         body: html`${courseSchema}${renderLamiAdvance(c, {
           cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), settings: ctx.settings, reviews,
         })}`,
       }));
       return;
     }
-    ctx.html(layout(ctx, { title: c.title, description: courseDescription, ogImage: courseCover(c), stylesheets: ['/static/css/course-hero.css?v=3', '/static/css/course-details.css?v=1'], body: html`
+    ctx.html(layout(ctx, { title: c.title, description: courseDescription, ogImage: courseCover(c), stylesheets: ['/static/css/course-hero.css?v=4', '/static/css/course-details.css?v=2'], body: html`
       ${courseSchema}
       ${renderCourseHero(c, { cover: courseCover(c), coverDimensions: coverDims(courseCover(c)), giftable: ctx.settings.gifts?.enabled !== false && (await giftableCourses(db)).some((x) => x.id === c.id) })}
       ${renderCourseDetails(c, { included, reviews, academy: ctx.settings.academy })}
@@ -293,6 +299,46 @@ export function registerPublicRoutes(router, { db, config, rateLimit }) {
 
   router.get('/corsi/:slug/prezzo', async (ctx) => pricePage(ctx, await courseBySlug(db, ctx.params.slug)));
   router.post('/corsi/:slug/prezzo', async (ctx) => handlePriceForm(ctx, await courseBySlug(db, ctx.params.slug)));
+
+  // ---- Preiscrizione ai corsi in attivazione (es. gennaio 2027) ----
+  function preenrollmentPage(ctx, c, { errors = {}, values = {} } = {}) {
+    const availability = courseAvailability(c);
+    const when = availability?.activationLabel || 'prossima apertura';
+    ctx.html(layout(ctx, { title: `Preiscrizione – ${c.title}`, noindex: true, body: html`<section class="wrap narrow block">
+      <p><a href="/corsi/${c.slug}">${uiIcon('arrow-left')} Torna alla scheda del corso</a></p>
+      <h1>Preiscrizione: ${c.title}</h1>
+      <p>${availability?.availabilityNote || `Il corso verrà attivato a ${when}. Lascia i tuoi recapiti per effettuare la preiscrizione senza obbligo di pagamento immediato.`}</p>
+      ${availability?.koreanNote ? html`<p class="flash">${availability.koreanNote}</p>` : ''}
+      ${errorSummary(errors)}
+      <form method="post" action="/corsi/${c.slug}/preiscrizione" class="form" novalidate>
+        ${contactFields(ctx, { values, errors, compact: true })}
+        <input type="hidden" name="source_page" value="${values.source_page || `/corsi/${c.slug}/preiscrizione`}">
+        <input type="hidden" name="utm_campaign" value="${values.utm_campaign || ctx.query.utm_campaign || ''}">
+        <button class="btn">Conferma la preiscrizione</button>
+      </form></section>` }), Object.keys(errors).length ? 422 : 200);
+  }
+  router.get('/corsi/:slug/preiscrizione', async (ctx) => {
+    const c = await courseBySlug(db, ctx.params.slug);
+    return preenrollmentPage(ctx, c);
+  });
+  router.post('/corsi/:slug/preiscrizione', async (ctx) => {
+    const c = await courseBySlug(db, ctx.params.slug);
+    if (!rateLimit('preenrollment:' + ctx.ip, 8, 10 * 60_000)) throw new HttpError(429, 'Troppe richieste. Riprova tra qualche minuto.');
+    const { data, errors } = validateRequestContact(ctx);
+    if (Object.keys(errors).length) return preenrollmentPage(ctx, c, { errors, values: { ...ctx.body, privacy: data.privacy, marketing: data.marketing } });
+    const { ref, campaign } = sourceInfo(ctx);
+    const cid = await db.tx(async (tx) => {
+      const { id } = await upsertRequestContact(tx, ctx, data, { dedupe: ctx.settings.price_unlock.dedupe, source: ref, campaign });
+      await tx.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, campaign, message) VALUES ($1,'info_request',$2,$3,$4,$5)`,
+        [id, c.id, ref, campaign, `Preiscrizione al corso ${c.title} (attivazione gennaio 2027)`]);
+      return id;
+    });
+    recordLeadEvent(ctx);
+    await sendTemplate(db, config, ctx.settings, data.email, 'infoReceived', { name: data.first_name, course: `Preiscrizione: ${c.title}` });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'info', what: 'preiscrizione al corso', who: `${data.first_name} ${data.last_name}`, course: c.title, link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
+    ctx.flashNext(`Preiscrizione registrata per ${c.title}. Ti avviseremo appena il corso sarà attivo.`);
+    ctx.redirect(`/corsi/${c.slug}`);
+  });
 
   // Richiesta di iscrizione dopo lo sblocco (crea un evento CRM, nessun accesso viene attivato)
   router.post('/corsi/:slug/iscrizione', async (ctx) => {

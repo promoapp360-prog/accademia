@@ -1,5 +1,6 @@
 // Ordini: stato calcolato dai movimenti, registrazione dei pagamenti online e attivazione automatica dell'accesso.
 import { grantAccess } from './access.js';
+import { courseAccessStartDate } from './course-availability.js';
 import { HttpError } from '../http/core.js';
 
 // Il residuo è ricalcolato sotto lock: doppio clic e conferme concorrenti non duplicano incassi/accessi.
@@ -35,7 +36,7 @@ export async function recomputeOrder(db, orderId) {
 // Registra un pagamento dentro una transazione già aperta (idempotente per provider + riferimento)
 // e, se l'ordine risulta pagato, attiva l'accesso al corso. Restituisce { status, granted, duplicate }.
 export async function recordPaymentTx(c, { orderId, provider, providerRef, amountCents, method = provider, note = '' }) {
-  const o = (await c.query('SELECT o.*, co.access_days FROM orders o JOIN courses co ON co.id = o.course_id WHERE o.id = $1 FOR UPDATE OF o', [orderId])).rows[0];
+  const o = (await c.query('SELECT o.*, co.slug, co.access_days FROM orders o JOIN courses co ON co.id = o.course_id WHERE o.id = $1 FOR UPDATE OF o', [orderId])).rows[0];
   if (!o) throw new Error('Ordine inesistente');
   if (o.status === 'cancelled') return { status: 'cancelled', granted: false };
   const ins = await c.query(`INSERT INTO payments(order_id, kind, amount_cents, method, note, provider, provider_ref)
@@ -44,7 +45,8 @@ export async function recordPaymentTx(c, { orderId, provider, providerRef, amoun
   const status = await recomputeOrder({ query: (s, p) => c.query(s, p) }, orderId);
   let granted = false;
   if (status === 'paid' && o.user_id && !o.access_granted_at) {
-    await grantAccess(c, { userId: o.user_id, courseId: o.course_id, source: 'purchase', orderId, accessDays: o.access_days });
+    const startsAt = courseAccessStartDate({ slug: o.slug });
+    await grantAccess(c, { userId: o.user_id, courseId: o.course_id, source: 'purchase', orderId, accessDays: o.access_days, startsAt });
     await c.query('UPDATE orders SET access_granted_at = now() WHERE id = $1', [orderId]);
     granted = true;
   }

@@ -41,7 +41,7 @@ test('Con un acconto viene registrato solo il saldo residuo e poi attivato un so
   const c = { async query(sql, values) {
     if (sql.startsWith('SELECT * FROM orders')) return { rows: [order] };
     if (sql.startsWith('SELECT COALESCE(sum')) return { rows: [{ net: 2000 }] };
-    if (sql.startsWith('SELECT o.*, co.access_days')) return { rows: [{ ...order, access_days: 30 }] };
+    if (sql.startsWith('SELECT o.*, co.slug, co.access_days')) return { rows: [{ ...order, slug: 'corso-test', access_days: 30 }] };
     if (sql.startsWith('INSERT INTO payments')) { amounts.push(values[1]); return { rowCount: 1, rows: [] }; }
     if (sql.startsWith('SELECT o.agreed_price_cents')) return { rows: [{ ...order, paid: 5000, refunded: 0 }] };
     if (sql.startsWith('INSERT INTO enrollments')) { grants++; return { rows: [{ id: 1 }] }; }

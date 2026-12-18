@@ -29,6 +29,7 @@ function harness({ owned = [], orders = [], certificates = [], catalog = [course
     async query(sql, params) {
       queries.push({ sql, params });
       if (sql.includes('WITH grants')) return { rows: owned };
+      if (sql.includes('e.starts_at > now()') && sql.includes('FROM enrollments e')) return { rows: [] };
       if (sql.includes('SELECT count(l.id)')) return { rows: [{ total: 3, done: 1, last_lesson_id: 11 }] };
       if (sql.includes('AS has_access')) return { rows: catalog };
       if (sql.includes('FROM orders o')) return { rows: orders };

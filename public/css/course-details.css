@@ -275,6 +275,37 @@
   }
 }
 
+.course-guarantees-grid {
+  display: grid;
+  gap: 1rem;
+  margin-top: .75rem;
+}
+
+@media (min-width: 720px) {
+  .course-guarantees-grid { grid-template-columns: 1fr 1fr; }
+}
+
+.course-guarantee-card {
+  padding: 1.15rem 1.25rem;
+  border: 1px solid var(--detail-line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.course-guarantee-card h3 {
+  margin: 0 0 .4rem;
+  color: #8a4054;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.course-guarantee-card p {
+  margin: 0;
+  color: var(--detail-muted);
+  font-size: .95rem;
+  line-height: 1.65;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .course-detail *,
   .course-detail *::before,

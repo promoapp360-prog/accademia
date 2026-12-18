@@ -1,12 +1,23 @@
 import { accessibleCourses, courseProgress } from './access.js';
 import { priceInfo } from './contacts.js';
 import { availableProviders } from './payments.js';
+import { courseAvailability, isPreenrollmentCourse } from './course-availability.js';
 
 export async function studentCourses(db, userId) {
   const courses = await accessibleCourses(db, userId);
   return Promise.all(courses.map(async (course) => ({
     ...course, progress: await courseProgress(db, userId, course.id),
   })));
+}
+
+export async function upcomingCourses(db, userId) {
+  return (await db.query(`
+    SELECT c.id, c.slug, c.title, c.subtitle, c.cover_file_id, min(e.starts_at) AS starts_at, max(e.expires_at) AS expires_at
+    FROM enrollments e
+    JOIN courses c ON c.id = e.course_id
+    WHERE e.user_id = $1 AND e.revoked_at IS NULL AND e.starts_at > now()
+      AND (e.expires_at IS NULL OR e.expires_at > now())
+    GROUP BY c.id ORDER BY min(e.starts_at), c.position, c.id`, [userId])).rows;
 }
 
 // Il prezzo è visibile solo nel catalogo autenticato; video e materiali restano protetti.
@@ -21,16 +32,27 @@ export async function studentCatalog(db, userId, config, settings) {
           AND (e.expires_at IS NULL OR e.expires_at > now())
           AND (e.course_id = c.id OR e.course_id IN
             (SELECT bundle_id FROM bundle_items WHERE course_id = c.id))
-      ) AS has_access
+      ) AS has_access,
+      EXISTS (
+        SELECT 1 FROM enrollments e
+        WHERE e.user_id = $1 AND e.revoked_at IS NULL AND e.starts_at > now()
+          AND (e.expires_at IS NULL OR e.expires_at > now())
+          AND (e.course_id = c.id OR e.course_id IN
+            (SELECT bundle_id FROM bundle_items WHERE course_id = c.id))
+      ) AS has_scheduled
     FROM courses c WHERE c.status = 'published' ORDER BY c.position, c.id`, [userId]);
   const checkoutAvailable = availableProviders(config, settings).some((provider) => ['salone', 'stripe'].includes(provider));
   return result.rows.map((course) => {
     const pricing = priceInfo(course);
     const price = pricing.offer ?? pricing.list;
+    const availability = courseAvailability(course);
+    const preenrollment = isPreenrollmentCourse(course);
     return {
       ...course,
       salon_price_cents: price,
-      can_buy: !course.has_access && course.sales_open && checkoutAvailable && Number(price) > 0,
+      availability,
+      preenrollment,
+      can_buy: !course.has_access && !course.has_scheduled && !preenrollment && course.sales_open && checkoutAvailable && Number(price) > 0,
     };
   });
 }

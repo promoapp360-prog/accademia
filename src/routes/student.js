@@ -4,7 +4,8 @@ import { html, raw, paragraphs, videoBlock } from '../views/html.js';
 import { csrfField } from '../views/layout.js';
 import { studentLayout } from '../views/student-layout.js';
 import { renderDashboard, renderStudentCourses, renderStudentCatalog, renderStudentOrders, renderStudentCertificates, renderStudentSupport } from '../views/student-dashboard.js';
-import { studentCourses, studentCatalog, studentOrders, studentCertificates, studentResume } from '../services/student-area.js';
+import { studentCourses, upcomingCourses, studentCatalog, studentOrders, studentCertificates, studentResume } from '../services/student-area.js';
+import { upsertContact } from '../services/contacts.js';
 import { requireStudent } from '../services/auth.js';
 import { accessibleCourses, hasCourseAccess, courseProgress, courseOutline, afterLessonCompleted, requestCourseCertificate } from '../services/access.js';
 import { buildCertificate } from '../services/certificates.js';
@@ -27,11 +28,31 @@ export function registerStudentRoutes(router, { db, config }) {
   });
 
   router.get('/area/corsi', requireStudent, async (ctx) => {
-    page(ctx, 'I miei corsi', renderStudentCourses({ courses: await studentCourses(db, ctx.user.id) }));
+    const [courses, upcoming] = await Promise.all([studentCourses(db, ctx.user.id), upcomingCourses(db, ctx.user.id)]);
+    page(ctx, 'I miei corsi', renderStudentCourses({ courses, upcoming }));
   });
 
   router.get('/area/esplora', requireStudent, async (ctx) => {
     page(ctx, 'Esplora i corsi', renderStudentCatalog({ courses: await studentCatalog(db, ctx.user.id, config, ctx.settings), ctx }));
+  });
+
+  router.post('/area/preiscrizione/:slug', requireStudent, async (ctx) => {
+    const course = (await db.query(`SELECT id, slug, title FROM courses WHERE slug = $1 AND status = 'published'`, [ctx.params.slug])).rows[0];
+    if (!course) throw new HttpError(404, 'Corso non trovato.');
+    const u = ctx.user;
+    const cid = await db.tx(async (tx) => {
+      const { id } = await upsertContact(tx, {
+        first_name: u.first_name || 'Allieva', last_name: u.last_name || '', email: u.email, phone: u.phone || '',
+        city: '', experience: '', business: '', message: '', privacy: true, marketing: false,
+      }, { dedupe: ctx.settings.price_unlock.dedupe, source: '/area/esplora', userId: u.id });
+      await tx.query(`INSERT INTO contact_events(contact_id, kind, course_id, source_page, message) VALUES ($1,'info_request',$2,'/area/esplora',$3)`,
+        [id, course.id, `Preiscrizione al corso ${course.title} dall’area allieve (attivazione gennaio 2027)`]);
+      return id;
+    });
+    await sendTemplate(db, config, ctx.settings, u.email, 'infoReceived', { name: u.first_name || 'Allieva', course: `Preiscrizione: ${course.title}` });
+    await notifyAdmin(db, config, ctx.settings, { kind: 'info', what: 'preiscrizione al corso', who: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email, course: course.title, link: `${baseUrl(ctx, config)}/admin/crm/${cid}` });
+    ctx.flashNext(`Preiscrizione registrata per ${course.title}. Ti avviseremo appena il corso sarà attivo.`);
+    ctx.redirect('/area/esplora');
   });
 
   router.get('/area/acquisti', requireStudent, async (ctx) => {

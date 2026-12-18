@@ -116,11 +116,14 @@ export function renderDashboard({ user, courses, certificates, orders, catalog, 
   </div>`;
 }
 
-export function renderStudentCourses({ courses } = {}) {
+export function renderStudentCourses({ courses, upcoming = [] } = {}) {
   const owned = list(courses);
+  const scheduled = list(upcoming);
   return html`<div class="sa-page">
     ${pageHeading('Il tuo spazio studio', 'I miei corsi', 'I percorsi a cui hai accesso, con il punto da cui riprendere e il tuo avanzamento.')}
-    ${owned.length ? html`<div class="sa-course-list">${owned.map(courseCard)}</div>` : emptyState({
+    ${scheduled.length ? html`<section class="sa-section"><div class="sa-section-head"><div><p class="sa-eyebrow">Iscrizione confermata</p><h2>Corsi in partenza</h2></div></div>
+      <div class="sa-course-list">${scheduled.map((course) => html`<article class="sa-course-card">${courseArt(course)}<div class="sa-course-body"><span class="sa-status">Lezioni disponibili dal ${dateIt(course.starts_at)}</span><h3>${course.title}</h3>${course.subtitle ? html`<p>${course.subtitle}</p>` : ''}<p class="small">La tua iscrizione è già attiva: le lezioni e i materiali PDF si apriranno automaticamente alla data di partenza.</p></div></article>`)}</div></section>` : ''}
+    ${owned.length ? html`<div class="sa-course-list">${owned.map(courseCard)}</div>` : scheduled.length ? '' : emptyState({
       title: 'Il tuo primo corso ti aspetta',
       text: 'Questa sezione raccoglie le lezioni che puoi seguire. Puoi esplorare il catalogo anche se non hai ancora acquistato un corso.',
       href: '/area/esplora',
@@ -136,12 +139,14 @@ export function renderStudentCatalog({ courses, ctx } = {}) {
     ${items.length ? html`<div class="sa-catalog-list">${items.map((course) => {
       const owns = Boolean(course.has_access);
       const buyable = Boolean(course.can_buy);
+      const preenrollment = Boolean(course.preenrollment);
       return html`<article class="sa-catalog-card">
         ${courseArt(course)}
         <div class="sa-course-body">
-          ${owns ? html`<span class="sa-status">Già nel tuo spazio</span>` : ''}
+          ${owns ? html`<span class="sa-status">Già nel tuo spazio</span>` : course.availability?.statusLabel ? html`<span class="sa-status">${course.availability.statusLabel}</span>` : ''}
           <h3>${course.title}</h3>
           ${course.subtitle ? html`<p>${course.subtitle}</p>` : ''}
+          ${course.availability?.koreanNote ? html`<p class="small">${course.availability.koreanNote}</p>` : ''}
           <div class="sa-catalog-meta">
             ${course.duration ? html`<span class="sa-status">${course.duration}</span>` : ''}
             ${course.is_bundle ? html`<span class="sa-status">Percorso completo</span>` : ''}
@@ -150,7 +155,8 @@ export function renderStudentCatalog({ courses, ctx } = {}) {
             ${owns ? html`<a class="sa-btn sa-btn--quiet" href="${course.is_bundle ? '/area/corsi' : courseHref(course)}">Vai ai miei corsi ${icon('arrow-right', 18)}</a>`
               : html`<a class="sa-btn sa-btn--quiet" href="${catalogHref(course)}">Dettagli del corso ${icon('arrow-right', 18)}</a>`}
             ${buyable && ctx ? html`<div class="sa-cart-buy"><p class="sa-order-total">${euro(course.salon_price_cents)}</p><form method="post" action="/area/carrello/aggiungi/${segment(course.slug)}">${csrfField(ctx)}<button class="sa-btn">Aggiungi al carrello</button></form></div>` : ''}
-            ${!owns && !buyable ? html`<a class="sa-btn sa-btn--quiet" href="/call">Parlane con noi</a>` : ''}
+            ${!owns && preenrollment && ctx ? html`<div class="sa-cart-buy">${Number(course.salon_price_cents) > 0 ? html`<p class="sa-order-total">${euro(course.salon_price_cents)}</p>` : ''}<form method="post" action="/area/preiscrizione/${segment(course.slug)}">${csrfField(ctx)}<button class="sa-btn">Effettua la preiscrizione</button></form></div>` : ''}
+            ${!owns && !buyable && !preenrollment ? html`<a class="sa-btn sa-btn--quiet" href="/call">Parlane con noi</a>` : ''}
           </div>
         </div>
       </article>`;
